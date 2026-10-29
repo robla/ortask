@@ -847,3 +847,26 @@ any existing script relying on =add= sees.
 Resolved: =-y=/=--yes= answers the prompt, and a run with no terminal and no
 =--yes= refuses with exit 1. Nothing in =misc/= invokes =add=, so no shipped
 script depended on the old behavior.
+
+** TODO t0054 Add Org-compatible task dependencies to ortask.py -i
+Requested by RobLa after discussing ffmgr task prerequisites; design proposed
+by Codex in [[file:docs/roadmap.md::Dependencies][Dependencies]]. No priority assigned.
+
+Display prerequisites, blocked-by reasons, and dependent tasks in the bounded
+issue workspace, with navigation to referenced tasks. Support Org hierarchy
+rules and a documented Org Edna-compatible explicit-blocker subset; keep
+heading tNNNN IDs distinct from Org :ID: properties. Start with same-file
+resolution and preserve unsupported expressions without guessing their meaning.
+
+Stage implementation: parse and inspect, then add/remove explicit dependency
+links, then guard completion transitions consistently across interactive task
+state controls. Keep edits in OrgBuffer transactions with existing save,
+undo/redo, recovery, and source-preservation guarantees. Do not evaluate Lisp
+or execute TRIGGER actions. Decide terminal-state semantics, enforcement
+settings, and CLI consistency before enabling completion enforcement.
+
+Coordinate with t0016.5 (property editing), t0023 (declared task states), and
+t0028/t0029 (source-backed property parsing and edits), without making their
+entire completion a prerequisite. Acceptance covers dangling/duplicate IDs,
+cycles, unsupported syntax, buffered changes, inherited hierarchy context,
+completion checks, and exact preservation of unrelated source.

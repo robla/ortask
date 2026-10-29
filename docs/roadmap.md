@@ -785,3 +785,140 @@ models or silently discard text from a legacy private file.
 The completed path is therefore parse, migrate, cut over, write, then expose
 the shell wrapper. `docs/config.md` owns the migration contract;
 `docs/cdproj.md` owns stack resolution and saving behavior.
+
+## Dependencies
+
+Tracked as `t0054`, requested by RobLa. **Design recommendation (Codex,
+2026-10-29):** make dependencies visible and editable in `ortask.py -i`
+without introducing a second task database. This is planned work, not a claim
+that the current CLI or TUI enforces dependency properties.
+
+### Org Compatibility and Initial Scope
+
+Org's [built-in dependency rules](https://www.gnu.org/software/emacs/manual/html_mono/org.html#TODO-dependencies)
+can prevent parent completion until children finish, and an `ORDERED` parent
+can require earlier siblings to finish first. They govern completion, not
+whether a task can be started. Arbitrary prerequisites use an extension such
+as [Org Edna](https://www.nongnu.org/org-edna-el/), whose `BLOCKER` expressions
+are distinct from the older org-depend syntax. Do not treat all `BLOCKER`
+properties as interchangeable lists of ortask IDs.
+
+**Recommendation (Codex):** first support hierarchy rules and a small,
+explicitly documented Edna subset: same-file `ids(...) !done?` blockers.
+Preserve all other expressions as source and mark their status unevaluated;
+do not claim full Edna compatibility. No Lisp evaluation, scheduling actions,
+or `TRIGGER` execution is included. Cross-file resolution is later work;
+references not found in the current file are unresolved, not satisfied.
+
+Use standard Org `:ID:` properties for Edna references. The visible `tNNNN`
+heading ID remains ortask's task reference and must not be silently promoted
+to a globally unique Org ID. For example, this is a proposed interoperable
+fixture, not a request to add these example tasks to the live file:
+
+```org
+* Tasks
+** TODO t0001 Read session groups
+:PROPERTIES:
+:ID: ortask-example-session-reader
+:END:
+** TODO t0002 Report mismatches
+:PROPERTIES:
+:BLOCKER: ids(ortask-example-session-reader) !done?
+:END:
+```
+
+When creating a link, reuse an existing unique Org ID or explicitly add a
+fresh unique one to the selected prerequisite in the same transaction. Never
+rewrite existing IDs as a side effect. Read relevant property drawers and
+ancestor context with source spans; keep Org syntax in `orglib` and the
+supported dependency semantics in `ortasklib`.
+
+### Interactive Behavior
+
+**Recommendation (Codex):** show a compact dependency status in the task list
+and a Dependencies region in the issue workspace. List prerequisites with
+state and title, explain each blocker, and offer reverse navigation to tasks
+that depend on the selected one. Keep blocked tasks visible; a future filter
+must not silently change the current list's scope.
+
+Use a bounded picker to add/remove supported explicit blockers and navigate
+to prerequisites inside the existing application. Do not assign new global
+hotkeys before reconciling them with the current command map. Parent/child
+and ordered-sibling dependencies are derived from Org structure; removing an
+explicit blocker must not erase those structural relationships.
+
+Separate `blocked`, `ready`, and `unevaluated` states. Missing or duplicate Org
+IDs, cycles, cross-file references, and unsupported expressions must remain
+visible with explanations. Do not offer a destructive simplified editor for
+an expression outside the supported subset; keep the external editor as its
+escape hatch.
+
+### Completion and Save Policy
+
+**Recommendation (Codex):** add inspection first, then editing, then an
+explicitly documented completion-enforcement setting. Recompute dependency
+status from the active OrgBuffer and workspace drafts, not only the disk
+file. Route every interactive completion action through one domain check,
+including task-list, issue-field, and subtask controls. Unmet or unresolved
+prerequisites should explain why completion is blocked; never silently mark
+prerequisites done, auto-complete parents, or prevent ordinary description
+editing. An incomplete task may still be worked on.
+
+Edits use labeled OrgBuffer transactions with undo/redo, recovery, and the
+existing save/discard flow. Reject self-links and new cycles before changing
+the buffer. Preserve existing malformed properties and unrelated prose;
+report problems instead of repairing them implicitly. Reload and save must
+retain the current stale-source and external-edit protections.
+
+Before enabling enforcement, settle these implementation-design decisions
+with RobLa:
+
+- Whether enforcement is opt-in or the default, and how its setting relates
+  to Emacs's `org-enforce-todo-dependencies` and checkbox dependencies.
+- How file-declared terminal states, including `MOOT` and compatibility
+  `SUPERSEDED`, satisfy blockers. Match the declared Emacs/Edna semantics
+  where promised; do not assume every status word means completed work.
+- Whether an explicit override is allowed for unevaluated dependencies, and
+  how it is disclosed. Unsupported expressions must never appear ready.
+- Whether noninteractive state-changing verbs enforce the same policy.
+  Factor shared checks now and document any initial TUI-only enforcement;
+  never imply that plain text edits or other clients are prevented.
+
+### Delivery and Acceptance
+
+1. Add source-backed property/context reads and a pure resolver with ready,
+   blocked, and unevaluated results. Cover hierarchy rules and same-file Org
+   ID blockers using hermetic fixtures checked against Emacs/Edna behavior.
+2. Add read-only dependency status and navigation to the task list and issue
+   workspace. Preserve bounded layout, focus, selection, and numbered fallbacks.
+3. Add transactional dependency editing for the supported subset. Verify
+   property drawers, unrelated keys, IDs, children, and surrounding prose
+   remain intact through save, discard, undo, redo, and recovery.
+4. After the policy decisions above, add consistent completion checks and
+   document the boundaries. Test buffered prerequisite completion/reopening,
+   missing and duplicate IDs, cycles, ordered siblings, undeclared states,
+   unsupported syntax, external reload, and failed/stale writes.
+
+Coordinate property UI with `t0016.5`, keyword declarations with `t0023`, and
+source-backed parsing/edit contracts with `t0028`/`t0029`. These are shared
+seams, not a requirement to finish every surrounding refactor first.
+
+### Documentation Follow-through
+
+When implementation lands, update:
+
+- `docs/format.md`: supported `ORDERED`, `ID`, and `BLOCKER` forms,
+  inheritance/context rules, unresolved-reference behavior, and examples.
+- `docs/interactive.md`: status presentation, navigation, dependency picker,
+  blocked completion feedback, and save/undo/recovery behavior.
+- `docs/ortask.md` and `README.org`: user-facing workflow, enforcement scope,
+  settings or commands, limitations, and Emacs interoperability requirements.
+- `docs/architecture.md` and `docs/orglib.md`: property parsing/source spans
+  versus dependency resolution and policy ownership.
+- `docs/testing.md`: conformance fixtures, graph resolution, source
+  preservation, state transitions, and bounded-TUI/fallback coverage.
+
+Update `docs/config.md` only if persisted settings are introduced, and
+`docs/logging.md` if dependency edits become recorded activity. Keep those
+current-behavior documents unchanged until their contracts are decided and
+implemented; this roadmap is the proposal in the meantime.
