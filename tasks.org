@@ -884,10 +884,17 @@ expressions verbatim as unevaluated. No Lisp, no =TRIGGER= actions.
 
 Needs t0023 first. Shares seams with t0016.5 and t0028/t0029 without waiting
 for them to finish.
-*** TODO t0054.1 Show read-only dependency status in "ort show"
+*** DONE t0054.1 Show read-only dependency status in "ort show"
 Parse property drawers and ancestor context with source spans, add a pure
 ready/blocked/unevaluated resolver, and print a Dependencies section in
 =ort show=. Needs t0023 so that done keywords match Emacs.
+
+Implemented (Codex): =orglib.Document.outline()= supplies generic source-backed
+drawers and ancestors; =ortasklib.dependencies= resolves within-file Org IDs,
+plain/Edna blockers, cycles, keyword completion, and reverse dependents.
+=ort show= adds status and reasons without writes. Structural information stays
+informational in the CLI pending a setting; editing, enforcement, and dependency
+repair findings remain outside this stage. Contract: =docs/format.md=.
 *** TODO t0054.2 Show dependency status and navigation in orti
 Status in the task list, and a Dependencies region in the issue workspace with
 navigation to prerequisites and dependents. Bounded layout, numbered fallback.

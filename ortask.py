@@ -27,7 +27,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 import orglib
 from ortasklib import core
 from ortasklib import log as eventlog
-from ortasklib import manager, tasks
+from ortasklib import dependencies, manager, tasks
 from ortasklib.core import (  # noqa: F401 — re-exported for tooling/tests
     TASKS_HEADING_RE,
     OrgFileDiscoveryError,
@@ -116,6 +116,8 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(f"task not found: {args.id}", file=sys.stderr)
         return 1
     for line in lines:
+        print(line)
+    for line in dependencies.show_dependency_lines(text, args.id):
         print(line)
     return 0
 

@@ -31,6 +31,7 @@ from __future__ import annotations
 # here. File watching, auto-save, undo history, atomic I/O, and TUI policy may
 # not; orglib remains text-in/text-out and independent of ortasklib.
 from . import syntax
+from .outline import OutlineEntry, parse_outline
 from .syntax import (
     DirectoriesSection,
     KeywordSettings,
@@ -47,6 +48,7 @@ __all__ = [
     "Document",
     "KeywordSettings",
     "OrgStructureError",
+    "OutlineEntry",
     "ProjectDirectories",
     "ProjectSection",
     "SourceSpan",
@@ -88,6 +90,10 @@ class Document:
     def keyword_settings(self) -> KeywordSettings:
         """The file's ``#+TODO:``-style declarations, in source order."""
         return syntax.parse_keyword_settings(self._text)
+
+    def outline(self) -> tuple[OutlineEntry, ...]:
+        """Every heading, local properties, ancestor indices, and source spans."""
+        return parse_outline(self._text)
 
     def render(self) -> str:
         """The document as text.

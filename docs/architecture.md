@@ -183,6 +183,17 @@ path, line-list conversion, and a post-save activity observer. Direct tests
 import `textbuffer` with `orglib`, `ortasklib`, and prompt_toolkit blocked so
 this boundary cannot silently collapse.
 
+## Dependency inspection
+
+`orglib.outline` supplies generic read-only `OutlineEntry` values through
+`Document.outline()`: heading/subtree/drawer spans, local property pairs,
+ancestor indices, and malformed-drawer diagnostics. It has no task policy.
+`ortasklib.dependencies.inspect_dependencies()` resolves within-file Org IDs,
+supported blocker expressions, cycles, terminal keywords, reverse dependents,
+and informational structural relationships. Its immutable report is pure;
+`show_dependency_lines()` formats the CLI section. `ortask.py` owns file I/O
+and printing. This path writes nothing and does not enforce task completion.
+
 ## `tasks.py`
 
 Behavior used by `ortask.py`. These functions take Org text (or parsed items)

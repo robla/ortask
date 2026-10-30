@@ -30,7 +30,7 @@ Tasks use standard org-mode =TODO= / =DONE= keywords with stable IDs:
 # list only open tasks
 ./ortask.py list --state todo
 
-# show a single task with body and subtasks
+# show a single task with body, subtasks, and read-only dependency status
 ./ortask.py show t0001
 
 # add a task

@@ -347,6 +347,23 @@ ortask.py show t0001
 Print a single task by ID, including its body text, properties drawer,
 deadlines, and any subtasks.
 
+A read-only Dependencies section follows the task (`t0054.1`). It reports
+`ready`, `blocked`, or `unevaluated`, explains unmet or unresolved prerequisites,
+and lists prerequisites and reverse dependents with source line numbers.
+References resolve Org `:ID:` values within the same file, including headings
+outside `* Tasks`; heading IDs such as `t0001` are separate identifiers.
+
+Supported `BLOCKER` forms are a plain Org-ID list, `previous-sibling`, and
+Edna's `ids(id1 id2)` with optional `!done?`. Completion follows the file's
+declared terminal keywords, or only `DONE` without a declaration. Unknown or
+duplicate IDs, cycles, malformed drawers, unresolved external keyword settings,
+and unsupported expressions are `unevaluated`. See `docs/format.md` for examples.
+
+Open subtasks and unfinished `ORDERED` predecessors are informational:
+structural blocking is off and has no CLI setting yet. This command never
+edits properties or enforces completion; interactive display, blocker editing,
+and enforcement remain `t0054.2`–`t0054.4`.
+
 ## GLOBAL OPTIONS
 
 **--file** *FILE*

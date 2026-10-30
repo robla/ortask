@@ -8,6 +8,16 @@ Use `pytest` and small temporary Org files. Tests should avoid real user files
 and should not depend on `~/.config/ortask` unless `XDG_CONFIG_HOME` is pointed
 at a temporary directory.
 
+## Dependency inspection (t0054.1)
+
+`python3 -m pytest -q tests/test_dependencies.py` checks generic outline spans
+(including CRLF and Unicode), block exclusion, ancestor context, malformed
+drawers, both blocker syntaxes, relative siblings, file-wide Org IDs, reverse
+dependents, duplicate/missing IDs, cycles, and conservative keyword handling.
+Structural relationships are informational by default; resolver opt-in and
+`NOBLOCKING` are covered separately. CLI fixtures check shorthand lookup,
+dependency output, and unchanged file bytes. All fixtures are temporary.
+
 ## 1. Parse Standard Task Tree
 
 Verify that `orglib.syntax.parse_org()` (re-exported as `core.parse_org`) reads the `* Tasks` subtree when present and

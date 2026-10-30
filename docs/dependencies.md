@@ -1,7 +1,9 @@
 # Dependencies
 
-**Status: proposed, not implemented (`t0054`).** Nothing in `ortask.py` or
-`orti` reads, shows, or enforces dependencies yet.
+**Status: `t0054.1` implemented; `t0054.2`–`t0054.4` remain proposed.**
+`ort show` reads and displays dependencies without editing or enforcement.
+The shipped property contract and limitations are in `docs/format.md`, and
+the CLI contract is in `docs/ortask.md`. `orti` does not display dependencies yet.
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
 summary in `docs/roadmap.md`). Claude revised it the same day after a review
@@ -107,8 +109,8 @@ across files is possible and would be a `repair` finding later.
 Each task is `ready`, `blocked`, or `unevaluated`, and the reason is shown
 (Recommendation, Codex; kept). Missing or duplicate IDs, references to other
 files, cycles, and unsupported expressions are `unevaluated` and never `ready`
-(within-file cycles, duplicate `:ID:`s, and dangling targets are also
-`ort repair` findings — Gemini).
+(within-file cycles, duplicate `:ID:`s, and dangling targets are proposed
+future `ort repair` findings — Gemini; not implemented in `t0054.1`).
 Blocked tasks stay visible in every list.
 
 A blocker is satisfied when its target's state is a done keyword, meaning one
@@ -118,8 +120,10 @@ to the right of `|` in the file's `#+TODO:` line, as in Emacs.
 Without that line, Emacs reads `MOOT` as plain heading text, so ortask and
 Emacs would disagree about whether a `MOOT` prerequisite is finished.
 
-**Working default (Claude):** `MOOT` and deprecated `SUPERSEDED` satisfy blockers, like
-`DONE`, because Org treats every done keyword the same way.
+**Working default (Claude), clarified in implementation (Codex):** `MOOT` and
+deprecated `SUPERSEDED` satisfy blockers when declared terminal, like `DONE`.
+Without a declaration, only `DONE` is terminal. This keeps undeclared legacy
+states from silently disagreeing with the file's Org workflow.
 
 ### Editing and enforcement (Recommendation, Codex; kept)
 
@@ -138,7 +142,7 @@ Emacs would disagree about whether a `MOOT` prerequisite is finished.
 
 ## Stages
 
-1. **`t0054.1`:** parse property drawers and ancestor context with source
+1. **`t0054.1` (implemented):** parse property drawers and ancestor context with source
    spans (syntax in `orglib`, semantics in `ortasklib`), add a pure resolver,
    and show a read-only Dependencies section in `ort show`. Needs `t0023`.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
@@ -157,8 +161,8 @@ Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029
 - **Write syntax:** org-depend plain list (Claude's recommendation) or Edna
   `ids(...)`. Blocks `t0054.3`.
 - **Structural setting:** its name and where it lives, e.g. `ortask.ini` or a
-  per-file property. Needed by `t0054.1` for a default-off switch; until then,
-  structure is informational only.
+  per-file property. `t0054.1` ships with structure informational only in
+  `ort show`; the pure resolver accepts an explicit opt-in for future callers.
 - **Enforcement:** opt-in or default; whether `ort done` and other
   non-interactive verbs enforce the same policy; whether an explicit override
   is allowed for unevaluated blockers. Blocks `t0054.4`.
