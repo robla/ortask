@@ -59,13 +59,14 @@ feature via an accordion-style fold or child subscreen. The drawer split is
 :PROPERTIES:
 :ID: ortask-t0016.5.1
 :END:
-Show only prose in the workspace's =Body=, and ship the =Properties [N]=
-control and its raw drawer screen in the same change, so raw drawer editing
-never disappears from =orti=. Keep =TodoItem.body_lines= unchanged for its
-other users. Design and open choices: [[file:docs/properties.md][docs/properties.md]],
-including "Review notes"; mockup in =docs/dependencies.md=, "Proposed
-mockups". Split out of =t0016.5= by Claude (2026-10-30) so the dependency UI
-does not wait for tag editing.
+Show only prose in the workspace's =Body=, and ship the =More…= entry
+=Properties [N]= and its raw drawer subscreen in the same change, so raw drawer
+editing never disappears from =orti=. A leading planning line and the drawer
+form one metadata block kept out of =Body=; planning is shown read-only in
+=More…= (RobLa, 2026-10-30). Keep =TodoItem.body_lines= unchanged for its other
+users. Design: [[file:docs/properties.md][docs/properties.md]]; layout in
+=docs/dependencies.md=, "Compact metadata revision". Split out of =t0016.5= by
+Claude (2026-10-30) so the dependency UI does not wait for tag editing.
 *** TODO [#B] t0016.6 Add workspace terminal, safety, and performance coverage
 Cover long bodies and subtask lists, narrow and resized terminals, focus,
 Help, cancellation, save/discard/recovery, and PTY lifecycle behavior.
@@ -991,10 +992,10 @@ list, and a read-only Dependencies control above =Body= in the issue workspace
 with navigation to prerequisites and dependents, structured so =t0056.3= can
 extend it into a read-write control without redesigning the layout. Bounded
 layout, numbered fallback. Spec: =docs/interactive.md=, "Dependencies in the
-Task UI (t0056.2)" (superseded prototype) and =docs/dependencies.md=, "Mockups
-for Dependency Editing in orti", whose proposed mockups await RobLa's review.
-Before the prototype's commits are pushed, withdraw its workspace viewport;
-see "Getting there without an awful interim" there.
+Task UI (t0056.2)" (superseded prototype) and =docs/dependencies.md=, "Compact
+metadata revision" (layout adopted by RobLa, 2026-10-30) with the child screen
+from "Earlier mockups". The prototype's workspace viewport was withdrawn on
+2026-10-30 (Claude), before the prototype's commits were pushed.
 
 Initial prototype (Claude, 2026-10-29): =dependencies.dependencies_by_line()=
 feeds a per-buffer-text cache in =taskui=; task rows carry a dim
@@ -1003,7 +1004,7 @@ below =Subtasks= that opens related tasks with Enter, and the numbered fallback
 prints =ort show='s block. Reopened by RobLa (2026-10-30): move dependencies
 above =Body= and separate the raw =:PROPERTIES:= drawer from =Body= via
 =t0016.5=.
-Proposed refinement (Codex, 2026-10-30; pending RobLa's review): share the
+Refinement (Codex, 2026-10-30; adopted by RobLa the same day): share the
 State/Priority row with a prominent blocked/uncertain dependency control; put
 secondary metadata and raw Properties behind =More…=, and keep relationship
 lists and editing in a child screen. No extra permanent row above =Body=.

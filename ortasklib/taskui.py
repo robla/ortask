@@ -52,9 +52,6 @@ from .manager import Project, canonical_org_file, friendly_path
 
 DETAIL_LINE_LIMIT = 20
 WORKSPACE_SUBTASK_HEIGHT = 5
-#: The Dependencies viewport is shorter than Subtasks so that a workspace with
-#: both still fits the bounded 20-row view (t0056.2).
-WORKSPACE_DEPENDENCY_HEIGHT = 3
 DEPENDENCY_NOTES = {"blocked": "[blocked]", "unevaluated": "[?]"}
 DEPENDENCY_HELP_NOTES = [
     ("[blocked]", "Waits for an unfinished prerequisite"),
@@ -724,69 +721,6 @@ def _workspace_subtask_fragments(
                 f"  {'  ' * depth}{subtask.task.id} {subtask.task.text}\n",
             )
         )
-    return fragments
-
-
-@dataclass(frozen=True)
-class DependencyRow:
-    """One row of the workspace Dependencies viewport."""
-
-    label: str
-    state: str
-    text: str
-    task_id: str | None = None
-
-
-def dependency_rows(info: dependencies.TaskDependencies) -> list[DependencyRow]:
-    """Reasons first, then prerequisites, then dependents (t0056.2)."""
-    rows = [DependencyRow("reason", "", reason) for reason in info.reasons]
-    for label, links in (
-        ("waits for", info.prerequisites),
-        ("needed by", info.dependents),
-    ):
-        rows.extend(
-            DependencyRow(label, link.state or "", link.text, link.task_id)
-            for link in links
-        )
-    return rows
-
-
-def _workspace_dependency_fragments(
-    rows: list[DependencyRow],
-    selected_index: int,
-    *,
-    active: bool,
-) -> list[tuple[str, str]]:
-    if not rows:
-        return [("class:dim", "  (none)\n")]
-    selected_index = min(max(selected_index, 0), len(rows) - 1)
-    fragments: list[tuple[str, str]] = []
-    for index, row in enumerate(rows):
-        selected = index == selected_index
-        cursor = "▶ " if selected else "  "
-        if selected:
-            fragments.append(("[SetCursorPosition]", ""))
-        if selected and active:
-            fragments.append(
-                (
-                    "class:selected.other",
-                    f"{cursor}{row.label:<10} {row.state:<6}  {row.text}\n",
-                )
-            )
-            continue
-        state_style = (
-            "class:status.todo"
-            if row.state == "TODO"
-            else (
-                "class:status.done"
-                if row.state in core.TERMINAL_STATES
-                else "class:status.other"
-            )
-        )
-        fragments.append(("", cursor))
-        fragments.append(("class:dim", f"{row.label:<10} "))
-        fragments.append((state_style, f"{row.state:<6}"))
-        fragments.append(("", f"  {row.text}\n"))
     return fragments
 
 
@@ -1738,24 +1672,8 @@ class InteractiveTaskController:
             "priority": draft["priority"],
         }
         descendant_subtasks = _descendant_subtasks(self.buf, item)
-        # The Dependencies viewport exists only when there is something to
-        # show; whether it does is fixed when the workspace is built, like the
-        # subtask list's focus slot (t0056.2).
-        dependency_info = self._dependencies().get(item.task.line_num)
-        show_dependencies = (
-            dependency_info is not None and dependency_info.has_details
-        )
-        current_dependency_rows = (
-            dependency_rows(dependency_info)
-            if dependency_info is not None and show_dependencies
-            else []
-        )
-        selected_dependency = [0]
         subtask_focus_index = 4 if descendant_subtasks else None
-        dependency_focus_index = (
-            4 + bool(descendant_subtasks) if show_dependencies else None
-        )
-        editor_focus_index = 4 + bool(descendant_subtasks) + show_dependencies
+        editor_focus_index = 5 if descendant_subtasks else 4
         selected_subtask_id = [
             descendant_subtasks[0].task.id
             if descendant_subtasks and descendant_subtasks[0].task is not None
@@ -1931,56 +1849,9 @@ class InteractiveTaskController:
                 always_hide_cursor=True,
             )
 
-        def dependency_label():
-            def render():
-                status = (
-                    dependency_info.status
-                    if dependency_info is not None
-                    else "ready"
-                )
-                return FormattedText(
-                    [("class:field.label", f"Dependencies: {status}")]
-                )
-
-            return Window(
-                FormattedTextControl(render),
-                height=1,
-                always_hide_cursor=True,
-            )
-
-        def dependency_panel():
-            def render():
-                active = (
-                    workspace is not None
-                    and workspace.focused_index == dependency_focus_index
-                )
-                return FormattedText(
-                    _workspace_dependency_fragments(
-                        current_dependency_rows,
-                        selected_dependency[0],
-                        active=active,
-                    )
-                )
-
-            return Window(
-                FormattedTextControl(
-                    render,
-                    focusable=True,
-                    show_cursor=False,
-                ),
-                height=lambda: min(
-                    max(len(current_dependency_rows), 1),
-                    WORKSPACE_DEPENDENCY_HEIGHT,
-                ),
-                wrap_lines=False,
-                scroll_offsets=ScrollOffsets(top=1, bottom=1),
-                always_hide_cursor=True,
-            )
-
         state_control = compact_choice("State", "state", 0, 22)
         priority_control = compact_choice("Priority", "priority", 1, 20)
         subtask_control = subtask_panel()
-        dependency_control = dependency_panel() if show_dependencies else None
         editor_control = compact_button(
             "Open in external editor",
             editor_focus_index,
@@ -2000,11 +1871,6 @@ class InteractiveTaskController:
                 body_area,
                 label("Subtasks"),
                 subtask_control,
-                *(
-                    [dependency_label(), dependency_control]
-                    if dependency_control is not None
-                    else []
-                ),
                 editor_control,
             ]
         )
@@ -2195,14 +2061,6 @@ class InteractiveTaskController:
             focus_index: int,
             direction: int,
         ) -> None:
-            if focus_index == dependency_focus_index:
-                if current_dependency_rows:
-                    selected_dependency[0] = min(
-                        max(selected_dependency[0] + direction, 0),
-                        len(current_dependency_rows) - 1,
-                    )
-                session.set_message(None)
-                return
             if focus_index != subtask_focus_index:
                 return
             subtasks = current_subtasks()
@@ -2210,43 +2068,10 @@ class InteractiveTaskController:
             set_selected_subtask(subtasks, selected + direction)
             session.set_message(None)
 
-        def open_dependency(session: menu.InlineMenuSession) -> None:
-            if not current_dependency_rows:
-                return
-            index = min(selected_dependency[0], len(current_dependency_rows) - 1)
-            row = current_dependency_rows[index]
-            if row.label == "reason":
-                session.set_transient_message(
-                    "This row explains the status; there is no task to open"
-                )
-                return
-            if row.task_id is None:
-                session.set_transient_message(
-                    f"{row.text} is not an ortask task, so it cannot open here"
-                )
-                return
-            wanted = core.canonical_id(row.task_id)
-            target = next(
-                (
-                    candidate
-                    for candidate in load_menu_items(self.buf, filter_mode="all")
-                    if candidate.task is not None
-                    and core.canonical_id(candidate.task.id) == wanted
-                ),
-                None,
-            )
-            if target is None:
-                session.set_transient_message(f"task {row.task_id} no longer exists")
-                return
-            session.push_view(self._focus_view(target))
-
         def activate_control(
             session: menu.InlineMenuSession,
             focus_index: int,
         ) -> None:
-            if focus_index == dependency_focus_index:
-                open_dependency(session)
-                return
             if focus_index == subtask_focus_index:
                 subtasks = current_subtasks()
                 if not subtasks:
@@ -2274,16 +2099,12 @@ class InteractiveTaskController:
             )
 
         def refresh_subtasks(_session: menu.InlineMenuSession) -> None:
-            nonlocal descendant_subtasks, dependency_info, current_dependency_rows
-            refreshed = _refresh_item(self.buf, item)
-            descendant_subtasks = _descendant_subtasks(self.buf, refreshed)
+            nonlocal descendant_subtasks
+            descendant_subtasks = _descendant_subtasks(
+                self.buf,
+                _refresh_item(self.buf, item),
+            )
             selected_subtask_index(descendant_subtasks)
-            # A child workspace may have changed a prerequisite's state.
-            if show_dependencies and refreshed.task is not None:
-                latest = self._dependencies().get(refreshed.task.line_num)
-                if latest is not None:
-                    dependency_info = latest
-                    current_dependency_rows = dependency_rows(latest)
             if workspace is not None:
                 workspace.summary = summary(len(descendant_subtasks))
 
@@ -2295,40 +2116,12 @@ class InteractiveTaskController:
         ]
         if subtask_focus_index is not None:
             focus_targets.append(subtask_control)
-        if dependency_control is not None:
-            focus_targets.append(dependency_control)
         focus_targets.append(editor_control)
         activate_focus_indices = {editor_focus_index}
         edit_focus_indices = {0, 1, 2, 3}
-        list_focus_indices = set()
-        for list_index in (subtask_focus_index, dependency_focus_index):
-            if list_index is not None:
-                activate_focus_indices.add(list_index)
-                edit_focus_indices.add(list_index)
-                list_focus_indices.add(list_index)
-        help_entries = [
-            ("Arrow keys", "Move among fields and actions"),
-            ("Tab/Shift-Tab", "Move among fields and actions"),
-            ("Enter (field)", "Begin editing the focused field"),
-            ("Typing (editing)", "Edit the title or body"),
-            ("Left/Right (editing)", "Change state or priority"),
-            ("Enter (title/choice)", "Finish editing the field"),
-            ("Enter (body)", "Insert a newline"),
-            ("Up/Down (subtasks)", "Move after entering the subtask list"),
-            ("Page Up/Down", "Move five subtasks at a time"),
-            ("Enter (subtask)", "Open the highlighted child workspace"),
-        ]
-        if show_dependencies:
-            help_entries += [
-                ("Up/Down (dependencies)", "Move after entering the list"),
-                ("Enter (dependency)", "Open the highlighted related task"),
-            ]
-        help_entries += [
-            ("Enter (button)", "Open this task in the external editor"),
-            ("Ctrl-S", f"Save the entire {self.buf.path.name} file"),
-            ("Esc", "Finish editing; from navigation, return"),
-            ("C-g", "Show or close this help"),
-        ]
+        if subtask_focus_index is not None:
+            activate_focus_indices.add(subtask_focus_index)
+            edit_focus_indices.add(subtask_focus_index)
         workspace = menu.WorkspaceView(
             container=container,
             focus_targets=focus_targets,
@@ -2344,7 +2137,22 @@ class InteractiveTaskController:
                 "EDITING FIELD · arrows edit · Esc finish · "
                 "Ctrl-S save · C-g help"
             ),
-            help_entries=help_entries,
+            help_entries=[
+                ("Arrow keys", "Move among fields and actions"),
+                ("Tab/Shift-Tab", "Move among fields and actions"),
+                ("Enter (field)", "Begin editing the focused field"),
+                ("Typing (editing)", "Edit the title or body"),
+                ("Left/Right (editing)", "Change state or priority"),
+                ("Enter (title/choice)", "Finish editing the field"),
+                ("Enter (body)", "Insert a newline"),
+                ("Up/Down (subtasks)", "Move after entering the subtask list"),
+                ("Page Up/Down", "Move five subtasks at a time"),
+                ("Enter (subtask)", "Open the highlighted child workspace"),
+                ("Enter (button)", "Open this task in the external editor"),
+                ("Ctrl-S", f"Save the entire {self.buf.path.name} file"),
+                ("Esc", "Finish editing; from navigation, return"),
+                ("C-g", "Show or close this help"),
+            ],
             edit_focus_indices=frozenset(edit_focus_indices),
             multiline_edit_focus_indices=frozenset({3}),
             focused_index=2,
@@ -2354,7 +2162,11 @@ class InteractiveTaskController:
             status_text=self._buffer_status,
             choice_focus_indices=frozenset({0, 1}),
             on_choice_change=change_choice,
-            list_focus_indices=frozenset(list_focus_indices),
+            list_focus_indices=(
+                frozenset({subtask_focus_index})
+                if subtask_focus_index is not None
+                else frozenset()
+            ),
             on_list_move=move_subtask_list,
             activate_focus_indices=frozenset(activate_focus_indices),
             on_activate=activate_control,

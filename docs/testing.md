@@ -27,10 +27,8 @@ change with the redesign in `docs/dependencies.md`. The tests cover:
   tasks;
 - a buffered state change clearing a marker, and undo restoring it;
 - the dim note in rendered rows;
-- the viewport hidden when there is nothing to show;
-- row order and labels;
-- Enter opening a prerequisite and a dependent while keeping the draft;
-- inert reason and non-task rows;
+- no dependency viewport in the workspace, for blocked and plain tasks alike
+  (the prototype viewport was withdrawn);
 - the numbered fallback's markers and `ort show` block.
 
 Every case asserts that the file on disk is unchanged.

@@ -198,8 +198,9 @@ For the task UI (`t0056.2`, reopened for redesign), `dependencies_by_line()` tur
 `TaskDependencies` per heading line, with `DependencyLink`s that carry a task
 ID only when the target is an ortask task the UI can open. `taskui` caches it
 per buffer text (`InteractiveTaskController._dependencies()`), turns it into
-the task-list note (`dependency_note()`) and the workspace's `DependencyRow`s,
-and never writes.
+the task-list note (`dependency_note()`), which the numbered fallback's list
+shows too, and never writes. The fallback's task detail prints
+`show_dependency_lines()`.
 
 ## `tasks.py`
 

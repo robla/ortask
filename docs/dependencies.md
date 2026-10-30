@@ -5,8 +5,9 @@
 `ort show` reads and displays dependencies without editing or enforcement.
 The shipped property contract and limitations are in `docs/format.md`, and
 the CLI contract is in `docs/ortask.md`. An initial read-only `orti`
-prototype landed for `t0056.2`, but it is reopened for redesign alongside
-`t0016.5` ([docs/properties.md](properties.md)).
+prototype landed for `t0056.2`; it is reopened for redesign alongside
+`t0016.5.1` ([docs/properties.md](properties.md)). Its workspace viewport was
+withdrawn on 2026-10-30, and its task-list markers remain.
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
 summary in `docs/roadmap.md`). Claude revised it the same day after a review
@@ -197,7 +198,11 @@ mockups in this section covering:
    dependency UI and the collapsed power-user `:PROPERTIES:` control (accordion
    or subscreen) stay synchronized and refresh in place on `Ctrl-S`.
 
-### Earlier mockups (Recommendation, Claude, 2026-10-30; for RobLa's review)
+### Earlier mockups (Recommendation, Claude, 2026-10-30)
+
+Superseded for the layout by RobLa's choice of the compact row below. The
+child-screen model here (the Dependencies screen with its `WAITS`, `NEEDED`,
+and `PROBLEM` rows, and the add/remove plan for `t0056.3`) still applies.
 
 Codex proposes a smaller primary row below, under "Compact metadata revision".
 These earlier mockups retain Claude's attribution and the child-screen design.
@@ -299,7 +304,8 @@ then saves everything, as it already saves buffered task-list edits.
 
 Each step below should ship only as a complete, usable UI:
 
-0. **Before pushing, withdraw the prototype's workspace viewport.** The
+0. **Done (Claude, 2026-10-30).** Before pushing, withdraw the prototype's
+   workspace viewport. The
    bottom-of-workspace list from `fbda063` is in commits that haven't reached
    `goodwidget` yet. Removing it returns the workspace to its earlier shape.
    Keep the parts that the design above reuses: the task-list `[blocked]`/`[?]`
@@ -316,8 +322,12 @@ Each step below should ship only as a complete, usable UI:
 
 **Direction (RobLa, 2026-10-30 conversation):** avoid clutter above the body as
 orti grows more editable metadata, while making a task blocked by another task
-very visible above the fold. The layout below is a proposal, not an approved
-implementation. It revises Claude's extra-row mockup above; its child-screen
+very visible above the fold.
+
+**Decision (RobLa, 2026-10-30 conversation):** adopt this layout, one primary
+row plus `More…`, over Claude's two-row mockup. RobLa asked Claude to record
+this, after Claude recommended it in its review of Gemini's plan. It is not
+implemented yet. It revises Claude's extra-row mockup above; its child-screen
 navigation and editing model remain useful.
 
 ### One primary control row
@@ -437,7 +447,8 @@ withdraws the prototype nor implements new controls, fields, or enforcement.
    useful outside the TUI and testable without a PTY.
 2. **`t0056.2` (reopened; needs `t0016.5.1`):** status in the `orti` task list,
    plus a compact dependency/status control on the primary metadata row above
-   `Body`, with secondary metadata behind `More…` (Codex proposal), and navigation
+   `Body`, with secondary metadata behind `More…` (Codex's layout, adopted by
+   RobLa on 2026-10-30), and navigation
    both ways and clean separation from raw `:PROPERTIES:` drawers
    ([docs/properties.md](properties.md)). Initial bottom-of-workspace prototype in
    `docs/interactive.md` ("Dependencies in the Task UI (t0056.2)") needs

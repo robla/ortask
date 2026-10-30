@@ -836,15 +836,14 @@ the same task identity, URL extraction, and writeback primitives supplied by
 
 ## Dependencies in the Task UI (t0056.2)
 
-**Status: superseded prototype.** RobLa reopened `t0056.2` on 2026-10-30. The
-replacement proposals are in `docs/dependencies.md`, "Mockups for Dependency
-Editing in orti" and "Compact metadata revision", awaiting review. The latest
-Codex proposal shares the State/Priority row with a prominent blocked-status
-control opening a child screen; `More…` holds secondary metadata and raw
-Properties access. It adds no permanent metadata row above `Body`.
-The workspace viewport described below is the 2026-10-29 prototype. The
-task-list markers, the cached status from the buffer, and the numbered
-fallback carry over into the new design.
+**Status: superseded prototype.** RobLa reopened `t0056.2` on 2026-10-30 and
+adopted the layout in `docs/dependencies.md`, "Compact metadata revision": a
+prominent blocked-status control on the State/Priority row that opens a child
+screen, with secondary metadata and raw Properties behind `More…`. It is not
+implemented yet. The workspace viewport described below was withdrawn on
+2026-10-30, so today a blocked task's workspace looks like any other's. What
+ships from the prototype is the task-list markers, the cached status from the
+buffer, and the numbered fallback's block.
 
 **Decisions (RobLa, 2026-10-29 conversation), approving three
 recommendations from Claude:**

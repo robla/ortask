@@ -34,6 +34,17 @@ including the raw drawer inside `Body` causes two problems:
   It belongs above `Body` with the task's primary metadata rather than buried
   at the bottom of the workspace below `Subtasks`.
 
+Later the same day, RobLa asked Claude to record two more decisions, both
+following Claude's recommendations:
+
+- **Layout:** the compact primary row plus `More…` from `docs/dependencies.md`,
+  "Compact metadata revision". So raw drawer access is a **child subscreen**
+  opened from `Properties [N]` inside `More…`, not an accordion.
+- **Planning lines:** a leading planning line (`SCHEDULED:`, `DEADLINE:`,
+  `CLOSED:`) and the `:PROPERTIES:` drawer form one metadata block kept out of
+  `Body`, whether or not a drawer follows the planning line. Planning is shown
+  read-only in `More…`, and editing it stays in the external editor.
+
 ## Source Boundary and Persistence (Recommendation, Gemini)
 
 `orglib.outline.parse_outline()` already locates each heading's valid leading
@@ -43,7 +54,9 @@ heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
 - **Prose `Body` range:** Starts after `drawer_span.end_line` (when a valid
   leading drawer exists) and runs to the next Org heading. `tasks.change_body()`
   replaces only this prose range, leaving any leading planning line and
-  `:PROPERTIES:` drawer byte-for-byte intact.
+  `:PROPERTIES:` drawer byte-for-byte intact. Revised by the planning-line
+  decision above: with no drawer, the range starts after a leading planning
+  line instead.
 - **Malformed drawers:** If `OutlineEntry.errors` reports an unterminated,
   duplicate, or misplaced `:PROPERTIES:` drawer, do not silently hide those
   lines; surface the error and leave the raw lines visible so the user can fix
@@ -60,7 +73,8 @@ heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
 
 ## Open UI Choices
 
-- **Accordion vs. subscreen for raw `:PROPERTIES:`:** Whether raw drawer access
+- **Resolved: subscreen (see Decisions).** **Accordion vs. subscreen for raw
+  `:PROPERTIES:`:** Whether raw drawer access
   is an inline expandable row (e.g., `▸ Properties (2)` unfolding a compact
   `TextArea` in place) or a compact button/command that pushes a child view
   (similar to `v` View Options). Recommendation (Gemini): a child subscreen or
@@ -90,7 +104,7 @@ heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
   used only by the workspace, which is `change_body()`'s only caller. One side
   effect to accept: the event log will record a property edit as a body
   change.
-- **Planning lines (open for RobLa).** The "Prose `Body` range" above skips a
+- **Planning lines (resolved; see Decisions).** The "Prose `Body` range" above skips a
   planning line only when a drawer follows it, so a task with just
   `DEADLINE: <...>` would keep that line in `Body`. Recommendation (Claude):
   treat the planning line plus the drawer as one metadata prefix kept out of
@@ -107,5 +121,5 @@ existing State/Priority row with dependency status and `More…`. Raw
 `Properties [N]` moves into that menu and still opens a child editor. This
 revises the always-visible Properties control in Claude's mockup; the source
 boundary, validation, and body/drawer separation requirements stay the same.
-It is a proposal pending review, not an implemented UI or a decision to hide
-blocked status in the secondary menu.
+RobLa adopted it on 2026-10-30 (see Decisions). It is not implemented yet, and
+blocked status stays on the primary row, not in `More…`.

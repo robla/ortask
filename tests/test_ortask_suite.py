@@ -7965,23 +7965,6 @@ DEPENDENCY_FIXTURE = (
 )
 
 
-class DependencySession:
-    """Records what a workspace asks of the bounded session."""
-
-    def __init__(self) -> None:
-        self.pushed: list[menu.InlineView] = []
-        self.transient: list[str] = []
-
-    def set_message(self, _message) -> None:
-        pass
-
-    def set_transient_message(self, message: str) -> None:
-        self.transient.append(message)
-
-    def push_view(self, view: menu.InlineView) -> None:
-        self.pushed.append(view)
-
-
 def test_task_list_marks_blocked_and_unevaluated_tasks(tmp_path: Path) -> None:
     # t0056.2: only open blocked/unevaluated tasks get a suffix, from the buffer.
     org_file = write(tmp_path / "tasks.org", DEPENDENCY_FIXTURE)
@@ -8027,8 +8010,9 @@ def test_menu_rows_render_a_dim_note() -> None:
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_workspace_dependency_viewport_opens_related_tasks(tmp_path: Path) -> None:
-    # Reasons, then prerequisites, then dependents; Enter opens task rows.
+def test_workspace_shows_no_dependency_viewport_until_the_redesign(tmp_path: Path) -> None:
+    # The bottom-of-workspace prototype was withdrawn (t0056.2 reopened): a
+    # blocked task's workspace has the same fields as any other task's.
     org_file = write(tmp_path / "tasks.org", DEPENDENCY_FIXTURE)
     buf = taskui.OrgBuffer(org_file)
     project = manager.Project("demo", tmp_path, org_file)
@@ -8036,58 +8020,11 @@ def test_workspace_dependency_viewport_opens_related_tasks(tmp_path: Path) -> No
     items = {item.task.id: item for item in taskui.load_menu_items(buf, filter_mode="all")
              if item.task is not None}
 
-    plain = controller._focus_view(items["t0006"])
-    assert isinstance(plain, menu.WorkspaceView)
-    assert len(plain.focus_targets) == 5  # four fields and the editor button
-
-    view = controller._focus_view(items["t0002"])
-    assert isinstance(view, menu.WorkspaceView)
-    assert len(view.focus_targets) == 6
-    assert view.list_focus_indices == frozenset({4})
-    assert view.on_list_move is not None and view.on_activate is not None
-    assert view.is_dirty is not None
-    rendered = "".join(text for _, text in view.container.children[-3].content.text())
-    assert rendered == "Dependencies: blocked"
-
-    view.editing_index = 2
-    type_into(view.focus_targets[2].buffer, " draft")
-    view.focused_index = view.editing_index = 4
-    session = DependencySession()
-
-    view.on_activate(session, 4)  # the reason row
-    assert session.transient == [
-        "This row explains the status; there is no task to open"
-    ]
-    view.on_list_move(session, 4, 1)
-    view.on_activate(session, 4)  # waits for t0001
-    view.on_list_move(session, 4, 5)  # clamps at the last row
-    view.on_activate(session, 4)  # needed by t0003
-    assert [pushed.title for pushed in session.pushed] == ["Edit t0001", "Edit t0003"]
-    assert view.focus_targets[2].text == "Report mismatches draft"
-    assert view.is_dirty() is True
-    assert org_file.read_text(encoding="utf-8") == DEPENDENCY_FIXTURE
-
-    cited = controller._focus_view(items["t0007"])
-    assert isinstance(cited, menu.WorkspaceView) and cited.on_activate is not None
-    cited.on_list_move(session, 4, 5)
-    cited.on_activate(session, 4)  # "* Reference" is not an ortask task
-    assert session.transient[-1] == (
-        "Reference is not an ortask task, so it cannot open here"
-    )
-    assert len(session.pushed) == 2
-
-
-def test_workspace_dependency_rows_order_and_labels() -> None:
-    # Pure row model behind the viewport.
-    by_line = dependencies.dependencies_by_line(DEPENDENCY_FIXTURE)
-    line = DEPENDENCY_FIXTURE.splitlines().index("** TODO t0002 Report mismatches")
-    assert taskui.dependency_rows(by_line[line]) == [
-        taskui.DependencyRow(
-            "reason", "", "unfinished prerequisite: TODO t0001 Read session groups (line 7)"
-        ),
-        taskui.DependencyRow("waits for", "TODO", "t0001 Read session groups", "t0001"),
-        taskui.DependencyRow("needed by", "TODO", "t0003 Publish the report", "t0003"),
-    ]
+    for task_id in ("t0002", "t0006"):
+        view = controller._focus_view(items[task_id])
+        assert isinstance(view, menu.WorkspaceView)
+        assert len(view.focus_targets) == 5  # four fields and the editor button
+        assert view.list_focus_indices == frozenset()
 
 
 def test_numbered_fallback_shows_dependency_markers_and_block(
