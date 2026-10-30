@@ -76,7 +76,7 @@ heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
   UI doesn't wait for it.
 - **Accordion or subscreen.** Recommendation (Claude): a subscreen, opened
   from a `Properties [N]` control on the workspace's metadata row. The mockup
-  is in `docs/dependencies.md`, "Proposed mockups". An accordion changes the
+  is in `docs/dependencies.md`, "Earlier mockups". An accordion changes the
   workspace's height in place, which works against the 20-row bound and its
   fixed focus order. The bounded session already has a multi-line text input
   view (`menu.MultilineInputView`) for exactly this kind of child screen. The
@@ -98,3 +98,14 @@ heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
   `Deadline: <2026-11-02 Mon>`; editing it stays in the external editor.
 - **Other drawers.** A `:LOGBOOK:` drawer, which Org writes for state-change
   logging, stays in `Body` for now. It is out of scope for `t0016.5.1`.
+
+## Compact metadata alternative (Recommendation, Codex, 2026-10-30)
+
+RobLa wants to limit above-body clutter while keeping blocked status prominent.
+The proposed "Compact metadata revision" in `docs/dependencies.md` shares the
+existing State/Priority row with dependency status and `More…`. Raw
+`Properties [N]` moves into that menu and still opens a child editor. This
+revises the always-visible Properties control in Claude's mockup; the source
+boundary, validation, and body/drawer separation requirements stay the same.
+It is a proposal pending review, not an implemented UI or a decision to hide
+blocked status in the secondary menu.

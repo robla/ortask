@@ -197,7 +197,10 @@ mockups in this section covering:
    dependency UI and the collapsed power-user `:PROPERTIES:` control (accordion
    or subscreen) stay synchronized and refresh in place on `Ctrl-S`.
 
-### Proposed mockups (Recommendation, Claude, 2026-10-30; for RobLa's review)
+### Earlier mockups (Recommendation, Claude, 2026-10-30; for RobLa's review)
+
+Codex proposes a smaller primary row below, under "Compact metadata revision".
+These earlier mockups retain Claude's attribution and the child-screen design.
 
 The idea in one sentence: one extra metadata row holds two compact controls,
 `Dependencies [...]` and `Properties [...]`, and each opens its own child
@@ -309,6 +312,122 @@ Each step below should ship only as a complete, usable UI:
 3. **`t0056.3`:** `a`/`d` and the add row in that screen. `PROBLEM` rows open
    the Properties screen.
 
+## Compact metadata revision (Recommendation, Codex, 2026-10-30)
+
+**Direction (RobLa, 2026-10-30 conversation):** avoid clutter above the body as
+orti grows more editable metadata, while making a task blocked by another task
+very visible above the fold. The layout below is a proposal, not an approved
+implementation. It revises Claude's extra-row mockup above; its child-screen
+navigation and editing model remain useful.
+
+### One primary control row
+
+Recommendation (Codex): share the existing State/Priority row with a dependency
+control and a `More…` action. Do not add a permanently visible form row for each
+new metadata field. Keep the current title/body arrangement and initial title
+focus. A blocked task could open like this (within the 20-row ceiling):
+
+```text
+Edit t0003                                      File: ~/project/tasks.org
+Tags: report · Subtasks: 2 · Line: 15
+State [TODO]  Priority [B]  [BLOCKED: t0002 +1]  [More…]
+Title
+Write the summary
+Body
+Summarize the results after the source material is ready.
+The body starts with prose, not the property drawer.
+
+Subtasks
+  TODO t0003.1 Check figures
+  TODO t0003.2 Review wording
+[ Open in external editor ]
+↑↓←→ fields · Enter edit/open · Ctrl-S save · C-g help · Esc back
+```
+
+The mockup describes a height budget, not a demand to reserve empty rows:
+metadata controls use one row, and dependency count never expands that row
+into a list. Keep at least three visible prose rows when subtasks are present;
+allow the body to use spare height. Long titles and existing summary text
+must not cause the dependency label to wrap into extra metadata rows.
+
+Recommendation (Codex): `More…` opens a normal child menu for secondary
+metadata, initially including `Properties [N]` (or `[!]`), and later tags and
+other supported fields. Opening Properties then uses the raw drawer subscreen
+from `docs/drawer.md`. Do not imply that future fields are already editable.
+New complex fields should normally get child editors reached here; promoting a
+field into the primary row should require a demonstrated need for persistent
+visibility. This is a revision to Claude's always-visible Properties control,
+not removal of raw drawer access.
+
+### Status that stays visible
+
+Recommendation (Codex): use text and emphasis, not color alone, for the
+primary dependency control:
+
+| Condition | Primary control | Meaning on activation |
+|---|---|---|
+| Known unfinished prerequisites | `[BLOCKED: t0002 +1]` | Open Dependencies, focused on an unfinished prerequisite |
+| Evaluation problem | `[? CHECK DEPENDENCIES]` | Open Dependencies, focused on the first problem |
+| Explicit prerequisites all satisfied | `[Dependencies: ready]` | Open prerequisites and dependents |
+| Only reverse dependents | `[Needed by 2]` | Open Dependencies, focused on dependents |
+| No relationships | `[Dependencies: none]` | Open the empty Dependencies screen |
+
+`+1` means one additional unfinished prerequisite. Use a prominent warning
+style for `BLOCKED` and a distinct warning for uncertain status; ready/empty
+controls remain quiet. Keep completion state and dependency status separate:
+`TODO` does not become a new `BLOCKED` Org keyword. With both known blockers
+and an evaluation problem, show `[BLOCKED 2 · ?]`; the child screen explains
+both, while the resolver's status remains `unevaluated`.
+
+On narrow terminals, shorten the dependency control to `[BLOCKED 2]` or
+`[BLOCKED 2 ?]`, then move Priority into `More…` if necessary. Keep State,
+blocked/uncertain status, and access to `More…` visible on the primary row.
+Do not hide the warning in the overflow menu or let it scroll away with Body.
+At unsupported widths use the existing minimum-size/fallback behavior rather
+than adding a stack of metadata rows. The numbered fallback prints the same
+blocked/uncertain summary before the body and offers numbered actions.
+
+The task list should likewise keep a textual blocked/uncertain marker visible
+when truncating titles. A task without dependencies needs no list badge. These
+are proposed presentation refinements; current dim prototype markers are not
+claimed to meet this prominence requirement yet.
+
+### Details and editing without expanding the workspace
+
+Recommendation (Codex): keep Claude's bounded Dependencies child screen for
+prerequisites, reverse dependents, and evaluation problems. Enter on a related
+task opens it; Back restores the originating workspace and drafts. Show which
+prerequisites are satisfied as well as which still block. A problem row opens
+raw Properties at the relevant entry where possible; file-wide or missing-ID
+problems explain the manual correction instead of promising a nonexistent
+property line to edit.
+
+`t0056.2` provides that complete read-only path and a clear empty-state message.
+`t0056.3` adds the visible `+ Add a prerequisite…` row and add/remove actions to
+this same screen, not a second form above Body. On an empty task, activation
+of `Dependencies: none` leads directly to that add affordance once editing
+ships. Unsupported expressions remain verbatim and lead to Properties;
+structured edits must not silently replace them. Keep the existing proposed
+ID creation, cycle checks, undo/save, and stale-source protections.
+
+Metadata summaries and dependency status refresh from the shared buffer after
+child edits, undo/redo, and reload. Preserve unrelated title/body drafts when
+visiting child screens; the drawer/body separation in `t0016.5.1` prevents a
+later Body save from restoring stale properties. Retain Claude's staged
+sequence above, substituting this primary row and More menu for the extra row.
+No completion enforcement is added by either UI stage (`t0056.4` remains open).
+
+### Review and acceptance before implementation
+
+Recommendation (Codex): review this layout before rebuilding `t0056.2`.
+Mockup checks should cover empty, ready, blocked, uncertain, and mixed status;
+long titles; many dependencies and subtasks; 80-column and narrow layouts;
+visible body prose; keyboard and numbered navigation; and preserved drafts.
+Editing checks additionally cover add/remove, raw/structured synchronization,
+undo/redo, and malformed drawers. Require the regression suite to pass before
+calling any subsequent code change complete. This documentation change neither
+withdraws the prototype nor implements new controls, fields, or enforcement.
+
 ## Stages
 
 1. **`t0056.1` (implemented):** parse property drawers and ancestor context with source
@@ -317,7 +436,8 @@ Each step below should ship only as a complete, usable UI:
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
 2. **`t0056.2` (reopened; needs `t0016.5.1`):** status in the `orti` task list,
-   plus a Dependencies control above `Body` in the workspace with navigation
+   plus a compact dependency/status control on the primary metadata row above
+   `Body`, with secondary metadata behind `More…` (Codex proposal), and navigation
    both ways and clean separation from raw `:PROPERTIES:` drawers
    ([docs/drawer.md](drawer.md)). Initial bottom-of-workspace prototype in
    `docs/interactive.md` ("Dependencies in the Task UI (t0056.2)") needs

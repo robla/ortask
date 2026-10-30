@@ -837,8 +837,11 @@ the same task identity, URL extraction, and writeback primitives supplied by
 ## Dependencies in the Task UI (t0056.2)
 
 **Status: superseded prototype.** RobLa reopened `t0056.2` on 2026-10-30. The
-replacement design is in `docs/dependencies.md`, "Proposed mockups", awaiting
-review: a `Dependencies [...]` control above `Body` that opens a child screen.
+replacement proposals are in `docs/dependencies.md`, "Mockups for Dependency
+Editing in orti" and "Compact metadata revision", awaiting review. The latest
+Codex proposal shares the State/Priority row with a prominent blocked-status
+control opening a child screen; `More…` holds secondary metadata and raw
+Properties access. It adds no permanent metadata row above `Body`.
 The workspace viewport described below is the 2026-10-29 prototype. The
 task-list markers, the cached status from the buffer, and the numbered
 fallback carry over into the new design.

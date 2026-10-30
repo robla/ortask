@@ -1003,6 +1003,13 @@ below =Subtasks= that opens related tasks with Enter, and the numbered fallback
 prints =ort show='s block. Reopened by RobLa (2026-10-30): move dependencies
 above =Body= and separate the raw =:PROPERTIES:= drawer from =Body= via
 =t0016.5=.
+Proposed refinement (Codex, 2026-10-30; pending RobLa's review): share the
+State/Priority row with a prominent blocked/uncertain dependency control; put
+secondary metadata and raw Properties behind =More…=, and keep relationship
+lists and editing in a child screen. No extra permanent row above =Body=.
+See =docs/dependencies.md=, "Compact metadata revision". This follows RobLa's
+request to limit metadata clutter while making blockers visible above the fold.
+
 *** TODO t0056.3 Add and remove explicit blockers in orti
 :PROPERTIES:
 :BLOCKER: ids(ortask-t0056.2)
