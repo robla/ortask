@@ -20,10 +20,13 @@ independently allocated dependency task to `t0056`. Its subtasks move from
 states preserved. The archive-policy task remains `t0055`.
 
 Earlier dependency commits `02c479d`, `c60cdb4`, `c999ac6`, and `a23f107`, and
-their historical LLM-log entries, use the old `t0054` numbers. In those records,
-read dependency references as `t0056` and the corresponding subtasks. Their
-original text and commit IDs remain unchanged. This corrects an ID collision;
-it does not redefine the public-release task or merge the branches.
+their historical LLM-log entries, use the old `t0054` numbers. So did the
+`Plan t0054: ...` commit-message example that `981afe8` added to `CLAUDE.md` and
+`AGENTS.md`; the renumbering commit changed that example to `t0056`. In those
+records, read dependency references as `t0056` and the corresponding subtasks.
+Their original text and commit IDs remain unchanged. The renumbering only
+corrects an ID collision: it does not redefine the public-release task, and it
+is a separate commit from the merge of `goodwidget/main` that followed it.
 
 ## What Org offers
 
