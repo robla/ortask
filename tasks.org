@@ -848,25 +848,32 @@ Resolved: =-y=/=--yes= answers the prompt, and a run with no terminal and no
 =--yes= refuses with exit 1. Nothing in =misc/= invokes =add=, so no shipped
 script depended on the old behavior.
 
-** TODO t0054 Add Org-compatible task dependencies to ortask.py -i
-Requested by RobLa after discussing ffmgr task prerequisites; design proposed
-by Codex in [[file:docs/roadmap.md::Dependencies][Dependencies]]. No priority assigned.
+** TODO t0054 Add Org-compatible task dependencies to ortask.py and orti
+Requested by RobLa after discussing ffmgr task prerequisites. Design proposed
+by Codex and revised by Claude (2026-10-29) in
+[[file:docs/dependencies.md][docs/dependencies.md]]. No priority assigned.
 
-Display prerequisites, blocked-by reasons, and dependent tasks in the bounded
-issue workspace, with navigation to referenced tasks. Support Org hierarchy
-rules and a documented Org Edna-compatible explicit-blocker subset; keep
-heading tNNNN IDs distinct from Org :ID: properties. Start with same-file
-resolution and preserve unsupported expressions without guessing their meaning.
+Show prerequisites, the reasons a task is blocked, and the tasks that depend on
+it, with navigation between them. Support Org's structural rules (off by
+default, as in Emacs) and explicit =BLOCKER= properties that reference readable
+Org =:ID:= values; read both the org-depend and Edna forms. Keep heading tNNNN
+IDs distinct from Org IDs, resolve within one file, and keep unsupported
+expressions verbatim as unevaluated. No Lisp, no =TRIGGER= actions.
 
-Stage implementation: parse and inspect, then add/remove explicit dependency
-links, then guard completion transitions consistently across interactive task
-state controls. Keep edits in OrgBuffer transactions with existing save,
-undo/redo, recovery, and source-preservation guarantees. Do not evaluate Lisp
-or execute TRIGGER actions. Decide terminal-state semantics, enforcement
-settings, and CLI consistency before enabling completion enforcement.
-
-Coordinate with t0016.5 (property editing), t0023 (declared task states), and
-t0028/t0029 (source-backed property parsing and edits), without making their
-entire completion a prerequisite. Acceptance covers dangling/duplicate IDs,
-cycles, unsupported syntax, buffered changes, inherited hierarchy context,
-completion checks, and exact preservation of unrelated source.
+Needs t0023 first. Shares seams with t0016.5 and t0028/t0029 without waiting
+for them to finish.
+*** TODO t0054.1 Show read-only dependency status in "ort show"
+Parse property drawers and ancestor context with source spans, add a pure
+ready/blocked/unevaluated resolver, and print a Dependencies section in
+=ort show=. Needs t0023 so that done keywords match Emacs.
+*** TODO t0054.2 Show dependency status and navigation in orti
+Status in the task list, and a Dependencies region in the issue workspace with
+navigation to prerequisites and dependents. Bounded layout, numbered fallback.
+*** TODO t0054.3 Add and remove explicit blockers in orti
+OrgBuffer transactions with save/undo/recovery. Creates a readable
+=<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an
+existing one, and rejects self-links and cycles. Blocked on choosing the write
+syntax (org-depend or Edna).
+*** TODO t0054.4 Enforce dependencies when completing tasks
+One domain check for every completion path. Blocked on the enforcement
+decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.

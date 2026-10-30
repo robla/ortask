@@ -1,0 +1,172 @@
+# Dependencies
+
+**Status: proposed, not implemented (`t0054`).** Nothing in `ortask.py` or
+`orti` reads, shows, or enforces dependencies yet.
+
+Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
+summary in `docs/roadmap.md`). Claude revised it the same day after a review
+RobLa agreed with. The revisions: readable Org IDs, `t0023` first, structural
+blocking off by default, `ort show` before the interactive UI, and a second look
+at whether Org Edna is too niche. Labels below say whose each point is.
+
+## What Org offers
+
+**Built into Org.** Every Emacs understands these, with no extra package
+([manual](https://orgmode.org/manual/TODO-dependencies.html)):
+
+- With `org-enforce-todo-dependencies` set, a parent can't become `DONE` while
+  it has unfinished `TODO` children. The variable is off by default.
+- An `ORDERED` property on a parent makes each child wait for the siblings
+  above it. That also needs the same variable.
+- `NOBLOCKING` exempts one entry. Separately, `org-enforce-todo-checkbox-dependencies`
+  blocks a task that has unchecked checkboxes.
+
+These rules only govern marking a task done. They never stop work from
+starting. Org has no built-in way to say "task B waits for unrelated task A".
+
+**Extensions.** Two Emacs packages add that. Both use the `BLOCKER` property,
+but with incompatible syntax: a file written for one reports errors in the
+other ([Voit](https://karl-voit.at/2020/10/01/org-depend-to-edna)).
+
+| | [org-depend](https://orgmode.org/worg/org-contrib/org-depend.html) | [Org Edna](https://www.nongnu.org/org-edna-el/) |
+|---|---|---|
+| Where | `org-contrib` | [GNU ELPA](https://elpa.gnu.org/packages/org-edna.html), 1.1.2 (2024-03-31) |
+| Standing | Its own page calls it a proof of concept, kept "as an example" | Written as org-depend's replacement; one maintainer |
+| Blocker syntax | `:BLOCKER: id1 id2` or `previous-sibling` | Finders and conditions, e.g. `ids(id1 id2) !done?` |
+| Targets | Org `:ID:` properties | Org `:ID:` properties via org-id, plus relative finders |
+
+**Assessment (Claude).** Both extensions are niche. Edna is the maintained one
+and the more capable, but nothing found shows it is *the* common way to handle
+dependencies in Org, and no usage numbers were found. The only form every Org
+user's Emacs honors is the built-in structural one. So ortask should treat
+structure as the core, and explicit blockers as an interoperable extra rather
+than something that must be Edna-shaped.
+
+**Interchange and cycles (Gemini).** An Org outline is a tree, while bug
+trackers are arbitrary directed graphs (multi-parent DAGs, accidental cross-team
+loops, mutual "land together" links). ID-based `BLOCKER` properties let `.org`
+carry any graph—cycles included—losslessly as an interchange format, while
+`ortask` flags cycles on read and rejects new ones on edit.
+
+## Proposal
+
+### Structural rules (Recommendation, Codex; kept)
+
+Derive parent/child and `ORDERED` relationships from the outline, and honor
+`NOBLOCKING`. This needs no new syntax.
+
+**Revision (Claude; RobLa agreed 2026-10-29):** structural rules count toward
+"blocked" only when a setting turns them on, matching Emacs's off-by-default
+variable. When they're off, a parent with open subtasks shows "N open subtasks",
+not "blocked". Otherwise most parents in a real task file read as blocked.
+
+### Explicit blockers
+
+A blocker names its prerequisite by Org `:ID:`, which every extension above
+can resolve:
+
+```org
+** TODO t0001 Read session groups
+:PROPERTIES:
+:ID: ffmgr-t0001
+:END:
+** TODO t0002 Report mismatches
+:PROPERTIES:
+:BLOCKER: ffmgr-t0001
+:END:
+```
+
+**Recommendation (Claude):** *read* both forms: org-depend's plain ID list
+(including `previous-sibling`) and Edna's `ids(...)` with an optional
+`!done?`. *Write* the org-depend form, because it is the one a person can read
+and type without learning a syntax. Its weakness is that an Edna user's Emacs
+reports it as an error. Converting it to Edna later is mechanical. Any other
+expression is kept verbatim and marked unevaluated. This replaces Codex's
+Edna-only subset. Which form to write is still open (see below).
+
+Rejected (Claude): putting `t0001` directly in `BLOCKER` with no `:ID:`. It
+reads well, but no Emacs package can resolve it, so it would be a private ortask
+extension.
+
+### Org ID format
+
+**Decision (RobLa, 2026-10-29):** Org IDs that ortask creates must be readable.
+
+**Working default (Claude):** `<prefix>-<task id>`, e.g. `ortask-t0054` or
+`ffmgr-tw26W24.1`. The prefix is the registry entry name when the file belongs
+to a registered project, otherwise the basename of the task file's directory.
+ortask writes the ID once, the first time a blocker needs it, and never
+regenerates or rewrites it, even if the project is renamed or the task moves.
+An existing `:ID:` of any form, UUIDs included, is reused verbatim. The heading
+ID `tNNNN` stays ortask's own reference; `:ID:` only adds the globally unique
+name Emacs needs. ortask checks uniqueness within the file only, so a collision
+across files is possible and would be a `repair` finding later.
+
+### Status
+
+Each task is `ready`, `blocked`, or `unevaluated`, and the reason is shown
+(Recommendation, Codex; kept). Missing or duplicate IDs, references to other
+files, cycles, and unsupported expressions are `unevaluated` and never `ready`
+(within-file cycles, duplicate `:ID:`s, and dangling targets are also
+`ort repair` findings — Gemini).
+Blocked tasks stay visible in every list.
+
+A blocker is satisfied when its target's state is a done keyword, meaning one
+to the right of `|` in the file's `#+TODO:` line, as in Emacs.
+
+**Decision (RobLa, 2026-10-29):** `t0023` (declare `#+TODO:`) lands first.
+Without that line, Emacs reads `MOOT` as plain heading text, so ortask and
+Emacs would disagree about whether a `MOOT` prerequisite is finished.
+
+**Working default (Claude):** `MOOT` and `SUPERSEDED` satisfy blockers, like
+`DONE`, because Org treats every done keyword the same way.
+
+### Editing and enforcement (Recommendation, Codex; kept)
+
+- Edits are labeled OrgBuffer transactions, with the existing save, discard,
+  undo/redo, recovery, and stale-source protections.
+- Self-links and new cycles are rejected before the buffer changes.
+  Structural relationships are never erased.
+- Existing IDs, malformed properties, and unrelated prose are left alone:
+  report problems, don't repair them implicitly.
+- Every completion path goes through one domain check. An unmet blocker
+  explains itself. Nothing auto-completes, and ordinary editing is never
+  blocked.
+- No new global hotkeys until they are reconciled with the command map.
+- Out of scope: Lisp evaluation, `TRIGGER` actions, scheduling changes, and
+  cross-file resolution.
+
+## Stages
+
+1. **`t0054.1`:** parse property drawers and ancestor context with source
+   spans (syntax in `orglib`, semantics in `ortasklib`), add a pure resolver,
+   and show a read-only Dependencies section in `ort show`. Needs `t0023`.
+   Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
+   useful outside the TUI and testable without a PTY.
+2. **`t0054.2`:** read-only status in the `orti` task list, plus a
+   Dependencies region in the workspace with navigation both ways.
+3. **`t0054.3`:** add and remove explicit blockers, creating `:ID:` per the
+   format above. Blocked on the write-syntax decision.
+4. **`t0054.4`:** completion enforcement. Blocked on the enforcement decisions.
+
+Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029`
+(source-backed regions and edit conformance).
+
+## Open decisions
+
+- **Write syntax:** org-depend plain list (Claude's recommendation) or Edna
+  `ids(...)`. Blocks `t0054.3`.
+- **Structural setting:** its name and where it lives, e.g. `ortask.ini` or a
+  per-file property. Needed by `t0054.1` for a default-off switch; until then,
+  structure is informational only.
+- **Enforcement:** opt-in or default; whether `ort done` and other
+  non-interactive verbs enforce the same policy; whether an explicit override
+  is allowed for unevaluated blockers. Blocks `t0054.4`.
+
+## When it ships
+
+Move the shipped contract into `docs/format.md` (properties and examples),
+`docs/interactive.md` (presentation and editing), `docs/ortask.md` and
+`README.org` (`show`, enforcement scope), `docs/architecture.md`/`docs/orglib.md`
+(property parsing vs. resolution), `docs/testing.md`, and `docs/config.md` if a
+setting is added. Then cut this document down to the remaining rationale.
