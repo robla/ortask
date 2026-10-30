@@ -140,7 +140,7 @@ Recommendation (Codex, revised by Claude): new files from =ort init= declare
 leaves ambiguous declarations or foreign heading keywords for manual editing.
 =SUPERSEDED= headings get a deprecation notice that doesn't change the exit
 code. Ordinary edits never add a declaration. The open =archive= question is
-now t0055.
+now t0057.
 
 t0043 is complete. Converting existing =SUPERSEDED= headings and honoring custom
 keywords are out of scope.
@@ -912,18 +912,12 @@ passes plus the two previously known failures caused by its ambient =/tmp/.git=;
 with those two environment-sensitive tests deselected, the normal run passes
 and the no-UI-dependencies run reports 259 passed and 84 skipped.
 
-** TODO t0055 Decide whether archive may add a #+TODO line to an existing archive
-Archiving into an existing archive file that has no declaration adds one
-without asking (=_merged_todo_line=). t0023 requires a prompt or =--force=
-before adding a declaration to an existing file. Working default (Claude):
-exempt =archive=, because the line is part of a write the user already asked
-for. Decide, then document the answer in =docs/ortask.md= under =archive=.
-
 ** TODO t0056 Add Org-compatible task dependencies to ortask.py and orti
 Renumbered from this branch's conflicting =t0054= allocation by RobLa's
 instruction (2026-10-29); subtasks retain their suffixes and completion states.
 Goodwidget's =t0054= remains the public-release task. Historical-reference
-mapping: =docs/dependencies.md=, "Task-ID correction". =t0055= is unchanged.
+mapping: =docs/dependencies.md=, "Task-ID correction". The archive-policy task
+is now =t0057=.
 
 Requested by RobLa after discussing ffmgr task prerequisites. Design proposed
 by Codex and revised by Claude (2026-10-29) in
@@ -960,3 +954,14 @@ syntax (org-depend or Edna).
 *** TODO t0056.4 Enforce dependencies when completing tasks
 One domain check for every completion path. Blocked on the enforcement
 decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.
+
+** TODO t0057 Decide whether archive may add a #+TODO line to an existing archive
+Renumbered from this branch's =t0055= by RobLa's instruction (2026-10-29),
+reserving =t0055= for a task filed on another machine. Earlier archive-policy
+references to =t0055= in commits and LLM logs mean this task, =t0057=.
+
+Archiving into an existing archive file that has no declaration adds one
+without asking (=_merged_todo_line=). t0023 requires a prompt or =--force=
+before adding a declaration to an existing file. Working default (Claude):
+exempt =archive=, because the line is part of a write the user already asked
+for. Decide, then document the answer in =docs/ortask.md= under =archive=.

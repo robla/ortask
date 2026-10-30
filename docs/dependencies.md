@@ -17,7 +17,10 @@ Decision (RobLa, 2026-10-29 conversation): retain goodwidget's `t0054`,
 "Prepare the repository for public release", and correct this branch's
 independently allocated dependency task to `t0056`. Its subtasks move from
 `t0054.1`–`t0054.4` to `t0056.1`–`t0056.4`, with their meanings and completion
-states preserved. The archive-policy task remains `t0055`.
+states preserved. The archive-policy task, initially left as `t0055`, is now
+`t0057` by RobLa's subsequent instruction (2026-10-29), reserving `t0055` for
+a task filed on another machine. Earlier archive-policy references to `t0055`
+in commits and LLM logs mean `t0057`; those historical records stay unchanged.
 
 Earlier dependency commits `02c479d`, `c60cdb4`, `c999ac6`, and `a23f107`, and
 their historical LLM-log entries, use the old `t0054` numbers. So did the
