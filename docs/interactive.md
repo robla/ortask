@@ -836,10 +836,12 @@ the same task identity, URL extraction, and writeback primitives supplied by
 
 ## Dependencies in the Task UI (t0056.2)
 
-**Status: implemented (2026-10-29, Claude).** `docs/dependencies.md` holds the
-design; this section is the interactive contract for its read-only stage.
-Page Up/Page Down in the Dependencies viewport moves five rows, like Subtasks,
-even though the viewport shows three.
+**Status: superseded prototype.** RobLa reopened `t0056.2` on 2026-10-30. The
+replacement design is in `docs/dependencies.md`, "Proposed mockups", awaiting
+review: a `Dependencies [...]` control above `Body` that opens a child screen.
+The workspace viewport described below is the 2026-10-29 prototype. The
+task-list markers, the cached status from the buffer, and the numbered
+fallback carry over into the new design.
 
 **Decisions (RobLa, 2026-10-29 conversation), approving three
 recommendations from Claude:**

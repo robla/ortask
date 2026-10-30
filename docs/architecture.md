@@ -194,7 +194,7 @@ and informational structural relationships. Its immutable report is pure;
 `show_dependency_lines()` formats the CLI section. `ortask.py` owns file I/O
 and printing. This path writes nothing and does not enforce task completion.
 
-For the task UI (`t0056.2`), `dependencies_by_line()` turns the report into a
+For the task UI (`t0056.2`, reopened for redesign), `dependencies_by_line()` turns the report into a
 `TaskDependencies` per heading line, with `DependencyLink`s that carry a task
 ID only when the target is an ortask task the UI can open. `taskui` caches it
 per buffer text (`InteractiveTaskController._dependencies()`), turns it into

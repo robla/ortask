@@ -238,8 +238,10 @@ fixtures, `--help`, `--dry-run`, or the test suite. Ask before running
 - `docs/config.md` — every setting the suite reads, and the registry index
 - `docs/cdproj.md` — the `cdproj` project directory stack, and saving it back
 - `docs/templates.md` — the `* Template` subtree and `ort apply`
-- `docs/dependencies.md` — proposed task dependencies (`t0056`): Org's
-  options, readable Org IDs, staging, open decisions
+- `docs/dependencies.md` — task dependencies (`t0056`): Org's options,
+  readable Org IDs, `orti` mockups, staging, open decisions
+- `docs/drawer.md` — separating the `:PROPERTIES:` drawer from `Body` in
+  `orti` (`t0016.5.1`)
 - `docs/roadmap.md` — design context for multi-step work, keyed to task IDs
 - `docs/interactive.md` — spec for the interactive TUI
 - `docs/format.md` — Org format conventions and file-discovery direction ("wiki way")

@@ -361,9 +361,9 @@ and unsupported expressions are `unevaluated`. See `docs/format.md` for examples
 
 Open subtasks and unfinished `ORDERED` predecessors are informational:
 structural blocking is off and has no CLI setting yet. This command never
-edits properties or enforces completion. The interactive UI shows the same
-status (`t0056.2`, see `docs/interactive.md`); blocker editing and enforcement
-remain `t0056.3`–`t0056.4`.
+edits properties or enforces completion. The interactive UI's dependency
+display (`t0056.2`) is being redesigned (see `docs/dependencies.md`); blocker
+editing and enforcement remain `t0056.3`–`t0056.4`.
 
 ## GLOBAL OPTIONS
 

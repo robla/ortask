@@ -1,6 +1,6 @@
 # Dependencies
 
-**Status: `t0056.1` implemented; `t0056.2` reopened (depends on `t0016.5`);
+**Status: `t0056.1` implemented; `t0056.2` reopened (depends on `t0016.5.1`);
 `t0056.3`–`t0056.4` remain proposed.**
 `ort show` reads and displays dependencies without editing or enforcement.
 The shipped property contract and limitations are in `docs/format.md`, and
@@ -197,6 +197,118 @@ mockups in this section covering:
    dependency UI and the collapsed power-user `:PROPERTIES:` control (accordion
    or subscreen) stay synchronized and refresh in place on `Ctrl-S`.
 
+### Proposed mockups (Recommendation, Claude, 2026-10-30; for RobLa's review)
+
+The idea in one sentence: one extra metadata row holds two compact controls,
+`Dependencies [...]` and `Properties [...]`, and each opens its own child
+screen. Lists and editing live in those screens, never inside the workspace,
+so the workspace keeps its fields-only shape and `Body` gets the rows back.
+
+**1. Placement (80 columns, 20 rows).** Task `t0003` from
+`docs/example-tasks.org`:
+
+```text
+Edit t0003                                File: ~/src/ortask/docs/example-tasks.org
+Tags: none · Subtasks: 0 · Line: 15
+ State [TODO]       Priority [none]
+ Dependencies [blocked by t0002]          Properties [2]
+Title
+Write the summary
+Body
+This task waits for t0002.  "ortask.py show t0003" and "ortask.py -i"
+report it as blocked until t0002 is DONE.  The BLOCKER line uses the
+syntax of the Emacs package Org Edna.
+
+Subtasks
+  (none)
+[ Open in external editor ]
+↑↓←→ fields · Enter edit/open · Ctrl-S save · C-g help · Esc back
+```
+
+Compared with the prototype, this adds one row and removes five: the
+Dependencies label, its three-row list, and the four drawer lines that filled
+`Body`. With five subtasks, `Body` still keeps at least three rows.
+
+The `Dependencies` control summarizes in a fixed vocabulary, truncated to fit:
+
+| Situation | Control text |
+|---|---|
+| unfinished prerequisites | `[blocked by t0002]`, `[blocked by t0002 +2]` |
+| prerequisites all done | `[ready · after t0002]` |
+| only dependents | `[needed by t0004]` |
+| nothing | `[none]` |
+| unevaluated | `[? 1 problem]` |
+
+`Properties [2]` counts the leading drawer's properties: `[none]` when there
+is no drawer, and `[!]` when the drawer is malformed (see `docs/drawer.md`).
+
+**2. Zero dependencies.** The row stays, reading
+`Dependencies [none]   Properties [none]`. Because it shares the row with
+`Properties`, keeping the affordance costs nothing extra. Enter opens the
+Dependencies screen, which in `t0056.3` offers the add row.
+
+**3. Navigating and editing: the Dependencies screen.** Enter on the control
+pushes an ordinary bounded list view (`MenuView`), the same machinery as the
+task list, so navigation is the familiar highlight bar and nothing gets
+trapped inside the workspace:
+
+```text
+Dependencies of t0003                     File: ~/src/ortask/docs/example-tasks.org
+blocked · 1 unfinished prerequisite
+▶  1  WAITS   TODO t0002 Collect the raw notes
+   2  NEEDED  TODO t0004 Publish the summary
+↑↓/jk · ↵ open task · C-g help · Esc/b/q back
+```
+
+- `WAITS` rows are prerequisites, and `NEEDED` rows are dependents. Enter
+  opens that task's workspace; Back returns here, then to `t0003`'s workspace
+  with its drafts intact.
+- There are no "reason" rows for a blocked task: the unfinished `WAITS` rows
+  are the reason. A `PROBLEM` row appears only for an `unevaluated` cause:
+
+  ```text
+  Dependencies of t0005
+  ? cannot be evaluated
+  ▶  1  PROBLEM  BLOCKER ids(example-t9999): no heading in this file has that ID
+  ↑↓/jk · ↵ fix in Properties · C-g help · Esc/b/q back
+  ```
+
+  Enter on a `PROBLEM` row opens the raw Properties screen with the cursor on
+  the offending line, so every problem has a way out without leaving `orti`.
+- `t0056.3` adds editing to this same screen without changing its layout:
+  a last row `ADD  + Add a prerequisite…` and `a` both open a picker of this
+  file's tasks, leaving out the task itself and any task that would create a
+  cycle. `d` on a `WAITS` row removes that ID from `ids(...)`. Each change is
+  one labeled `OrgBuffer` transaction (`C-/` undoes), and picking a task
+  without an `:ID:` gives it a readable one first. The instruction line
+  becomes `↵ open · a add · d remove · C-g help · Esc back`.
+
+**4. Coexistence with the raw drawer.** `Properties [2]` opens a child
+screen holding just the drawer text (see `docs/drawer.md`), with Ctrl-S to
+apply and Esc to cancel. Both child screens write to the `OrgBuffer`
+directly, as task-list edits do, rather than into the workspace's field
+drafts. `Body` holds prose only, so applying `Body` can never overwrite a
+property change. When either screen closes, the workspace recomputes both
+controls from the buffer, so they always agree. `Ctrl-S` in the workspace
+then saves everything, as it already saves buffered task-list edits.
+
+### Getting there without an awful interim (Recommendation, Claude)
+
+Each step below should ship only as a complete, usable UI:
+
+0. **Before pushing, withdraw the prototype's workspace viewport.** The
+   bottom-of-workspace list from `fbda063` is in commits that haven't reached
+   `goodwidget` yet. Removing it returns the workspace to its earlier shape.
+   Keep the parts that the design above reuses: the task-list `[blocked]`/`[?]`
+   markers, the numbered fallback's block, and `dependencies_by_line()`.
+1. **`t0016.5.1`:** `Body` shows prose only, and the `Properties` control and
+   raw screen ship *in the same change*, so raw drawer editing never
+   disappears from `orti`. This is worth having on its own: this repository's
+   `tasks.org` already has drawers.
+2. **`t0056.2`:** the `Dependencies` control and its read-only screen.
+3. **`t0056.3`:** `a`/`d` and the add row in that screen. `PROBLEM` rows open
+   the Properties screen.
+
 ## Stages
 
 1. **`t0056.1` (implemented):** parse property drawers and ancestor context with source
@@ -204,7 +316,7 @@ mockups in this section covering:
    and show a read-only Dependencies section in `ort show`. Needs `t0023`.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
-2. **`t0056.2` (reopened; needs `t0016.5`):** status in the `orti` task list,
+2. **`t0056.2` (reopened; needs `t0016.5.1`):** status in the `orti` task list,
    plus a Dependencies control above `Body` in the workspace with navigation
    both ways and clean separation from raw `:PROPERTIES:` drawers
    ([docs/drawer.md](drawer.md)). Initial bottom-of-workspace prototype in
@@ -214,8 +326,9 @@ mockups in this section covering:
    per the format above.
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
 
-`t0016.5` ([docs/drawer.md](drawer.md)) is now a prerequisite for `t0056.2` and
-`t0056.3`. Shared seams, not prerequisites: `t0028`/`t0029` (source-backed
+`t0016.5.1` ([docs/drawer.md](drawer.md)) is now a prerequisite for `t0056.2`
+and `t0056.3`. Revision (Claude, 2026-10-30): the prerequisite is the drawer
+split alone, not all of `t0016.5`, which also covers tag editing. Shared seams, not prerequisites: `t0028`/`t0029` (source-backed
 regions and edit conformance).
 
 ## Open decisions

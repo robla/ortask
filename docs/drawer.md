@@ -68,3 +68,33 @@ heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
   `Body`.
 - **Direct tag editing:** How heading `:tags:` (`t0016.5`) sit alongside
   `State`, `Priority`, and `Dependencies` in the metadata area above `Body`.
+
+## Review notes (Claude, 2026-10-30)
+
+- **Scope.** Track this work as `t0016.5.1`, the prerequisite for `t0056.2`
+  and `t0056.3`. Tag editing stays in the rest of `t0016.5`, so the dependency
+  UI doesn't wait for it.
+- **Accordion or subscreen.** Recommendation (Claude): a subscreen, opened
+  from a `Properties [N]` control on the workspace's metadata row. The mockup
+  is in `docs/dependencies.md`, "Proposed mockups". An accordion changes the
+  workspace's height in place, which works against the 20-row bound and its
+  fixed focus order. The bounded session already has a multi-line text input
+  view (`menu.MultilineInputView`) for exactly this kind of child screen. The
+  control reads `[none]` with no drawer and `[!]` when the drawer is
+  malformed, in which case the raw lines also stay visible in `Body`, as
+  above.
+- **Keep the split out of the parser.** `TodoItem.body_lines` also feeds
+  `ort show`, the insertion point for `add`, castabout's subtree notes
+  (`change_subtree_state`), and the event log's body diff (`log.py`). Leave
+  its meaning, the whole region up to the next heading, unchanged. Add a split
+  used only by the workspace, which is `change_body()`'s only caller. One side
+  effect to accept: the event log will record a property edit as a body
+  change.
+- **Planning lines (open for RobLa).** The "Prose `Body` range" above skips a
+  planning line only when a drawer follows it, so a task with just
+  `DEADLINE: <...>` would keep that line in `Body`. Recommendation (Claude):
+  treat the planning line plus the drawer as one metadata prefix kept out of
+  `Body`. Show planning read-only on the summary line, for example
+  `Deadline: <2026-11-02 Mon>`; editing it stays in the external editor.
+- **Other drawers.** A `:LOGBOOK:` drawer, which Org writes for state-change
+  logging, stays in `Body` for now. It is out of scope for `t0016.5.1`.

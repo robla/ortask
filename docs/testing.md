@@ -19,8 +19,9 @@ Structural relationships are informational by default; resolver opt-in and
 `NOBLOCKING` are covered separately. CLI fixtures check shorthand lookup,
 dependency output, and unchanged file bytes. All fixtures are temporary.
 
-The task UI (`t0056.2`) is covered in `tests/test_ortask_suite.py` with one
-shared fixture (`DEPENDENCY_FIXTURE`):
+The task UI's `t0056.2` prototype is covered in `tests/test_ortask_suite.py`
+with one shared fixture (`DEPENDENCY_FIXTURE`). The workspace cases will
+change with the redesign in `docs/dependencies.md`. The tests cover:
 
 - task-list markers for blocked, unevaluated, ready, unrelated, and finished
   tasks;
