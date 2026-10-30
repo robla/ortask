@@ -870,7 +870,12 @@ Resolved: =-y=/=--yes= answers the prompt, and a run with no terminal and no
 =--yes= refuses with exit 1. Nothing in =misc/= invokes =add=, so no shipped
 script depended on the old behavior.
 
-** TODO t0054 Add Org-compatible task dependencies to ortask.py and orti
+** TODO t0056 Add Org-compatible task dependencies to ortask.py and orti
+Renumbered from this branch's conflicting =t0054= allocation by RobLa's
+instruction (2026-10-29); subtasks retain their suffixes and completion states.
+Goodwidget's =t0054= remains the public-release task. Historical-reference
+mapping: =docs/dependencies.md=, "Task-ID correction". =t0055= is unchanged.
+
 Requested by RobLa after discussing ffmgr task prerequisites. Design proposed
 by Codex and revised by Claude (2026-10-29) in
 [[file:docs/dependencies.md][docs/dependencies.md]]. No priority assigned.
@@ -884,7 +889,7 @@ expressions verbatim as unevaluated. No Lisp, no =TRIGGER= actions.
 
 Needs t0023 first. Shares seams with t0016.5 and t0028/t0029 without waiting
 for them to finish.
-*** DONE t0054.1 Show read-only dependency status in "ort show"
+*** DONE t0056.1 Show read-only dependency status in "ort show"
 Parse property drawers and ancestor context with source spans, add a pure
 ready/blocked/unevaluated resolver, and print a Dependencies section in
 =ort show=. Needs t0023 so that done keywords match Emacs.
@@ -895,15 +900,15 @@ plain/Edna blockers, cycles, keyword completion, and reverse dependents.
 =ort show= adds status and reasons without writes. Structural information stays
 informational in the CLI pending a setting; editing, enforcement, and dependency
 repair findings remain outside this stage. Contract: =docs/format.md=.
-*** TODO t0054.2 Show dependency status and navigation in orti
+*** TODO t0056.2 Show dependency status and navigation in orti
 Status in the task list, and a Dependencies region in the issue workspace with
 navigation to prerequisites and dependents. Bounded layout, numbered fallback.
-*** TODO t0054.3 Add and remove explicit blockers in orti
+*** TODO t0056.3 Add and remove explicit blockers in orti
 OrgBuffer transactions with save/undo/recovery. Creates a readable
 =<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an
 existing one, and rejects self-links and cycles. Blocked on choosing the write
 syntax (org-depend or Edna).
-*** TODO t0054.4 Enforce dependencies when completing tasks
+*** TODO t0056.4 Enforce dependencies when completing tasks
 One domain check for every completion path. Blocked on the enforcement
 decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.
 ** TODO t0055 Decide whether archive may add a #+TODO line to an existing archive

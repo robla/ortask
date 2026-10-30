@@ -347,7 +347,7 @@ ortask.py show t0001
 Print a single task by ID, including its body text, properties drawer,
 deadlines, and any subtasks.
 
-A read-only Dependencies section follows the task (`t0054.1`). It reports
+A read-only Dependencies section follows the task (`t0056.1`). It reports
 `ready`, `blocked`, or `unevaluated`, explains unmet or unresolved prerequisites,
 and lists prerequisites and reverse dependents with source line numbers.
 References resolve Org `:ID:` values within the same file, including headings
@@ -362,7 +362,7 @@ and unsupported expressions are `unevaluated`. See `docs/format.md` for examples
 Open subtasks and unfinished `ORDERED` predecessors are informational:
 structural blocking is off and has no CLI setting yet. This command never
 edits properties or enforces completion; interactive display, blocker editing,
-and enforcement remain `t0054.2`–`t0054.4`.
+and enforcement remain `t0056.2`–`t0056.4`.
 
 ## GLOBAL OPTIONS
 

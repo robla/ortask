@@ -8,7 +8,7 @@ Use `pytest` and small temporary Org files. Tests should avoid real user files
 and should not depend on `~/.config/ortask` unless `XDG_CONFIG_HOME` is pointed
 at a temporary directory.
 
-## Dependency inspection (t0054.1)
+## Dependency inspection (t0056.1)
 
 `python3 -m pytest -q tests/test_dependencies.py` checks generic outline spans
 (including CRLF and Unicode), block exclusion, ancestor context, malformed

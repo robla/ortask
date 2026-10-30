@@ -878,7 +878,7 @@ the shell wrapper. `docs/config.md` owns the migration contract;
 
 ## Dependencies
 
-Tracked as `t0054`, requested by RobLa. **Design recommendation (Codex,
+Tracked as `t0056`, requested by RobLa. **Design recommendation (Codex,
 2026-10-29):** show and edit dependencies in `ortask.py -i` with no second task
 database. Use Org's structural rules plus a small Org Edna `BLOCKER` subset
 that references Org `:ID:` properties. Stage the work as inspect, then edit,
@@ -889,4 +889,4 @@ which is now the source for this work. The revisions: read both org-depend and
 Edna blockers but write the plainer org-depend form, because both extensions are
 niche; readable `<prefix>-tNNNN` Org IDs; `t0023` first; structural blocking off
 by default; and a read-only `ort show` section before the TUI. The stages are
-`t0054.1`–`t0054.4`.
+`t0056.1`–`t0056.4`.

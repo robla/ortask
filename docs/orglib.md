@@ -66,7 +66,7 @@ only; deciding what must be declared is `ortasklib.tasks`'s job. The other
 `parse_org()` call sites have not moved by design. Generic mutation, backend selection, and the
 fidelity declaration below are still design, not code.
 
-`Document.outline()` (`t0054.1`) returns every heading outside Org blocks as
+`Document.outline()` (`t0056.1`) returns every heading outside Org blocks as
 an immutable `OutlineEntry`: raw title, level, ancestor indices, ordered local
 property pairs, and heading/subtree/drawer source spans. It accepts a planning
 line before a drawer and reports malformed, detached, or repeated drawers

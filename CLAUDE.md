@@ -238,7 +238,7 @@ fixtures, `--help`, `--dry-run`, or the test suite. Ask before running
 - `docs/config.md` — every setting the suite reads, and the registry index
 - `docs/cdproj.md` — the `cdproj` project directory stack, and saving it back
 - `docs/templates.md` — the `* Template` subtree and `ort apply`
-- `docs/dependencies.md` — proposed task dependencies (`t0054`): Org's
+- `docs/dependencies.md` — proposed task dependencies (`t0056`): Org's
   options, readable Org IDs, staging, open decisions
 - `docs/roadmap.md` — design context for multi-step work, keyed to task IDs
 - `docs/interactive.md` — spec for the interactive TUI
@@ -282,7 +282,7 @@ fixtures, `--help`, `--dry-run`, or the test suite. Ask before running
   - Name the task ID whenever the change addresses a task in `tasks.org`. A
     bare `tNNNN:` subject means the commit closes that task, and then the
     subject is the task's own title. For planning or partial work, lead with
-    a verb (`Plan t0054: ...`).
+    a verb (`Plan t0056: ...`).
   - User-visible details go in an optional body of short `-` bullets, for
     example:
 

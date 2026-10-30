@@ -1,6 +1,6 @@
 # Dependencies
 
-**Status: `t0054.1` implemented; `t0054.2`–`t0054.4` remain proposed.**
+**Status: `t0056.1` implemented; `t0056.2`–`t0056.4` remain proposed.**
 `ort show` reads and displays dependencies without editing or enforcement.
 The shipped property contract and limitations are in `docs/format.md`, and
 the CLI contract is in `docs/ortask.md`. `orti` does not display dependencies yet.
@@ -10,6 +10,20 @@ summary in `docs/roadmap.md`). Claude revised it the same day after a review
 RobLa agreed with. The revisions: readable Org IDs, `t0023` first, structural
 blocking off by default, `ort show` before the interactive UI, and a second look
 at whether Org Edna is too niche. Labels below say whose each point is.
+
+## Task-ID correction
+
+Decision (RobLa, 2026-10-29 conversation): retain goodwidget's `t0054`,
+"Prepare the repository for public release", and correct this branch's
+independently allocated dependency task to `t0056`. Its subtasks move from
+`t0054.1`–`t0054.4` to `t0056.1`–`t0056.4`, with their meanings and completion
+states preserved. The archive-policy task remains `t0055`.
+
+Earlier dependency commits `02c479d`, `c60cdb4`, `c999ac6`, and `a23f107`, and
+their historical LLM-log entries, use the old `t0054` numbers. In those records,
+read dependency references as `t0056` and the corresponding subtasks. Their
+original text and commit IDs remain unchanged. This corrects an ID collision;
+it does not redefine the public-release task or merge the branches.
 
 ## What Org offers
 
@@ -94,7 +108,7 @@ extension.
 
 **Decision (RobLa, 2026-10-29):** Org IDs that ortask creates must be readable.
 
-**Working default (Claude):** `<prefix>-<task id>`, e.g. `ortask-t0054` or
+**Working default (Claude):** `<prefix>-<task id>`, e.g. `ortask-t0056` or
 `ffmgr-tw26W24.1`. The prefix is the registry entry name when the file belongs
 to a registered project, otherwise the basename of the task file's directory.
 ortask writes the ID once, the first time a blocker needs it, and never
@@ -110,7 +124,7 @@ Each task is `ready`, `blocked`, or `unevaluated`, and the reason is shown
 (Recommendation, Codex; kept). Missing or duplicate IDs, references to other
 files, cycles, and unsupported expressions are `unevaluated` and never `ready`
 (within-file cycles, duplicate `:ID:`s, and dangling targets are proposed
-future `ort repair` findings — Gemini; not implemented in `t0054.1`).
+future `ort repair` findings — Gemini; not implemented in `t0056.1`).
 Blocked tasks stay visible in every list.
 
 A blocker is satisfied when its target's state is a done keyword, meaning one
@@ -142,16 +156,16 @@ states from silently disagreeing with the file's Org workflow.
 
 ## Stages
 
-1. **`t0054.1` (implemented):** parse property drawers and ancestor context with source
+1. **`t0056.1` (implemented):** parse property drawers and ancestor context with source
    spans (syntax in `orglib`, semantics in `ortasklib`), add a pure resolver,
    and show a read-only Dependencies section in `ort show`. Needs `t0023`.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
-2. **`t0054.2`:** read-only status in the `orti` task list, plus a
+2. **`t0056.2`:** read-only status in the `orti` task list, plus a
    Dependencies region in the workspace with navigation both ways.
-3. **`t0054.3`:** add and remove explicit blockers, creating `:ID:` per the
+3. **`t0056.3`:** add and remove explicit blockers, creating `:ID:` per the
    format above. Blocked on the write-syntax decision.
-4. **`t0054.4`:** completion enforcement. Blocked on the enforcement decisions.
+4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
 
 Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029`
 (source-backed regions and edit conformance).
@@ -159,13 +173,13 @@ Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029
 ## Open decisions
 
 - **Write syntax:** org-depend plain list (Claude's recommendation) or Edna
-  `ids(...)`. Blocks `t0054.3`.
+  `ids(...)`. Blocks `t0056.3`.
 - **Structural setting:** its name and where it lives, e.g. `ortask.ini` or a
-  per-file property. `t0054.1` ships with structure informational only in
+  per-file property. `t0056.1` ships with structure informational only in
   `ort show`; the pure resolver accepts an explicit opt-in for future callers.
 - **Enforcement:** opt-in or default; whether `ort done` and other
   non-interactive verbs enforce the same policy; whether an explicit override
-  is allowed for unevaluated blockers. Blocks `t0054.4`.
+  is allowed for unevaluated blockers. Blocks `t0056.4`.
 
 ## When it ships
 
