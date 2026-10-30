@@ -173,6 +173,9 @@ states from silently disagreeing with the file's Org workflow.
 - Viewing and changing dependencies is not a power-user feature: place the
   dependencies control **above `Body`** (with the primary task metadata) rather
   than at the bottom of the workspace below `Subtasks`.
+- `t0056.2` may remain read-only (status and navigation), but its layout and
+  interaction model must be designed so that extending it to a read-write
+  interface in `t0056.3` is straightforward rather than a second UI redesign.
 - Hide raw `:PROPERTIES:` drawer lines from `Body` by default; keep raw drawer
   viewing/editing in `orti` as a power-user feature via an accordion-style
   unfold or a subscreen ([docs/drawer.md](drawer.md)).

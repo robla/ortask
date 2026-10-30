@@ -974,10 +974,12 @@ chose Edna's =ids(...)= form alone.
 :BLOCKER: ids(ortask-t0016.5)
 :END:
 Needs =t0016.5= ([[file:docs/drawer.md][docs/drawer.md]]). Status in the task
-list, and a Dependencies control above =Body= in the issue workspace with
-navigation to prerequisites and dependents. Bounded layout, numbered fallback.
-Spec: =docs/interactive.md=, "Dependencies in the Task UI (t0056.2)" and
-=docs/dependencies.md=, "Mockups for Dependency Editing in orti".
+list, and a read-only Dependencies control above =Body= in the issue workspace
+with navigation to prerequisites and dependents, structured so =t0056.3= can
+extend it into a read-write control without redesigning the layout. Bounded
+layout, numbered fallback. Spec: =docs/interactive.md=, "Dependencies in the
+Task UI (t0056.2)" and =docs/dependencies.md=, "Mockups for Dependency Editing
+in orti".
 
 Initial prototype (Claude, 2026-10-29): =dependencies.dependencies_by_line()=
 feeds a per-buffer-text cache in =taskui=; task rows carry a dim
