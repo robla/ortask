@@ -263,6 +263,21 @@ Change a task's keyword from DONE back to TODO.
 
 ### repair
 
+**Planned keyword repair (t0023; not implemented).** Decision (RobLa,
+2026-10-29 conversation): declarations added to existing files require a prompt
+or `--force`, and `SUPERSEDED` is included only where that keyword already
+exists.
+
+Recommendation (Codex): new files declare `#+TODO: TODO | DONE MOOT`.
+For existing files, `repair` reports missing or incomplete declarations and
+shows the proposed line before confirmation. Include `SUPERSEDED` when already
+declared or used as a task state in the file; prose mentions do not qualify.
+Preserve custom keywords, annotations, and unrelated formatting. Ambiguous or
+conflicting declarations require manual editing, including with `--force`.
+`--dry-run` reports without prompting or writing; without a TTY, a needed fix
+requires `--force`. Ordinary edits should not silently migrate declarations.
+See `docs/roadmap.md`, "Task keyword declarations (t0023)", for the design.
+
 **Status: reporting, the exit-code rule, and `--force` are implemented
 (`t0032`); no automated fix exists yet (`t0004`, `t0008`), so every form still
 only reports.** Because nothing is fixable, the confirmation path below has

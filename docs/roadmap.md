@@ -4,6 +4,49 @@ This document holds design context for multi-step work that is too detailed for
 `todo.org`. The task list remains the source of execution status and links to
 the corresponding roadmap area by task ID.
 
+## Task keyword declarations (t0023)
+
+Status: planning only. `tasks.org` tracks execution; `docs/ortask.md` describes
+the planned `repair` interface. This section is the design source for t0023.
+
+**Decision (RobLa, 2026-10-29 conversation):** add `SUPERSEDED` only in files
+that already contain the keyword. Changes adding declarations to existing
+files must prompt first or use `--force`.
+
+**Recommendation (Codex):** apply that decision through these rules:
+
+- New task files declare `#+TODO: TODO | DONE MOOT`. Declaration keywords to
+  the right of `|` are terminal; the declaration need not list every legacy
+  state that ortask can parse.
+- `repair` diagnoses a missing or incomplete declaration and shows the exact
+  proposed declaration before offering a fix. A confirmed fix or `--force`
+  permits the write; `--dry-run` only reports. A needed fix without a TTY or
+  `--force` refuses to write. Reporting with no available fix remains usable
+  without a TTY (coordinate with t0043).
+- An existing `SUPERSEDED` declaration or task heading using that state
+  qualifies for including the alias. A prose mention does not. Preserve an
+  already declared alias rather than removing it when no task currently uses
+  it. Recognize state uses throughout the file, since declarations are
+  file-wide.
+- Preserve custom active/terminal keywords, shortcut and logging annotations,
+  surrounding prose, and unrelated source formatting. Add only missing
+  required keywords to an unambiguous compatible workflow. Multiple workflows,
+  malformed declarations, or a required terminal keyword declared active are
+  manual-repair findings for this first implementation. `--force` bypasses
+  confirmation, not these checks.
+- Ordinary task edits do not silently migrate an existing file's declaration.
+  Audit `ensure_terminal_keyword()` and archive declaration handling so shared
+  helpers and newly created archives respect the same legacy-keyword rule.
+  Reuse parsing and bounded edits; keep confirmation in the CLI layer.
+
+**Recommendation (Codex):** verify with temporary fixtures covering creation,
+legacy headings versus prose, custom annotations, ambiguous/conflicting
+declarations, byte preservation outside the edit, idempotence, and all
+confirmation/flag/non-TTY paths. No verification should modify real task data.
+These are proposed implementation defaults; they do not block writing the
+implementation plan, and no implementation is included in this documentation
+change.
+
 ## Interactive UI
 
 ### Goal
