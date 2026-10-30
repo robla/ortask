@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 import ortask
 import projmgr
 import orglib  # noqa: E402 — after the sys.path insert above
-from ortasklib import core, manager, taskui, tasks, viewstate, viewui
+from ortasklib import core, dependencies, manager, taskui, tasks, viewstate, viewui
 
 
 def test_orglib_imports_without_ortasklib():
@@ -7948,6 +7948,168 @@ def test_task_workspace_opens_selected_subtask_workspace(tmp_path: Path) -> None
     assert parent_view.focused_index == 4
     assert parent_view.focus_targets[2].text == "Parent draft"
     assert parent_view.is_dirty() is True
+
+
+DEPENDENCY_FIXTURE = (
+    "#+TODO: TODO | DONE MOOT\n"
+    "* Reference\n:PROPERTIES:\n:ID: ref\n:END:\n"
+    "* Tasks\n"
+    "** TODO t0001 Read session groups\n:PROPERTIES:\n:ID: proj-a\n:END:\n"
+    "** TODO t0002 Report mismatches\n"
+    ":PROPERTIES:\n:ID: proj-b\n:BLOCKER: proj-a\n:END:\n"
+    "** TODO t0003 Publish the report\n:PROPERTIES:\n:BLOCKER: proj-b\n:END:\n"
+    "** TODO t0004 Import the Edna example\n:PROPERTIES:\n:BLOCKER: nowhere\n:END:\n"
+    "** DONE t0005 Finished anyway\n:PROPERTIES:\n:BLOCKER: proj-a\n:END:\n"
+    "** TODO t0006 Unrelated\n"
+    "** TODO t0007 Cite the reference\n:PROPERTIES:\n:BLOCKER: ref\n:END:\n"
+)
+
+
+class DependencySession:
+    """Records what a workspace asks of the bounded session."""
+
+    def __init__(self) -> None:
+        self.pushed: list[menu.InlineView] = []
+        self.transient: list[str] = []
+
+    def set_message(self, _message) -> None:
+        pass
+
+    def set_transient_message(self, message: str) -> None:
+        self.transient.append(message)
+
+    def push_view(self, view: menu.InlineView) -> None:
+        self.pushed.append(view)
+
+
+def test_task_list_marks_blocked_and_unevaluated_tasks(tmp_path: Path) -> None:
+    # t0056.2: only open blocked/unevaluated tasks get a suffix, from the buffer.
+    org_file = write(tmp_path / "tasks.org", DEPENDENCY_FIXTURE)
+    buf = taskui.OrgBuffer(org_file)
+    project = manager.Project("demo", tmp_path, org_file)
+    controller = taskui.InteractiveTaskController(project, buf, include_done=True)
+
+    def notes() -> dict[str, str]:
+        view = controller._task_view()
+        assert isinstance(view, menu.MenuView)
+        assert view.help_notes == taskui.DEPENDENCY_HELP_NOTES
+        return {row.text.split()[0]: row.note for row in view.rows}
+
+    assert notes() == {
+        "t0001": "",
+        "t0002": "[blocked]",
+        "t0003": "[blocked]",
+        "t0004": "[?]",
+        "t0005": "",
+        "t0006": "",
+        "t0007": "[?]",
+    }
+
+    # A buffered state change counts at once, and undo restores the marker.
+    finished = tasks.change_state(buf.read(), "t0001", "DONE")
+    assert finished is not None
+    buf.apply(finished, description="Mark t0001 DONE")
+    assert notes()["t0002"] == ""
+    buf.undo()
+    assert notes()["t0002"] == "[blocked]"
+    assert org_file.read_text(encoding="utf-8") == DEPENDENCY_FIXTURE
+
+
+def test_menu_rows_render_a_dim_note() -> None:
+    # The note is display only and dim when the row is not selected.
+    rows = [
+        menu.MenuRow(1, "TODO", "t0001 One"),
+        menu.MenuRow(2, "TODO", "t0002 Two", note="[blocked]"),
+    ]
+    fragments = list(menu._render_menu_rows(rows, 0))
+    assert ("class:dim", " [blocked]") in fragments
+    assert all("[blocked]" not in text for _, text in fragments[:4])
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_workspace_dependency_viewport_opens_related_tasks(tmp_path: Path) -> None:
+    # Reasons, then prerequisites, then dependents; Enter opens task rows.
+    org_file = write(tmp_path / "tasks.org", DEPENDENCY_FIXTURE)
+    buf = taskui.OrgBuffer(org_file)
+    project = manager.Project("demo", tmp_path, org_file)
+    controller = taskui.InteractiveTaskController(project, buf, include_done=True)
+    items = {item.task.id: item for item in taskui.load_menu_items(buf, filter_mode="all")
+             if item.task is not None}
+
+    plain = controller._focus_view(items["t0006"])
+    assert isinstance(plain, menu.WorkspaceView)
+    assert len(plain.focus_targets) == 5  # four fields and the editor button
+
+    view = controller._focus_view(items["t0002"])
+    assert isinstance(view, menu.WorkspaceView)
+    assert len(view.focus_targets) == 6
+    assert view.list_focus_indices == frozenset({4})
+    assert view.on_list_move is not None and view.on_activate is not None
+    assert view.is_dirty is not None
+    rendered = "".join(text for _, text in view.container.children[-3].content.text())
+    assert rendered == "Dependencies: blocked"
+
+    view.editing_index = 2
+    type_into(view.focus_targets[2].buffer, " draft")
+    view.focused_index = view.editing_index = 4
+    session = DependencySession()
+
+    view.on_activate(session, 4)  # the reason row
+    assert session.transient == [
+        "This row explains the status; there is no task to open"
+    ]
+    view.on_list_move(session, 4, 1)
+    view.on_activate(session, 4)  # waits for t0001
+    view.on_list_move(session, 4, 5)  # clamps at the last row
+    view.on_activate(session, 4)  # needed by t0003
+    assert [pushed.title for pushed in session.pushed] == ["Edit t0001", "Edit t0003"]
+    assert view.focus_targets[2].text == "Report mismatches draft"
+    assert view.is_dirty() is True
+    assert org_file.read_text(encoding="utf-8") == DEPENDENCY_FIXTURE
+
+    cited = controller._focus_view(items["t0007"])
+    assert isinstance(cited, menu.WorkspaceView) and cited.on_activate is not None
+    cited.on_list_move(session, 4, 5)
+    cited.on_activate(session, 4)  # "* Reference" is not an ortask task
+    assert session.transient[-1] == (
+        "Reference is not an ortask task, so it cannot open here"
+    )
+    assert len(session.pushed) == 2
+
+
+def test_workspace_dependency_rows_order_and_labels() -> None:
+    # Pure row model behind the viewport.
+    by_line = dependencies.dependencies_by_line(DEPENDENCY_FIXTURE)
+    line = DEPENDENCY_FIXTURE.splitlines().index("** TODO t0002 Report mismatches")
+    assert taskui.dependency_rows(by_line[line]) == [
+        taskui.DependencyRow(
+            "reason", "", "unfinished prerequisite: TODO t0001 Read session groups (line 7)"
+        ),
+        taskui.DependencyRow("waits for", "TODO", "t0001 Read session groups", "t0001"),
+        taskui.DependencyRow("needed by", "TODO", "t0003 Publish the report", "t0003"),
+    ]
+
+
+def test_numbered_fallback_shows_dependency_markers_and_block(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    # Without prompt_toolkit, the list gets markers and details get show's block.
+    org_file = write(tmp_path / "tasks.org", DEPENDENCY_FIXTURE)
+    buf = taskui.OrgBuffer(org_file)
+    items = taskui.load_menu_items(buf, filter_mode="all")
+    by_line = dependencies.dependencies_by_line(buf.read())
+
+    taskui._print_items("demo tasks", items, by_line)
+    out = capsys.readouterr().out
+    assert "t0002 Report mismatches [blocked]" in out
+    assert "t0004 Import the Edna example [?]" in out
+
+    blocked = next(item for item in items if item.task and item.task.id == "t0002")
+    taskui._show_context(buf, blocked)
+    out = capsys.readouterr().out
+    assert "Dependencies: blocked" in out
+    assert "  Prerequisites:\n    TODO t0001 Read session groups (line 7)" in out
+    assert org_file.read_text(encoding="utf-8") == DEPENDENCY_FIXTURE
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")

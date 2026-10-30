@@ -836,8 +836,10 @@ the same task identity, URL extraction, and writeback primitives supplied by
 
 ## Dependencies in the Task UI (t0056.2)
 
-**Status: specified, not implemented.** `docs/dependencies.md` holds the
+**Status: implemented (2026-10-29, Claude).** `docs/dependencies.md` holds the
 design; this section is the interactive contract for its read-only stage.
+Page Up/Page Down in the Dependencies viewport moves five rows, like Subtasks,
+even though the viewport shows three.
 
 **Decisions (RobLa, 2026-10-29 conversation), approving three
 recommendations from Claude:**

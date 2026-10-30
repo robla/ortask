@@ -181,3 +181,26 @@ def test_show_outputs_both_directions_and_preserves_source(tmp_path: Path, capsy
     assert ortask.cmd_show(argparse.Namespace(file=path, id="t0001")) == 0
     assert "Dependents:\n    TODO tw26W24 Second" in capsys.readouterr().out
     assert path.read_bytes() == original
+
+
+def test_dependencies_by_line_links_tasks_and_non_task_headings() -> None:
+    # t0056.2: the UI summary keys by heading line and marks what can open.
+    text = (
+        "#+TODO: TODO | DONE MOOT\n"
+        "* Reference\n:PROPERTIES:\n:ID: ref\n:END:\n"
+        "* Tasks\n"
+        "** TODO t0001 First\n:PROPERTIES:\n:ID: proj-a\n:END:\n"
+        "** TODO t0002 Second\n:PROPERTIES:\n:BLOCKER: proj-a ref\n:END:\n"
+        "** TODO t0003 Plain\n"
+    )
+    by_line = dependencies.dependencies_by_line(text)
+
+    second = by_line[10]
+    assert second.status == "unevaluated"  # "* Reference" has no TODO state
+    assert [(link.text, link.task_id) for link in second.prerequisites] == [
+        ("t0001 First", "t0001"),
+        ("Reference", None),
+    ]
+    assert [link.task_id for link in by_line[6].dependents] == ["t0002"]
+    assert by_line[6].has_details is True
+    assert by_line[14].has_details is False

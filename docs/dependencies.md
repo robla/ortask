@@ -1,6 +1,7 @@
 # Dependencies
 
-**Status: `t0056.1` implemented; `t0056.2`–`t0056.4` remain proposed.**
+**Status: `t0056.1` and `t0056.2` implemented; `t0056.3`–`t0056.4` remain
+proposed.**
 `ort show` reads and displays dependencies without editing or enforcement.
 The shipped property contract and limitations are in `docs/format.md`, and
 the CLI contract is in `docs/ortask.md`. `orti` does not display dependencies yet.
@@ -167,7 +168,7 @@ states from silently disagreeing with the file's Org workflow.
    and show a read-only Dependencies section in `ort show`. Needs `t0023`.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
-2. **`t0056.2`:** read-only status in the `orti` task list, plus a
+2. **`t0056.2` (implemented):** read-only status in the `orti` task list, plus a
    Dependencies region in the workspace with navigation both ways. Specified
    in `docs/interactive.md`, "Dependencies in the Task UI (t0056.2)", with
    RobLa's decisions of 2026-10-29.

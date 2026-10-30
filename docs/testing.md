@@ -18,6 +18,21 @@ Structural relationships are informational by default; resolver opt-in and
 `NOBLOCKING` are covered separately. CLI fixtures check shorthand lookup,
 dependency output, and unchanged file bytes. All fixtures are temporary.
 
+The task UI (`t0056.2`) is covered in `tests/test_ortask_suite.py` with one
+shared fixture (`DEPENDENCY_FIXTURE`):
+
+- task-list markers for blocked, unevaluated, ready, unrelated, and finished
+  tasks;
+- a buffered state change clearing a marker, and undo restoring it;
+- the dim note in rendered rows;
+- the viewport hidden when there is nothing to show;
+- row order and labels;
+- Enter opening a prerequisite and a dependent while keeping the draft;
+- inert reason and non-task rows;
+- the numbered fallback's markers and `ort show` block.
+
+Every case asserts that the file on disk is unchanged.
+
 ## 1. Parse Standard Task Tree
 
 Verify that `orglib.syntax.parse_org()` (re-exported as `core.parse_org`) reads the `* Tasks` subtree when present and

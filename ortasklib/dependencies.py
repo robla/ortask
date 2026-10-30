@@ -209,3 +209,61 @@ def show_dependency_lines(text: str, task_id: str) -> list[str]:
         lines.append("  Unfinished ordered predecessors (informational):")
         lines.extend(f"    {report.entries[i].title}" for i in result.ordered_predecessors)
     return lines
+
+
+@dataclass(frozen=True)
+class DependencyLink:
+    """One prerequisite or dependent, as the task UI shows it.
+
+    ``task_id`` is set only when the heading is an ortask task that the task UI
+    can open; a heading outside ``* Tasks`` or without a task ID has none.
+    """
+
+    line_num: int
+    state: str | None
+    text: str
+    task_id: str | None
+
+
+@dataclass(frozen=True)
+class TaskDependencies:
+    status: str
+    reasons: tuple[str, ...]
+    prerequisites: tuple[DependencyLink, ...]
+    dependents: tuple[DependencyLink, ...]
+
+    @property
+    def has_details(self) -> bool:
+        """Whether there is anything to show beyond a plain ``ready``."""
+        return bool(self.prerequisites or self.dependents or self.status != "ready")
+
+
+def dependencies_by_line(text: str) -> dict[int, TaskDependencies]:
+    """Every heading's explicit-dependency status, keyed by heading line.
+
+    Structural blocking stays off, matching ``ort show``.
+    """
+    report = inspect_dependencies(text)
+    tasks_by_line = {task.line_num: task for task in orglib.parse(text).tasks()}
+
+    def link(index: int) -> DependencyLink:
+        entry = report.entries[index]
+        line_num = entry.heading_span.start_line
+        task = tasks_by_line.get(line_num)
+        if task is not None:
+            return DependencyLink(line_num, task.state, f"{task.id} {task.text}", task.id)
+        state = report.states[index]
+        title = entry.title
+        if state is not None:
+            title = title[len(state):].strip()
+        return DependencyLink(line_num, state, title, None)
+
+    return {
+        report.entries[result.entry].heading_span.start_line: TaskDependencies(
+            status=result.status,
+            reasons=result.reasons,
+            prerequisites=tuple(link(i) for i in result.prerequisites),
+            dependents=tuple(link(i) for i in result.dependents),
+        )
+        for result in report.results
+    }

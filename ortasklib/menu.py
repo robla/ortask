@@ -66,6 +66,8 @@ class MenuRow:
     text: str
     tree_depth: int = 0
     disclosure: str | None = None
+    #: Dim display-only text after ``text``, such as a dependency marker.
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,8 @@ class MenuView:
     actions: dict[str, MenuAction] = field(default_factory=dict)
     select_help: str = "Open the highlighted item"
     back_help: str = "Back one level (exit at the top level)"
+    #: Extra help lines explaining what rows show, after the key bindings.
+    help_notes: list[tuple[str, str]] = field(default_factory=list)
     selected_index: int = 0
     on_resume: Callable[["InlineMenuSession"], None] | None = None
     on_back: Callable[["InlineMenuSession"], bool] | None = None
@@ -433,6 +437,7 @@ def _selector_help(
     select_help: str,
     back_help: str,
     exit_help: str | None = None,
+    notes: list[tuple[str, str]] | None = None,
 ) -> FormattedText:
     entries = [
         ("↑/↓, j/k", "Move the highlight"),
@@ -444,6 +449,7 @@ def _selector_help(
         if entry not in seen_actions:
             entries.append(entry)
             seen_actions.add(entry)
+    entries.extend(notes or [])
     entries.extend(
         [
             ("C-g", "Show or close this help"),
@@ -531,18 +537,22 @@ def _render_menu_rows(
         tree_prefix = ""
         if row.disclosure is not None:
             tree_prefix = f"{'  ' * row.tree_depth}{row.disclosure} "
+        note = f" {row.note}" if row.note else ""
         if selected:
             bar = _selected_bar(row.status)
             line = (
                 f"{cursor}{row.number:>2}  {row.status:<6}  "
-                f"{tree_prefix}{row.text}\n"
+                f"{tree_prefix}{row.text}{note}\n"
             )
             fragments.append(("[SetCursorPosition]", ""))
             fragments.append((f"class:{bar}", line))
         else:
             fragments.append(("", f"{cursor}{row.number:>2}  "))
             fragments.append((_status_class(row.status), f"{row.status:<6}"))
-            fragments.append(("", f"  {tree_prefix}{row.text}\n"))
+            fragments.append(("", f"  {tree_prefix}{row.text}"))
+            if note:
+                fragments.append(("class:dim", note))
+            fragments.append(("", "\n"))
     return FormattedText(fragments)
 
 
@@ -1281,6 +1291,7 @@ class InlineMenuSession:
                 select_help=view.select_help,
                 back_help=view.back_help,
                 exit_help=exit_help,
+                notes=view.help_notes,
             )
         assert isinstance(view, MenuView)
         rows = _render_menu_rows(
@@ -1416,7 +1427,10 @@ def print_task_dashboard(title: str, source: Path, rows: list[MenuRow]) -> None:
                 rendered_status = "[green]DONE[/]"
             else:
                 rendered_status = f"[dim]{rich_escape(row.status)}[/]"
-            table.add_row(str(row.number), rendered_status, rich_escape(row.text))
+            text = rich_escape(row.text)
+            if row.note:
+                text += f" [dim]{rich_escape(row.note)}[/]"
+            table.add_row(str(row.number), rendered_status, text)
         RICH_CONSOLE.print(table)
         if not rows:
             RICH_CONSOLE.print("[dim](no items)[/]")
@@ -1425,7 +1439,8 @@ def print_task_dashboard(title: str, source: Path, rows: list[MenuRow]) -> None:
     print(title)
     print("  #  Status  Task")
     for row in rows:
-        print(f"  {row.number:>2}  {row.status:<6}  {row.text}")
+        note = f" {row.note}" if row.note else ""
+        print(f"  {row.number:>2}  {row.status:<6}  {row.text}{note}")
     if not rows:
         print("  (no items)")
 

@@ -958,13 +958,19 @@ plain/Edna blockers, cycles, keyword completion, and reverse dependents.
 =ort show= adds status and reasons without writes. Structural information stays
 informational in the CLI pending a setting; editing, enforcement, and dependency
 repair findings remain outside this stage. Contract: =docs/format.md=.
-*** TODO t0056.2 Show dependency status and navigation in orti
+*** DONE t0056.2 Show dependency status and navigation in orti
 Status in the task list, and a Dependencies region in the issue workspace with
 navigation to prerequisites and dependents. Bounded layout, numbered fallback.
 Spec: =docs/interactive.md=, "Dependencies in the Task UI (t0056.2)". RobLa
 approved Claude's three recommendations (2026-10-29): a =[blocked]=/=[?]=
 suffix only, a Subtasks-style viewport shown only when needed, and status from
 the in-memory buffer.
+
+Implemented (Claude, 2026-10-29): =dependencies.dependencies_by_line()= feeds
+a per-buffer-text cache in =taskui=; task rows carry a dim =[blocked]=/=[?]=
+note, the workspace adds a three-row Dependencies viewport that opens related
+tasks with Enter, and the numbered fallback prints =ort show='s block. Nothing
+writes.
 *** TODO t0056.3 Add and remove explicit blockers in orti
 OrgBuffer transactions with save/undo/recovery. Creates a readable
 =<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an
