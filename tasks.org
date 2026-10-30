@@ -49,7 +49,7 @@ Apply task-list-style triage commands to the highlighted viewport task.
 :ID: ortask-t0016.5
 :END:
 Support useful Org-native issue metadata without inventing a private schema.
-See [[file:docs/drawer.md][docs/drawer.md]]: separate the leading
+See [[file:docs/properties.md][docs/properties.md]]: separate the leading
 =:PROPERTIES:= drawer from the prose =Body= editor in =orti= so raw drawer
 lines do not clutter =Body= or collide with structured property edits, while
 keeping raw =:PROPERTIES:= viewing and editing accessible as a power-user
@@ -62,7 +62,7 @@ feature via an accordion-style fold or child subscreen. The drawer split is
 Show only prose in the workspace's =Body=, and ship the =Properties [N]=
 control and its raw drawer screen in the same change, so raw drawer editing
 never disappears from =orti=. Keep =TodoItem.body_lines= unchanged for its
-other users. Design and open choices: [[file:docs/drawer.md][docs/drawer.md]],
+other users. Design and open choices: [[file:docs/properties.md][docs/properties.md]],
 including "Review notes"; mockup in =docs/dependencies.md=, "Proposed
 mockups". Split out of =t0016.5= by Claude (2026-10-30) so the dependency UI
 does not wait for tag editing.
@@ -986,7 +986,7 @@ chose Edna's =ids(...)= form alone.
 :ID: ortask-t0056.2
 :BLOCKER: ids(ortask-t0016.5.1)
 :END:
-Needs =t0016.5.1= ([[file:docs/drawer.md][docs/drawer.md]]). Status in the task
+Needs =t0016.5.1= ([[file:docs/properties.md][docs/properties.md]]). Status in the task
 list, and a read-only Dependencies control above =Body= in the issue workspace
 with navigation to prerequisites and dependents, structured so =t0056.3= can
 extend it into a read-write control without redesigning the layout. Bounded

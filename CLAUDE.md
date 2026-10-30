@@ -240,7 +240,7 @@ fixtures, `--help`, `--dry-run`, or the test suite. Ask before running
 - `docs/templates.md` — the `* Template` subtree and `ort apply`
 - `docs/dependencies.md` — task dependencies (`t0056`): Org's options,
   readable Org IDs, `orti` mockups, staging, open decisions
-- `docs/drawer.md` — separating the `:PROPERTIES:` drawer from `Body` in
+- `docs/properties.md` — separating the `:PROPERTIES:` drawer from `Body` in
   `orti` (`t0016.5.1`)
 - `docs/roadmap.md` — design context for multi-step work, keyed to task IDs
 - `docs/interactive.md` — spec for the interactive TUI

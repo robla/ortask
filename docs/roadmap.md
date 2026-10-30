@@ -571,7 +571,7 @@ should not introduce a private issue syntax merely to imitate JIRA fields.
 
 ### Property Drawers and Metadata (`t0016.5`)
 
-*Main article: [docs/drawer.md](drawer.md)*
+*Main article: [docs/properties.md](properties.md)*
 
 Initially (`t0016.1`), `TodoItem.body_lines` and `tasks.change_body()` included
 any leading `:PROPERTIES: ... :END:` drawer inside the `Body` field. Once tasks
@@ -904,6 +904,6 @@ niche; readable `<prefix>-tNNNN` Org IDs; `t0023` first; structural blocking off
 by default; and a read-only `ort show` section before the TUI. The stages are
 `t0056.1`–`t0056.4`. RobLa later chose Edna's `ids(...)` syntax alone
 (2026-10-29), so org-depend's form is no longer read or written, and reopened
-`t0056.2` (2026-10-30) to depend on `t0016.5` ([docs/drawer.md](drawer.md)) so
+`t0056.2` (2026-10-30) to depend on `t0016.5` ([docs/properties.md](properties.md)) so
 dependencies sit above `Body` and raw `:PROPERTIES:` drawers are separated from
 prose body editing.

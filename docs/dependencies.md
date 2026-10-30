@@ -6,7 +6,7 @@
 The shipped property contract and limitations are in `docs/format.md`, and
 the CLI contract is in `docs/ortask.md`. An initial read-only `orti`
 prototype landed for `t0056.2`, but it is reopened for redesign alongside
-`t0016.5` ([docs/drawer.md](drawer.md)).
+`t0016.5` ([docs/properties.md](properties.md)).
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
 summary in `docs/roadmap.md`). Claude revised it the same day after a review
@@ -169,7 +169,7 @@ states from silently disagreeing with the file's Org workflow.
 
 **Decisions (RobLa, 2026-10-30):**
 
-- Reopen `t0056.2` and make it depend on `t0016.5` ([docs/drawer.md](drawer.md)).
+- Reopen `t0056.2` and make it depend on `t0016.5` ([docs/properties.md](properties.md)).
 - Viewing and changing dependencies is not a power-user feature: place the
   dependencies control **above `Body`** (with the primary task metadata) rather
   than at the bottom of the workspace below `Subtasks`.
@@ -178,7 +178,7 @@ states from silently disagreeing with the file's Org workflow.
   interface in `t0056.3` is straightforward rather than a second UI redesign.
 - Hide raw `:PROPERTIES:` drawer lines from `Body` by default; keep raw drawer
   viewing/editing in `orti` as a power-user feature via an accordion-style
-  unfold or a subscreen ([docs/drawer.md](drawer.md)).
+  unfold or a subscreen ([docs/properties.md](properties.md)).
 
 Before re-implementing `t0056.2` and building `t0056.3`, prepare concrete text
 mockups in this section covering:
@@ -243,7 +243,7 @@ The `Dependencies` control summarizes in a fixed vocabulary, truncated to fit:
 | unevaluated | `[? 1 problem]` |
 
 `Properties [2]` counts the leading drawer's properties: `[none]` when there
-is no drawer, and `[!]` when the drawer is malformed (see `docs/drawer.md`).
+is no drawer, and `[!]` when the drawer is malformed (see `docs/properties.md`).
 
 **2. Zero dependencies.** The row stays, reading
 `Dependencies [none]   Properties [none]`. Because it shares the row with
@@ -287,7 +287,7 @@ blocked · 1 unfinished prerequisite
   becomes `↵ open · a add · d remove · C-g help · Esc back`.
 
 **4. Coexistence with the raw drawer.** `Properties [2]` opens a child
-screen holding just the drawer text (see `docs/drawer.md`), with Ctrl-S to
+screen holding just the drawer text (see `docs/properties.md`), with Ctrl-S to
 apply and Esc to cancel. Both child screens write to the `OrgBuffer`
 directly, as task-list edits do, rather than into the workspace's field
 drafts. `Body` holds prose only, so applying `Body` can never overwrite a
@@ -353,7 +353,7 @@ must not cause the dependency label to wrap into extra metadata rows.
 Recommendation (Codex): `More…` opens a normal child menu for secondary
 metadata, initially including `Properties [N]` (or `[!]`), and later tags and
 other supported fields. Opening Properties then uses the raw drawer subscreen
-from `docs/drawer.md`. Do not imply that future fields are already editable.
+from `docs/properties.md`. Do not imply that future fields are already editable.
 New complex fields should normally get child editors reached here; promoting a
 field into the primary row should require a demonstrated need for persistent
 visibility. This is a revision to Claude's always-visible Properties control,
@@ -439,14 +439,14 @@ withdraws the prototype nor implements new controls, fields, or enforcement.
    plus a compact dependency/status control on the primary metadata row above
    `Body`, with secondary metadata behind `More…` (Codex proposal), and navigation
    both ways and clean separation from raw `:PROPERTIES:` drawers
-   ([docs/drawer.md](drawer.md)). Initial bottom-of-workspace prototype in
+   ([docs/properties.md](properties.md)). Initial bottom-of-workspace prototype in
    `docs/interactive.md` ("Dependencies in the Task UI (t0056.2)") needs
    rework per the mockup requirements above.
 3. **`t0056.3`:** add and remove explicit `ids(...)` blockers, creating `:ID:`
    per the format above.
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
 
-`t0016.5.1` ([docs/drawer.md](drawer.md)) is now a prerequisite for `t0056.2`
+`t0016.5.1` ([docs/properties.md](properties.md)) is now a prerequisite for `t0056.2`
 and `t0056.3`. Revision (Claude, 2026-10-30): the prerequisite is the drawer
 split alone, not all of `t0016.5`, which also covers tag editing. Shared seams, not prerequisites: `t0028`/`t0029` (source-backed
 regions and edit conformance).
