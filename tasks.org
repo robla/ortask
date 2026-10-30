@@ -45,7 +45,15 @@ highlight and scrolling, direct actions, and child-workspace navigation.
 **** TODO [#A] t0016.4.3 Add direct subtask state and priority actions
 Apply task-list-style triage commands to the highlighted viewport task.
 *** TODO [#B] t0016.5 Add direct tag and standard metadata editing
+:PROPERTIES:
+:ID: ortask-t0016.5
+:END:
 Support useful Org-native issue metadata without inventing a private schema.
+See [[file:docs/drawer.md][docs/drawer.md]]: separate the leading
+=:PROPERTIES:= drawer from the prose =Body= editor in =orti= so raw drawer
+lines do not clutter =Body= or collide with structured property edits, while
+keeping raw =:PROPERTIES:= viewing and editing accessible as a power-user
+feature via an accordion-style fold or child subscreen.
 *** TODO [#B] t0016.6 Add workspace terminal, safety, and performance coverage
 Cover long bodies and subtask lists, narrow and resized terminals, focus,
 Help, cancellation, save/discard/recovery, and PTY lifecycle behavior.
@@ -946,7 +954,7 @@ org-depend's form is not supported). Keep heading tNNNN
 IDs distinct from Org IDs, resolve within one file, and keep unsupported
 expressions verbatim as unevaluated. No Lisp, no =TRIGGER= actions.
 
-Needs t0023 first. Shares seams with t0016.5 and t0028/t0029 without waiting
+Needs t0023 and t0016.5. Shares seams with t0028/t0029 without waiting
 for them to finish.
 *** DONE t0056.1 Show read-only dependency status in "ort show"
 Parse property drawers and ancestor context with source spans, add a pure
@@ -961,19 +969,23 @@ informational in the CLI pending a setting; editing, enforcement, and dependency
 repair findings remain outside this stage. Contract: =docs/format.md=. Its
 plain-list and =previous-sibling= support was removed on 2026-10-29, when RobLa
 chose Edna's =ids(...)= form alone.
-*** DONE t0056.2 Show dependency status and navigation in orti
-Status in the task list, and a Dependencies region in the issue workspace with
+*** TODO t0056.2 Show dependency status and navigation in orti
+:PROPERTIES:
+:BLOCKER: ids(ortask-t0016.5)
+:END:
+Needs =t0016.5= ([[file:docs/drawer.md][docs/drawer.md]]). Status in the task
+list, and a Dependencies control above =Body= in the issue workspace with
 navigation to prerequisites and dependents. Bounded layout, numbered fallback.
-Spec: =docs/interactive.md=, "Dependencies in the Task UI (t0056.2)". RobLa
-approved Claude's three recommendations (2026-10-29): a =[blocked]=/=[?]=
-suffix only, a Subtasks-style viewport shown only when needed, and status from
-the in-memory buffer.
+Spec: =docs/interactive.md=, "Dependencies in the Task UI (t0056.2)" and
+=docs/dependencies.md=, "Mockups for Dependency Editing in orti".
 
-Implemented (Claude, 2026-10-29): =dependencies.dependencies_by_line()= feeds
-a per-buffer-text cache in =taskui=; task rows carry a dim =[blocked]=/=[?]=
-note, the workspace adds a three-row Dependencies viewport that opens related
-tasks with Enter, and the numbered fallback prints =ort show='s block. Nothing
-writes.
+Initial prototype (Claude, 2026-10-29): =dependencies.dependencies_by_line()=
+feeds a per-buffer-text cache in =taskui=; task rows carry a dim
+=[blocked]=/=[?]= note, the workspace added a three-row Dependencies viewport
+below =Subtasks= that opens related tasks with Enter, and the numbered fallback
+prints =ort show='s block. Reopened by RobLa (2026-10-30): move dependencies
+above =Body= and separate the raw =:PROPERTIES:= drawer from =Body= via
+=t0016.5=.
 *** TODO t0056.3 Add and remove explicit blockers in orti
 OrgBuffer transactions with save/undo/recovery. Creates a readable
 =<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an

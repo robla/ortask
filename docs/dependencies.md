@@ -1,10 +1,12 @@
 # Dependencies
 
-**Status: `t0056.1` and `t0056.2` implemented; `t0056.3`–`t0056.4` remain
-proposed.**
+**Status: `t0056.1` implemented; `t0056.2` reopened (depends on `t0016.5`);
+`t0056.3`–`t0056.4` remain proposed.**
 `ort show` reads and displays dependencies without editing or enforcement.
 The shipped property contract and limitations are in `docs/format.md`, and
-the CLI contract is in `docs/ortask.md`. `orti` does not display dependencies yet.
+the CLI contract is in `docs/ortask.md`. An initial read-only `orti`
+prototype landed for `t0056.2`, but it is reopened for redesign alongside
+`t0016.5` ([docs/drawer.md](drawer.md)).
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
 summary in `docs/roadmap.md`). Claude revised it the same day after a review
@@ -163,6 +165,35 @@ states from silently disagreeing with the file's Org workflow.
 - Out of scope: Lisp evaluation, `TRIGGER` actions, scheduling changes, and
   cross-file resolution.
 
+## Mockups for Dependency Editing in orti
+
+**Decisions (RobLa, 2026-10-30):**
+
+- Reopen `t0056.2` and make it depend on `t0016.5` ([docs/drawer.md](drawer.md)).
+- Viewing and changing dependencies is not a power-user feature: place the
+  dependencies control **above `Body`** (with the primary task metadata) rather
+  than at the bottom of the workspace below `Subtasks`.
+- Hide raw `:PROPERTIES:` drawer lines from `Body` by default; keep raw drawer
+  viewing/editing in `orti` as a power-user feature via an accordion-style
+  unfold or a subscreen ([docs/drawer.md](drawer.md)).
+
+Before re-implementing `t0056.2` and building `t0056.3`, prepare concrete text
+mockups in this section covering:
+
+1. **Placement above `Body` within the 20-row ceiling:** How `Dependencies`
+   sits alongside `State`, `Priority`, `Title`, and `Tags` without starving the
+   prose `Body` viewport when `Subtasks` is also present.
+2. **Zero-dependency state:** How a task with no blockers or dependents renders
+   compactly (e.g., on a single metadata line) while still offering a clear
+   affordance to add a blocker (`t0056.3`).
+3. **Editing vs. navigating (`t0056.2` + `t0056.3`):** How a user adds or
+   removes `ids(...)` prerequisites, jumps to a prerequisite or dependent task,
+   and resolves `unevaluated` error reasons without getting trapped in a
+   read-only list inside the `Edit tNNNN` workspace.
+4. **Coexistence with `t0016.5` raw drawer access:** How the structured
+   dependency UI and the collapsed power-user `:PROPERTIES:` control (accordion
+   or subscreen) stay synchronized and refresh in place on `Ctrl-S`.
+
 ## Stages
 
 1. **`t0056.1` (implemented):** parse property drawers and ancestor context with source
@@ -170,16 +201,19 @@ states from silently disagreeing with the file's Org workflow.
    and show a read-only Dependencies section in `ort show`. Needs `t0023`.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
-2. **`t0056.2` (implemented):** read-only status in the `orti` task list, plus a
-   Dependencies region in the workspace with navigation both ways. Specified
-   in `docs/interactive.md`, "Dependencies in the Task UI (t0056.2)", with
-   RobLa's decisions of 2026-10-29.
+2. **`t0056.2` (reopened; needs `t0016.5`):** status in the `orti` task list,
+   plus a Dependencies control above `Body` in the workspace with navigation
+   both ways and clean separation from raw `:PROPERTIES:` drawers
+   ([docs/drawer.md](drawer.md)). Initial bottom-of-workspace prototype in
+   `docs/interactive.md` ("Dependencies in the Task UI (t0056.2)") needs
+   rework per the mockup requirements above.
 3. **`t0056.3`:** add and remove explicit `ids(...)` blockers, creating `:ID:`
    per the format above.
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
 
-Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029`
-(source-backed regions and edit conformance).
+`t0016.5` ([docs/drawer.md](drawer.md)) is now a prerequisite for `t0056.2` and
+`t0056.3`. Shared seams, not prerequisites: `t0028`/`t0029` (source-backed
+regions and edit conformance).
 
 ## Open decisions
 

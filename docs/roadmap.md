@@ -559,14 +559,28 @@ field has focus, printable letters are text; Escape returns to the task list.
 For the first full editor, an issue consists of:
 
 - its heading title, TODO state, priority, identifier, and tags;
-- its own body between the heading and its first descendant heading, including
-  prose, planning lines, and property drawers; and
+- its leading `:PROPERTIES:` drawer and planning line, separated from the prose
+  body once `t0016.5` lands;
+- its prose body before its first descendant heading; and
 - its descendant task headings, displayed as related subtasks but excluded
   from the parent's body editor.
 
 This definition keeps ordinary Org files valid and prevents a multiline edit
 from accidentally consuming or rewriting child and sibling subtrees. Orti
 should not introduce a private issue syntax merely to imitate JIRA fields.
+
+### Property Drawers and Metadata (`t0016.5`)
+
+*Main article: [docs/drawer.md](drawer.md)*
+
+Initially (`t0016.1`), `TodoItem.body_lines` and `tasks.change_body()` included
+any leading `:PROPERTIES: ... :END:` drawer inside the `Body` field. Once tasks
+gain `:ID:` and `:BLOCKER:` properties (`t0056`), raw drawer lines clutter the
+20-row workspace and risk overwriting structured property edits when `Body` is
+saved. Per RobLa's direction (2026-10-30), `orti` hides the raw `:PROPERTIES:`
+drawer from `Body` by default while keeping raw drawer viewing/editing
+available as a power-user feature (via an accordion-style fold or child
+subscreen), and places first-class metadata such as dependencies above `Body`.
 
 ### Interaction Model
 
@@ -889,4 +903,7 @@ Edna blockers but write the plainer org-depend form, because both extensions are
 niche; readable `<prefix>-tNNNN` Org IDs; `t0023` first; structural blocking off
 by default; and a read-only `ort show` section before the TUI. The stages are
 `t0056.1`–`t0056.4`. RobLa later chose Edna's `ids(...)` syntax alone
-(2026-10-29), so org-depend's form is no longer read or written.
+(2026-10-29), so org-depend's form is no longer read or written, and reopened
+`t0056.2` (2026-10-30) to depend on `t0016.5` ([docs/drawer.md](drawer.md)) so
+dependencies sit above `Body` and raw `:PROPERTIES:` drawers are separated from
+prose body editing.

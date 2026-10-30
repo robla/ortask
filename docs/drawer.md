@@ -1,0 +1,70 @@
+# Property Drawers and Metadata in orti
+
+**Status: proposed (`t0016.5`), not implemented.**
+
+## Problem
+
+When `t0016.1` defined the task body editor for `orti`, no ortask feature wrote
+`:PROPERTIES:` drawers on tasks, so `TodoItem.body_lines` and
+`tasks.change_body()` treated every line between a task heading and the next
+heading as `Body`.
+
+Now that `t0056` uses `:ID:` and `:BLOCKER:` in task `:PROPERTIES:` drawers,
+including the raw drawer inside `Body` causes two problems:
+
+1. **Workspace clutter:** In `orti`'s 20-row bounded workspace, a 4-line
+   `:PROPERTIES: ... :END:` drawer fills the top of the `Body` textarea and
+   pushes the task's actual prose out of view.
+2. **Write collision:** Because the `Body` textarea holds a copy of the raw
+   drawer lines, any structured edit to `:PROPERTIES:` (such as `t0056.3`
+   adding or removing `:BLOCKER:`) would be overwritten when `Ctrl-S` applies
+   `tasks.change_body()` from `Body`.
+
+## Decisions (RobLa, 2026-10-30)
+
+- **Hide raw `:PROPERTIES:` text by default:** The `Body` editor in `orti`
+  shows and edits only the task's prose body, not its leading `:PROPERTIES:`
+  drawer.
+- **Keep raw drawer editing as a power-user feature in `orti`:** Users must
+  still be able to view and edit the raw `:PROPERTIES: ... :END:` block inside
+  `orti` without dropping to an external editor, either by unfolding an
+  accordion-style section or by opening a child subscreen.
+- **Place dependencies above `Body`:** Viewing and changing dependencies
+  (`t0056.2`, `t0056.3`) is a normal workflow action, not a power-user feature.
+  It belongs above `Body` with the task's primary metadata rather than buried
+  at the bottom of the workspace below `Subtasks`.
+
+## Source Boundary and Persistence (Recommendation, Gemini)
+
+`orglib.outline.parse_outline()` already locates each heading's valid leading
+`:PROPERTIES:` block as `OutlineEntry.drawer_span` (immediately following the
+heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
+
+- **Prose `Body` range:** Starts after `drawer_span.end_line` (when a valid
+  leading drawer exists) and runs to the next Org heading. `tasks.change_body()`
+  replaces only this prose range, leaving any leading planning line and
+  `:PROPERTIES:` drawer byte-for-byte intact.
+- **Malformed drawers:** If `OutlineEntry.errors` reports an unterminated,
+  duplicate, or misplaced `:PROPERTIES:` drawer, do not silently hide those
+  lines; surface the error and leave the raw lines visible so the user can fix
+  them.
+- **Structured property helpers:** Helpers for `:ID:`, `:BLOCKER:`, and future
+  properties operate strictly within `drawer_span`—updating or removing the
+  matching `:KEY:` line in place while preserving unknown properties and order,
+  creating a drawer when the first property is set, and removing the empty
+  `:PROPERTIES:`/`:END:` shell when the last property is cleared.
+- **Raw drawer editor:** Validates that the edited text is either a single
+  well-formed `:PROPERTIES: ... :END:` block or empty (deleting the drawer),
+  then stages the replacement through `OrgBuffer` so `Ctrl-S`, undo (`C-/`),
+  redo (`C-r`), and dirty-exit checks work identically to other workspace edits.
+
+## Open UI Choices
+
+- **Accordion vs. subscreen for raw `:PROPERTIES:`:** Whether raw drawer access
+  is an inline expandable row (e.g., `▸ Properties (2)` unfolding a compact
+  `TextArea` in place) or a compact button/command that pushes a child view
+  (similar to `v` View Options). Recommendation (Gemini): a child subscreen or
+  a 1-line collapsed accordion header keeps the 20-row workspace from starving
+  `Body`.
+- **Direct tag editing:** How heading `:tags:` (`t0016.5`) sit alongside
+  `State`, `Priority`, and `Dependencies` in the metadata area above `Body`.
