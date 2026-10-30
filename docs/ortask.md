@@ -36,7 +36,7 @@ Tasks are Org headings with stable IDs such as
 GLOBAL OPTIONS for the file resolution order.
 The CLI creates and toggles `TODO`/`DONE`; shared workflow tools may also use
 terminal `MOOT`, which list/show parsing treats as completed work. The former
-`SUPERSEDED` spelling remains a terminal compatibility alias.
+`SUPERSEDED` spelling is deprecated: still parsed as terminal, never written.
 
 When invoked with no subcommand, **list** is assumed.
 
@@ -263,20 +263,21 @@ Change a task's keyword from DONE back to TODO.
 
 ### repair
 
-**Planned keyword repair (t0023; not implemented).** Decision (RobLa,
-2026-10-29 conversation): declarations added to existing files require a prompt
-or `--force`, and `SUPERSEDED` is included only where that keyword already
-exists.
+**Planned keyword repair (t0023; not implemented).** Decisions (RobLa,
+2026-10-29 conversation): the `#+TODO:` declaration is optional but
+recommended. A task heading that uses `MOOT` (or deprecated `SUPERSEDED`)
+without the file declaring it terminal is a problem, and exits 2. A file with
+only `TODO`/`DONE` headings and no declaration is clean. Adding a declaration
+to an existing file prompts first or needs `--force`. `SUPERSEDED` is declared
+only where the file already has it.
 
-Recommendation (Codex): new files declare `#+TODO: TODO | DONE MOOT`.
-For existing files, `repair` reports missing or incomplete declarations and
-shows the proposed line before confirmation. Include `SUPERSEDED` when already
-declared or used as a task state in the file; prose mentions do not qualify.
-Preserve custom keywords, annotations, and unrelated formatting. Ambiguous or
-conflicting declarations require manual editing, including with `--force`.
-`--dry-run` reports without prompting or writing; without a TTY, a needed fix
-requires `--force`. Ordinary edits should not silently migrate declarations.
-See `docs/roadmap.md`, "Task keyword declarations (t0023)", for the design.
+Recommendation (Codex, revised by Claude): the fix shows the exact line and
+puts it at the top of the file, or extends a compatible existing declaration.
+`--dry-run` reports without writing. Without a TTY, a pending fix needs
+`--force`. Multiple, malformed, or `#+SETUPFILE` declarations, and headings
+using keywords the line would omit, need manual editing even with `--force`.
+`SUPERSEDED` headings get a deprecation notice that doesn't affect the exit
+code. See `docs/roadmap.md`, "Task keyword declarations (t0023)".
 
 **Status: reporting, the exit-code rule, and `--force` are implemented
 (`t0032`); no automated fix exists yet (`t0004`, `t0008`), so every form still

@@ -9,43 +9,79 @@ the corresponding roadmap area by task ID.
 Status: planning only. `tasks.org` tracks execution; `docs/ortask.md` describes
 the planned `repair` interface. This section is the design source for t0023.
 
-**Decision (RobLa, 2026-10-29 conversation):** add `SUPERSEDED` only in files
-that already contain the keyword. Changes adding declarations to existing
-files must prompt first or use `--force`.
+**Decisions (RobLa, 2026-10-29 conversation):**
 
-**Recommendation (Codex):** apply that decision through these rules:
+- The `#+TODO:` declaration is optional but highly recommended, and `MOOT` is
+  an optional state. A file that uses `MOOT` without declaring it is an error;
+  a file that doesn't use `MOOT` needs no declaration.
+- `SUPERSEDED` is deprecated. Declare it only in files that already contain
+  it.
+- Adding a declaration to an existing file must prompt first or need
+  `--force`.
+- The declaration is the file's top line. This is Claude's reading of "the top
+  line"; confirm it.
 
-- New task files declare `#+TODO: TODO | DONE MOOT`. Declaration keywords to
-  the right of `|` are terminal; the declaration need not list every legacy
-  state that ortask can parse.
-- `repair` diagnoses a missing or incomplete declaration and shows the exact
-  proposed declaration before offering a fix. A confirmed fix or `--force`
-  permits the write; `--dry-run` only reports. A needed fix without a TTY or
-  `--force` refuses to write. Reporting with no available fix remains usable
-  without a TTY (coordinate with t0043).
-- An existing `SUPERSEDED` declaration or task heading using that state
-  qualifies for including the alias. A prose mention does not. Preserve an
-  already declared alias rather than removing it when no task currently uses
-  it. Recognize state uses throughout the file, since declarations are
-  file-wide.
-- Preserve custom active/terminal keywords, shortcut and logging annotations,
-  surrounding prose, and unrelated source formatting. Add only missing
-  required keywords to an unambiguous compatible workflow. Multiple workflows,
-  malformed declarations, or a required terminal keyword declared active are
-  manual-repair findings for this first implementation. `--force` bypasses
-  confirmation, not these checks.
-- Ordinary task edits do not silently migrate an existing file's declaration.
-  Audit `ensure_terminal_keyword()` and archive declaration handling so shared
-  helpers and newly created archives respect the same legacy-keyword rule.
-  Reuse parsing and bounded edits; keep confirmation in the CLI layer.
+Claude's reading: a state is "used" when it is a task heading's keyword. Prose
+mentions don't count, matching the earlier `SUPERSEDED` rule.
 
-**Recommendation (Codex):** verify with temporary fixtures covering creation,
-legacy headings versus prose, custom annotations, ambiguous/conflicting
-declarations, byte preservation outside the edit, idempotence, and all
-confirmation/flag/non-TTY paths. No verification should modify real task data.
-These are proposed implementation defaults; they do not block writing the
-implementation plan, and no implementation is included in this documentation
-change.
+**Rules (Recommendation, Codex; revised by Claude for the decisions above):**
+
+- **The error:** a heading uses a terminal state (`MOOT`, or deprecated
+  `SUPERSEDED`) that the file doesn't declare terminal, either because there is
+  no declaration or because the declaration omits it. Declaring such a state
+  on the active side is also an error. Either one makes `repair` exit 2. A file
+  with no declaration and only `TODO`/`DONE` headings is clean. `ort info`
+  reports whether a declaration is present.
+- **New files:** `ort init` (both branches) and `add` setting up an empty
+  dedicated task file write `#+TODO: TODO | DONE MOOT` as the first line.
+  Creating `* Tasks` inside an existing non-empty file adds no declaration.
+- **The fix:** extend a compatible existing declaration in place, or insert a
+  new one at the top of the file, after any leading `#+` keyword lines such as
+  `#+TITLE:` and before the first heading or prose. This is a named exception
+  to the rule that task edits stay inside `* Tasks`. Show the exact line, then
+  confirm or require `--force`. `--dry-run` only reports. Without a TTY, a
+  pending fix needs `--force`; a finding that has no fix needs neither (`t0043`).
+- **`SUPERSEDED`:** still parsed as terminal and never written by the tools.
+  `orti` already converts it to `MOOT` when the state changes. The fix declares
+  it only when the file already declares it or a heading uses it. When a
+  heading uses it, `repair` prints a deprecation notice suggesting `MOOT`; the
+  notice does not change the exit code (Recommendation, Claude). Converting
+  those headings is not part of `t0023`.
+- **Detection:** recognize `#+TODO:`, `#+SEQ_TODO:`, and `#+TYP_TODO:`.
+  Multiple declaration lines, `#+SETUPFILE`, or a malformed declaration are
+  manual-fix findings with no automatic fix, and `--force` doesn't bypass that.
+  A file-level declaration replaces the user's global Emacs keyword list for
+  that file. So if a heading starts with an all-caps word the proposed line
+  doesn't list (such as `NEXT` or `WAITING`), refuse the automatic fix and say
+  why (Recommendation, Claude).
+- **Ordinary edits** never add a declaration. Setting a task to `MOOT` in a
+  file that doesn't declare it writes the state and warns that `ort repair`
+  will report it (working default, Claude).
+- **Archive:** archiving into an existing archive file that has no
+  declaration currently adds one without asking (`_merged_todo_line`). Working
+  default (Claude): exempt it, because the line is part of a write the user
+  asked for. Open for RobLa; this does not block the `repair` work.
+- **Reuse:** do `t0043` first, and give `ort repair` the repair-plan structure
+  that `pmgr repair` got in `t0052`. `ensure_terminal_keyword()` has no
+  production caller: reuse it with the new insertion point, or delete it.
+- **Out of scope:** making ortask honor custom keywords from a declaration (the
+  heading regex keeps its four states), and converting `SUPERSEDED` headings.
+
+**Verification (Recommendation, Codex; extended by Claude):** use temporary
+fixtures covering:
+
+- new files;
+- `TODO`/`DONE`-only files with no declaration (clean);
+- undeclared `MOOT` (error);
+- legacy `SUPERSEDED` headings versus prose mentions;
+- `SEQ_TODO`/`TYP_TODO` and foreign keywords;
+- custom annotations and ambiguous declarations;
+- byte preservation outside the edit, and idempotence;
+- every confirmation, flag, and non-TTY path.
+
+No verification may modify real task data. The `#+TODO: TODO | DONE MOOT
+SUPERSEDED` line suggested in `docs/orglib.md`'s assessments predates these
+decisions.
 
 ## Interactive UI
 

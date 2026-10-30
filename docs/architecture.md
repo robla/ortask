@@ -197,7 +197,7 @@ and return data or new line lists — they never read/write files, print, or cal
   interactive editing; `ensure_terminal_keyword()` and
   `change_subtree_state()` support
   workflow tools that mark recurring task trees terminally `MOOT` while still
-  accepting `SUPERSEDED` as a compatibility alias;
+  accepting deprecated `SUPERSEDED` as terminal;
   `add_task()` only creates `* Tasks` when the caller explicitly enables that
   bootstrap path
 - validation: `find_repair_problems()`

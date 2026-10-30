@@ -80,7 +80,7 @@ like a project root?"
 ## Current state vs. planned state
 
 - **`ortask.py`** implements every subcommand, parses `MOOT` as terminal, and
-  retains `SUPERSEDED` as a compatibility alias. `repair` detects problems,
+  still reads the deprecated `SUPERSEDED` as terminal. `repair` detects problems,
   exits 0 if clean, 2 if problems remain, and 1 on unreadable subject or non-TTY
   refusal (unless `--dry-run` or `--force`). `info` reports file metadata and
   database status (supports `--file` and `--format json`).

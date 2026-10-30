@@ -124,27 +124,26 @@ Record expected incompatibilities explicitly rather than silently omitting them.
 After =t0028=, compare whole-document parsing with context-enveloped =* Tasks=
 regions so the broker's extraction and context rules are tested too.
 ** TODO t0023 Declare task keywords in-file with #+TODO:
-Declare the task workflow so Emacs and other Org readers recognize =MOOT= as
-a terminal state. Planning: =docs/roadmap.md=, "Task keyword declarations
-(t0023)"; planned CLI behavior: =docs/ortask.md= under =repair=.
+Let Emacs and other Org readers recognize =MOOT= as a terminal state. Design:
+=docs/roadmap.md=, "Task keyword declarations (t0023)"; planned CLI behavior:
+=docs/ortask.md= under =repair=.
 
-Decision (RobLa, 2026-10-29 conversation): include =SUPERSEDED= only in files
-that already contain that keyword; adding declarations to existing files must
-prompt first or require =--force=.
+Decisions (RobLa, 2026-10-29 conversation): the declaration is optional but
+highly recommended, and =MOOT= is optional. A heading using =MOOT= without the
+file declaring it is a =repair= error; a file that never uses =MOOT= needs no
+declaration. =SUPERSEDED= is deprecated and declared only where the file
+already has it. Adding a declaration to an existing file prompts first or needs
+=--force=. The declaration is the file's top line (Claude's reading; confirm).
 
-Recommendation (Codex): new files declare =#+TODO: TODO | DONE MOOT=;
-=repair= offers additions or safe reconciliation for existing files, showing
-the proposed change before confirmation. Existing =SUPERSEDED= declarations
-or task-state uses qualify for preserving/declaring the compatibility alias;
-prose mentions do not. Preserve custom workflows and source formatting, and
-report ambiguous declarations for manual editing even with =--force=.
+Recommendation (Codex, revised by Claude): new files from =ort init= declare
+=#+TODO: TODO | DONE MOOT=. =repair= shows the exact line before writing it, and
+leaves ambiguous declarations or foreign heading keywords for manual editing.
+=SUPERSEDED= headings get a deprecation notice that doesn't change the exit
+code. Ordinary edits never add a declaration. Open, not blocking: whether
+=archive= keeps adding declarations to existing archive files without asking.
 
-Acceptance criteria (proposed by Codex): fixture coverage for new files,
-missing and custom declarations, legacy state use versus prose mentions,
-idempotence, ambiguous/conflicting workflows, confirmation refusal/acceptance,
-=--force=, =--dry-run=, and non-TTY behavior. Audit shared keyword helpers and
-archive creation for the same policy; ordinary edits must not silently migrate
-existing files. Implementation remains TODO.
+Do t0043 first. Converting existing =SUPERSEDED= headings and honoring custom
+keywords are out of scope.
 ** TODO t0024 Choose a license for the suite
 There is no =LICENSE= file, which blocks judging any dependency's license
 against ours — =orgformat= is GPL-3, while =orgparse= (BSD-2) and =orgmunge=

@@ -100,7 +100,7 @@ Target heading format:
 `** TODO tw26W24 Weekly task title :tag1:`
 
 - **Stars:** Level (`*`, `**`, `***`).
-- **State:** `TODO`, `DONE`, `MOOT` (terminal), `SUPERSEDED` (compatibility alias).
+- **State:** `TODO`, `DONE`, `MOOT` (terminal), `SUPERSEDED` (deprecated; read as terminal).
 - **Priority:** Optional `[#A]`, `[#B]`, or `[#C]`.
 - **ID:** Stable numeric `t\d{4}(\.\d+)*` or weekly `tw\d{2,4}[wW]\d{2}(\.\d+)*`.
 - **Tags:** Optional colon-separated tags at the end of the line.

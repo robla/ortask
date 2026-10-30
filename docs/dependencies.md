@@ -118,7 +118,7 @@ to the right of `|` in the file's `#+TODO:` line, as in Emacs.
 Without that line, Emacs reads `MOOT` as plain heading text, so ortask and
 Emacs would disagree about whether a `MOOT` prerequisite is finished.
 
-**Working default (Claude):** `MOOT` and `SUPERSEDED` satisfy blockers, like
+**Working default (Claude):** `MOOT` and deprecated `SUPERSEDED` satisfy blockers, like
 `DONE`, because Org treats every done keyword the same way.
 
 ### Editing and enforcement (Recommendation, Codex; kept)
