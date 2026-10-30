@@ -384,6 +384,17 @@ def write(path: Path, content: str) -> Path:
     return path
 
 
+def type_into(buffer, text: str) -> None:
+    """Insert text into a prompt_toolkit buffer outside a running application.
+
+    A ``TextArea`` always wraps a completer and an auto-suggester, so a normal
+    insert schedules background completion, which needs a running asyncio
+    loop. prompt_toolkit 3.0.52 raises "no running event loop" without one.
+    Workspace tests only check the resulting text, so skip the insert event.
+    """
+    buffer.insert_text(text, fire_event=False)
+
+
 def register(registry: Path, name: str, project_dir: Path) -> Path:
     """Create one registry entry of symlinks, the way ``projmgr add`` does.
 
@@ -7722,7 +7733,7 @@ def test_task_workspace_exposes_title_body_and_compact_metadata(tmp_path: Path) 
     assert view.is_dirty is not None and view.is_dirty() is False
     assert view.status_text is not None and view.status_text() == ""
     view.editing_index = 2
-    view.focus_targets[2].buffer.insert_text(" changed")
+    type_into(view.focus_targets[2].buffer, " changed")
     assert view.is_dirty() is True
     taskui._shift_priority(buf, parent, 1)
     assert view.status_text() == "FILE MODIFIED: 1 edit"
@@ -7924,7 +7935,7 @@ def test_task_workspace_opens_selected_subtask_workspace(tmp_path: Path) -> None
     assert parent_view.on_activate is not None
     assert parent_view.is_dirty is not None
     parent_view.editing_index = 2
-    parent_view.focus_targets[2].buffer.insert_text(" draft")
+    type_into(parent_view.focus_targets[2].buffer, " draft")
     parent_view.focused_index = 4
     parent_view.editing_index = 4
 
@@ -9321,7 +9332,7 @@ def test_task_exit_preflight_preserves_draft_on_external_change(
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
     assert isinstance(workspace, menu.WorkspaceView)
     workspace.editing_index = 2
-    workspace.focus_targets[2].buffer.insert_text(" revised")
+    type_into(workspace.focus_targets[2].buffer, " revised")
 
     class WorkspaceSession:
         views = [controller.initial_view(), workspace]
