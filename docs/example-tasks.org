@@ -7,3 +7,22 @@ below.  Those sections are the ones that ortask.py looks for.
 * Tasks
 ** TODO t0001 Remove generic wording from copy of example-tasks.org
 This is a valid task, numbered using ortask.py's default numbering scheme.
+** TODO t0002 Collect the raw notes
+:PROPERTIES:
+:ID: example-t0002
+:END:
+The ID property gives this task a name that other tasks can wait for.
+** TODO t0003 Write the summary
+:PROPERTIES:
+:ID: example-t0003
+:BLOCKER: example-t0002
+:END:
+This task waits for t0002.  "ortask.py show t0003" and "ortask.py -i"
+report it as blocked until t0002 is DONE.  The BLOCKER line uses the plain
+form from Emacs's org-depend package.
+** TODO t0004 Publish the summary
+:PROPERTIES:
+:BLOCKER: ids(example-t0003)
+:END:
+This task waits for t0003, written in the form that the Emacs package
+Org Edna uses.  ortask.py reads both forms.
