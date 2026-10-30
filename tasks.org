@@ -961,6 +961,10 @@ repair findings remain outside this stage. Contract: =docs/format.md=.
 *** TODO t0056.2 Show dependency status and navigation in orti
 Status in the task list, and a Dependencies region in the issue workspace with
 navigation to prerequisites and dependents. Bounded layout, numbered fallback.
+Spec: =docs/interactive.md=, "Dependencies in the Task UI (t0056.2)". RobLa
+approved Claude's three recommendations (2026-10-29): a =[blocked]=/=[?]=
+suffix only, a Subtasks-style viewport shown only when needed, and status from
+the in-memory buffer.
 *** TODO t0056.3 Add and remove explicit blockers in orti
 OrgBuffer transactions with save/undo/recovery. Creates a readable
 =<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an

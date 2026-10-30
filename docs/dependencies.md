@@ -168,7 +168,9 @@ states from silently disagreeing with the file's Org workflow.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
 2. **`t0056.2`:** read-only status in the `orti` task list, plus a
-   Dependencies region in the workspace with navigation both ways.
+   Dependencies region in the workspace with navigation both ways. Specified
+   in `docs/interactive.md`, "Dependencies in the Task UI (t0056.2)", with
+   RobLa's decisions of 2026-10-29.
 3. **`t0056.3`:** add and remove explicit blockers, creating `:ID:` per the
    format above. Blocked on the write-syntax decision.
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
