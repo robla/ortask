@@ -512,7 +512,8 @@ contract.
 missing project-index section is the first automated fix. Structured findings
 give every reported problem a recommendation, and one plan now feeds both the
 report and the execution. Prompt and force details remain tracked by `t0052.2`
-and `t0052.3`, and precise non-TTY handling by `t0043`.
+and `t0052.3`. The non-TTY gate checks for an executable planned action
+(`t0043`).
 
 `projmgr.py repair` diagnoses the registry — broken symlinks, task-file
 discoverability, index consistency — and repairs what it safely can, asking
@@ -604,8 +605,8 @@ that condition is the whole point of it. A run whose problems have only manual
 recommendations has nothing to prompt about, so it reports and exits on the
 normal rule — never 1. Today `pmgr repair` can add missing index sections; other
 findings are diagnostic only. Reporting is not an interactive act, and a
-command that only reports must stay usable from a script. Correcting the
-current blanket non-TTY guard is tracked by `t0043`.
+command that only reports stays usable from a script (`t0043`). Actions without
+a registered executor also remain diagnostic and do not require a TTY.
 
 For the same reason `--force` says so when it had nothing to apply, rather than
 exiting silently on a non-zero code.

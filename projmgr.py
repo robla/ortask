@@ -2849,9 +2849,19 @@ def cmd_repair(args: argparse.Namespace) -> int:
             _render_action(finding.action)
     if not findings:
         print("  no problems found")
+        if getattr(args, "force", False) and not getattr(args, "dry_run", False):
+            print("  no automated fixes available")
         return 0
 
     if getattr(args, "dry_run", False):
+        return 2
+
+    has_action = any(
+        finding.action is not None and finding.action.kind in _REPAIR_EXECUTORS
+        for finding in findings
+    )
+    if not has_action:
+        print("  no automated fixes available; follow the suggestions above")
         return 2
 
     is_interactive = sys.stdin.isatty() and sys.stdout.isatty()

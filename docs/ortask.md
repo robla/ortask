@@ -282,7 +282,8 @@ code. See `docs/roadmap.md`, "Task keyword declarations (t0023)".
 **Status: reporting, the exit-code rule, and `--force` are implemented
 (`t0032`); no automated fix exists yet (`t0004`, `t0008`), so every form still
 only reports.** Because nothing is fixable, the confirmation path below has
-nothing to confirm — see `t0043` for the refusal it currently triggers anyway.
+nothing to confirm. Diagnostic-only runs work without a TTY (`t0043`);
+`--force` explicitly reports that no automated fixes are available.
 
 ```
 ortask.py repair

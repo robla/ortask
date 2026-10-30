@@ -4636,8 +4636,9 @@ def test_repair_runs_only_the_change_it_showed(
     assert written.entries == proposed
 
 
+@pytest.mark.parametrize("force", [False, True])
 def test_repair_will_not_execute_an_action_kind_it_has_no_executor_for(
-    tmp_path: Path, monkeypatch, capsys
+    tmp_path: Path, monkeypatch, capsys, force: bool
 ) -> None:
     # Adding an action in the manager layer must not start writing on its own:
     # a kind absent from the executor table is reported and left alone.
@@ -4654,6 +4655,8 @@ def test_repair_will_not_execute_an_action_kind_it_has_no_executor_for(
     monkeypatch.setattr(
         projmgr, "_diagnose_registry", lambda _registry: ([invented], [], [])
     )
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
     monkeypatch.setattr(
         projmgr.menu,
         "prompt_text",
@@ -4661,10 +4664,36 @@ def test_repair_will_not_execute_an_action_kind_it_has_no_executor_for(
     )
 
     assert projmgr.cmd_repair(
-        argparse.Namespace(registry=str(registry), dry_run=False, force=True)
+        argparse.Namespace(registry=str(registry), dry_run=False, force=force)
     ) == 2
-    assert "nothing applied" in capsys.readouterr().out
+    assert "no automated fixes available" in capsys.readouterr().out
     assert index.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("stdin_tty,stdout_tty", [(False, False), (False, True), (True, False)])
+def test_repair_requires_confirmation_only_for_executable_actions(
+    tmp_path: Path, monkeypatch, capsys, stdin_tty: bool, stdout_tty: bool
+) -> None:
+    # A real pending write refuses without both TTYs; dry-run and force stay safe.
+    registry, _ = _registry_missing_a_section(tmp_path, monkeypatch)
+    index = registry / manager.PROJECTS_INDEX_NAME
+    original = index.read_bytes()
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: stdin_tty)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: stdout_tty)
+    monkeypatch.setattr(
+        menu, "prompt_text", lambda label: pytest.fail(f"unexpected prompt: {label}")
+    )
+    args = argparse.Namespace(registry=str(registry), dry_run=False, force=False)
+    assert projmgr.cmd_repair(args) == 1
+    assert "interactive confirmation requires a TTY" in capsys.readouterr().err
+    assert index.read_bytes() == original
+    args.dry_run = True
+    assert projmgr.cmd_repair(args) == 2
+    assert index.read_bytes() == original
+    args.dry_run = False
+    args.force = True
+    assert projmgr.cmd_repair(args) == 0
+    assert index.read_bytes() != original
 
 
 def test_repair_seeds_a_missing_index_section(
@@ -9794,7 +9823,7 @@ def test_maybe_recover_default_enter_keeps_autosave(tmp_path: Path, monkeypatch)
 def test_repair_exit_code_matrix_and_safety(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
-    # 0 clean, 2 problems remain, 1 unreadable subject; non-TTY requires --dry-run or --force (t0032.2, t0032.3).
+    # Manual-only findings report without a TTY; unreadable subjects still exit 1.
     # 1. Clean ort task file
     clean_org = write(tmp_path / "tasks.org", "* Tasks\n** TODO t0001 Task one\n")
     assert ortask.cmd_repair(argparse.Namespace(file=clean_org, dry_run=False, force=False)) == 0
@@ -9810,14 +9839,17 @@ def test_repair_exit_code_matrix_and_safety(
     assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=True, force=False)) == 2
     assert "duplicate ID t0001" in capsys.readouterr().err
 
-    # Bare form without TTY and without --force refuses with exit 1
+    # Manual-only findings remain usable without a TTY
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
-    assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=False)) == 1
-    assert "interactive confirmation requires a TTY" in capsys.readouterr().err
+    assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=False)) == 2
+    assert "interactive confirmation requires a TTY" not in capsys.readouterr().err
 
-    # Force skips safety but exits 2 because problems remain unfixed
+    original = broken_org.read_bytes()
+    # Force reports that no automated fix exists and preserves the source.
     assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=True)) == 2
+    assert "no automated fixes available" in capsys.readouterr().out
+    assert broken_org.read_bytes() == original
 
     # 3. Clean projmgr registry
     registry, clean_project = _cdproj_registry(
@@ -9833,12 +9865,13 @@ def test_repair_exit_code_matrix_and_safety(
     (registry / "dangling" / "dangling").symlink_to(tmp_path / "src" / "nonexistent")
     # Dry-run reports and exits 2
     assert projmgr.cmd_repair(argparse.Namespace(registry=reg_str, dry_run=True, force=False)) == 2
-    # Bare form without TTY and without --force refuses with exit 1
-    assert projmgr.cmd_repair(argparse.Namespace(registry=reg_str, dry_run=False, force=False)) == 1
-    assert "interactive confirmation requires a TTY" in capsys.readouterr().err
+    # Manual-only findings remain usable without a TTY
+    assert projmgr.cmd_repair(argparse.Namespace(registry=reg_str, dry_run=False, force=False)) == 2
+    assert "interactive confirmation requires a TTY" not in capsys.readouterr().err
 
-    # Force skips safety but exits 2 because problems remain
+    # Force explicitly reports that these findings need manual intervention.
     assert projmgr.cmd_repair(argparse.Namespace(registry=reg_str, dry_run=False, force=True)) == 2
+    assert "no automated fixes available" in capsys.readouterr().out
 
     # 5. Unreadable subject exits 1
     assert projmgr.cmd_repair(argparse.Namespace(registry=str(tmp_path / "nosuchreg"), dry_run=False, force=False)) == 1

@@ -142,7 +142,7 @@ leaves ambiguous declarations or foreign heading keywords for manual editing.
 code. Ordinary edits never add a declaration. Open, not blocking: whether
 =archive= keeps adding declarations to existing archive files without asking.
 
-Do t0043 first. Converting existing =SUPERSEDED= headings and honoring custom
+t0043 is complete. Converting existing =SUPERSEDED= headings and honoring custom
 keywords are out of scope.
 ** TODO t0024 Choose a license for the suite
 There is no =LICENSE= file, which blocks judging any dependency's license
@@ -659,7 +659,7 @@ in a second set of parentheses. A dangling entry renders as
 Only the numbered fallback is affected; the highlight-bar rows call the two
 halves separately. Decide which half owns the warning — the location reads
 better — and have the other yield when =project.warning= is set.
-** TODO [#A] t0043 Require a TTY only when repair has an applicable fix
+** DONE [#A] t0043 Require a TTY only when repair has an applicable fix
 =t0032.3= keyed the no-TTY refusal to the presence of any problem rather than an
 automated action. =pmgr repair= can now add missing index sections, but its
 other findings remain diagnostic; =ort repair= still has no automated fix. A

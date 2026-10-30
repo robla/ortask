@@ -451,6 +451,8 @@ def cmd_repair(args: argparse.Namespace) -> int:
     problems = _find_repair_problems(text)
 
     if not problems:
+        if getattr(args, "force", False) and not getattr(args, "dry_run", False):
+            print("repair: no automated fixes available")
         return 0
 
     for line_num, desc, _ in problems:
@@ -459,16 +461,9 @@ def cmd_repair(args: argparse.Namespace) -> int:
     if getattr(args, "dry_run", False):
         return 2
 
-    is_interactive = sys.stdin.isatty() and sys.stdout.isatty()
-    force = getattr(args, "force", False)
-    if not is_interactive and not force:
-        print(
-            "repair: interactive confirmation requires a TTY; use --dry-run or --force",
-            file=sys.stderr,
-        )
-        return 1
-
     # For now, repair only reports (full auto-fix is t0004/t0008).
+    if getattr(args, "force", False):
+        print("repair: no automated fixes available; problems require manual editing")
     # Since problems remain outstanding, exit 2.
     return 2
 
