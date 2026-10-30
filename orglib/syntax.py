@@ -580,3 +580,98 @@ def parse_org(text: str) -> list[TodoItem]:
     if start >= 0:
         return _parse_task_headings(lines, start + 1, end)
     return _parse_task_headings(lines, 0, len(lines))
+
+
+# ---------------------------------------------------------------------------
+# Per-file TODO keyword declarations
+# ---------------------------------------------------------------------------
+
+TODO_DECLARATION_RE = re.compile(
+    r"^#\+(?P<keyword>TODO|SEQ_TODO|TYP_TODO):[ \t]*(?P<value>.*?)[ \t]*$",
+    re.IGNORECASE,
+)
+SETUPFILE_RE = re.compile(r"^#\+SETUPFILE:", re.IGNORECASE)
+BLOCK_BEGIN_RE = re.compile(r"^[ \t]*#\+begin_\S", re.IGNORECASE)
+BLOCK_END_RE = re.compile(r"^[ \t]*#\+end_\S", re.IGNORECASE)
+_KEYWORD_TOKEN_RE = re.compile(r"^(?P<name>[^\s(|]+)")
+
+
+@dataclass(frozen=True)
+class TodoDeclaration:
+    """One ``#+TODO:``-style line and the keyword names it declares.
+
+    ``active`` and ``terminal`` hold bare names, with shortcut and logging
+    annotations such as ``WAIT(w@/!)`` stripped. Without a ``|``, Org makes the
+    last keyword the terminal one, and so does this. ``separators`` counts the
+    ``|`` characters, so a caller can refuse a line Org would read differently
+    than it looks.
+    """
+
+    line_num: int
+    keyword: str
+    value: str
+    active: tuple[str, ...]
+    terminal: tuple[str, ...]
+    separators: int
+
+
+@dataclass(frozen=True)
+class KeywordSettings:
+    """Every keyword declaration in a file, plus whether a setup file is named.
+
+    A ``#+SETUPFILE`` can declare keywords this text does not show, so its
+    presence is reported rather than followed.
+    """
+
+    declarations: tuple[TodoDeclaration, ...]
+    setupfile_line: int | None
+
+
+def _keyword_names(value: str) -> tuple[str, ...]:
+    names = []
+    for token in value.split():
+        match = _KEYWORD_TOKEN_RE.match(token)
+        if match:
+            names.append(match.group("name"))
+    return tuple(names)
+
+
+def parse_keyword_settings(text: str) -> KeywordSettings:
+    """Find keyword declarations outside ``#+begin_``/``#+end_`` blocks."""
+    declarations: list[TodoDeclaration] = []
+    setupfile_line: int | None = None
+    in_block = False
+    for index, line in enumerate(text.splitlines()):
+        if in_block:
+            in_block = not BLOCK_END_RE.match(line)
+            continue
+        if BLOCK_BEGIN_RE.match(line):
+            in_block = True
+            continue
+        if SETUPFILE_RE.match(line):
+            if setupfile_line is None:
+                setupfile_line = index
+            continue
+        match = TODO_DECLARATION_RE.match(line)
+        if not match:
+            continue
+        value = match.group("value")
+        separators = value.count("|")
+        if separators:
+            active_part, terminal_part = value.split("|", 1)
+            active = _keyword_names(active_part)
+            terminal = _keyword_names(terminal_part.replace("|", " "))
+        else:
+            names = _keyword_names(value)
+            active, terminal = names[:-1], names[-1:]
+        declarations.append(
+            TodoDeclaration(
+                line_num=index,
+                keyword=match.group("keyword").upper(),
+                value=value,
+                active=active,
+                terminal=terminal,
+                separators=separators,
+            )
+        )
+    return KeywordSettings(tuple(declarations), setupfile_line)

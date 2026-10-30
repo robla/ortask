@@ -71,6 +71,19 @@ finds `tw26W24`. Use dotted children such as `t0001.1` or `tw26W24.1` for
 subtasks. Body text under a task is free-form Org text and should remain
 readable even if `ortask.py` is never used.
 
+A file whose tasks use only `TODO` and `DONE` needs no keyword declaration.
+`MOOT` is an optional terminal state for work that is no longer worth doing.
+A file that uses it must declare it, conventionally as its top line:
+
+```org
+#+TODO: TODO | DONE MOOT
+```
+
+New task files start with that line. `ortask.py repair` reports a `MOOT`
+heading in a file that doesn't declare it, and offers to add the line. The
+older `SUPERSEDED` spelling is deprecated: still read as terminal, never
+written, and declared only in files that already use it.
+
 Put task-specific URLs as plain body lines under the task they support, not as
 extra `*` headings. That keeps the links visible in `ortask.py show` and in
 interactive task details.

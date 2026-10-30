@@ -158,14 +158,14 @@ Output includes:
   provenance.
 - **Tasks subtree** — the heading depth of `* Tasks` and the line range it spans.
 - **Counts** — one total per state actually present, driven by
-  `core.TERMINAL_STATES` rather than a second list of state names. `SUPERSEDED`
-  is in that set as a compatibility alias, so it is named like the others; a
+  `core.TERMINAL_STATES` rather than a second list of state names. Deprecated
+  `SUPERSEDED` is in that set, so it is named like the others; a
   known state reported as an unlabelled "other" tells the reader nothing.
 - **IDs** — which allocation schemes the file uses (numeric `tNNNN`, weekly
   `twYYWNN`) and the highest assigned ID in each.
-- **Keywords** — the `#+TODO:` line the file declares. No task file declares one
-  yet (`t0023`), so until that lands this reports "none declared" rather than
-  looking broken.
+- **Keywords** — the value of the file's first `#+TODO:`, `#+SEQ_TODO:`, or
+  `#+TYP_TODO:` line, or "none declared". Having none is fine unless a heading
+  uses `MOOT`; see `repair`.
 - **Archive** — the stock archive path (`<file>_archive`), and whether it exists.
 
 **--file**
@@ -187,8 +187,13 @@ ortask.py --file bashfuncs.task.org init
 Create an empty dedicated task file containing exactly:
 
 ```org
+#+TODO: TODO | DONE MOOT
 * Tasks
 ```
+
+The keyword line is optional in general, but it lets Emacs and other Org
+readers treat `MOOT` as finished, so new files start with it (`t0023`). `add`
+writes the same two lines when it sets up an empty dedicated file.
 
 Without an override, `init` always targets `./tasks.org`; it does not walk
 upward or select a generic Org file. `--file` and `ORTASK_FILE` may choose
@@ -263,27 +268,10 @@ Change a task's keyword from DONE back to TODO.
 
 ### repair
 
-**Planned keyword repair (t0023; not implemented).** Decisions (RobLa,
-2026-10-29 conversation): the `#+TODO:` declaration is optional but
-recommended. A task heading that uses `MOOT` (or deprecated `SUPERSEDED`)
-without the file declaring it terminal is a problem, and exits 2. A file with
-only `TODO`/`DONE` headings and no declaration is clean. Adding a declaration
-to an existing file prompts first or needs `--force`. `SUPERSEDED` is declared
-only where the file already has it.
-
-Recommendation (Codex, revised by Claude): the fix shows the exact line and
-puts it at the top of the file, or extends a compatible existing declaration.
-`--dry-run` reports without writing. Without a TTY, a pending fix needs
-`--force`. Multiple, malformed, or `#+SETUPFILE` declarations, and headings
-using keywords the line would omit, need manual editing even with `--force`.
-`SUPERSEDED` headings get a deprecation notice that doesn't affect the exit
-code. See `docs/roadmap.md`, "Task keyword declarations (t0023)".
-
-**Status: reporting, the exit-code rule, and `--force` are implemented
-(`t0032`); no automated fix exists yet (`t0004`, `t0008`), so every form still
-only reports.** Because nothing is fixable, the confirmation path below has
-nothing to confirm. Diagnostic-only runs work without a TTY (`t0043`);
-`--force` explicitly reports that no automated fixes are available.
+**Status: implemented.** Reporting, the exit-code rule, and `--force` came with
+`t0032`; the TTY rule with `t0043`. The keyword declaration (`t0023`) is the
+only automated fix. ID problems are reported for manual editing (`t0004`,
+`t0008`).
 
 ```
 ortask.py repair
@@ -292,15 +280,44 @@ ortask.py repair --dry-run
 ```
 
 Scan the task tree for problems — duplicate IDs, subtask IDs that do not match
-their parent heading, headings under `* Tasks` missing an ID — then repair what
-it safely can, asking first.
+their parent heading, headings under `* Tasks` missing an ID, and terminal
+states used without being declared — then repair what it safely can, asking
+first.
+
+**Keyword declarations.** The `#+TODO:` line is optional. A file whose headings
+use only `TODO` and `DONE` is clean without one. When a heading uses `MOOT`, or
+deprecated `SUPERSEDED`, the file must declare that state terminal. Otherwise
+Emacs and other Org readers see it as heading text, so `repair` reports it and
+exits 2. Mentions in prose or inside `#+begin_`/`#+end_` blocks don't count.
+
+The fix is shown as the exact line before anything is written:
+
+- With no declaration, it adds `#+TODO: TODO | DONE MOOT` (plus `SUPERSEDED`
+  only if a heading uses it) at the top of the file. It goes after any leading
+  `#+` keyword lines and comments, such as `#+TITLE:` or a `-*- mode: org -*-`
+  line. This is the one write outside `* Tasks`.
+- With one compatible declaration (`TODO` active, `DONE` terminal, exactly one
+  `|`), it appends the missing states to that line and leaves the rest of it
+  alone.
+- In every other case it suggests a manual edit, and `--force` changes nothing:
+  several declaration lines, a malformed one, a needed state declared active,
+  or headings that start with an all-caps word the new line wouldn't list
+  (`NEXT`, `WAITING`). A file-level line replaces your global Emacs keyword
+  list for that file, so it must not be added over keywords ortask can't see.
+- When a `#+SETUPFILE` line is present, `repair` prints a note instead of a
+  problem, because the setup file may declare the keywords.
+
+`SUPERSEDED` headings also get a deprecation note suggesting `MOOT`. Notes go
+to stderr and never change the exit code. Ordinary edits never add a
+declaration; saving a `MOOT` edit in `orti` to a file without one says to run
+`ort repair`. Accepted fixes are logged as `ort repair` events.
 
 The contract matches `projmgr.py repair` exactly; the two verbs differ only in
 subject, one a task file and one a registry.
 
 **(no flag)**
 :   Report every problem, then prompt before each fix and apply only what was
-    confirmed.
+    confirmed. Problems with no automated fix need no TTY.
 
 **--force**
 :   Apply every available fix without prompting, and say so when there was

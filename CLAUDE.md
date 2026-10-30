@@ -82,7 +82,10 @@ like a project root?"
 - **`ortask.py`** implements every subcommand, parses `MOOT` as terminal, and
   still reads the deprecated `SUPERSEDED` as terminal. `repair` detects problems,
   exits 0 if clean, 2 if problems remain, and 1 on unreadable subject or non-TTY
-  refusal (unless `--dry-run` or `--force`). `info` reports file metadata and
+  refusal (unless `--dry-run` or `--force`). Its one automated fix (`t0023`,
+  done 2026-10-29) declares `MOOT`: the `#+TODO:` line is optional, but a file
+  whose headings use `MOOT` must declare it, and `init` writes
+  `#+TODO: TODO | DONE MOOT` into new files. `info` reports file metadata and
   database status (supports `--file` and `--format json`).
 - **`projmgr.py`** implements every specified verb. `repair` checks registry
   health (`doctor` is a deprecated alias for `repair --dry-run`). `info` displays
@@ -116,9 +119,7 @@ like a project root?"
   `docs/orglib.md`.
 - **Open, and worth knowing before starting work:** `t0020` — the `parse_org`
   call sites in `tasks.py`, `taskui.py`, and `ortask.py` still name `core`;
-  route new read paths through `orglib.parse()` instead. `t0023` — task files
-  do not yet declare `#+TODO:`, so other Org parsers read `MOOT` as ordinary
-  heading text. `t0032` — `docs/projmgr.md` and `docs/ortask.md` now spec
+  route new read paths through `orglib.parse()` instead. `t0032` — `docs/projmgr.md` and `docs/ortask.md` now spec
   `pmgr repair` (replacing `doctor`) and an `info` verb in both tools; those two
   sections are marked `**Status: specified, not implemented**` and everything
   else still says `doctor`, which is what ships.

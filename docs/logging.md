@@ -55,6 +55,7 @@ command that touches five tasks emits five events sharing one `session`.
 | `ort` | `archive` | ID, title, archive path |
 | `ort` | `apply` | each created ID, template profile, week |
 | `ort` | `init` | the file created |
+| `ort` | `repair` | the keyword declaration line written |
 | `ort` (TUI) | `edit` | ID, and which fields changed |
 | `pmgr` | `add` | project name, project path, task file |
 | `pmgr` | `rm` | project name |

@@ -62,6 +62,20 @@ Verify that validation reports duplicate IDs, TODO/DONE headings without valid
 IDs, and dotted subtask IDs that do not match the current parent. This protects
 the future `repair` implementation even while automatic fixes remain limited.
 
+Keyword declarations (`t0023`) are the one automated fix. Fixtures cover:
+
+- a clean `TODO`/`DONE` file with no declaration;
+- `MOOT` in prose and inside blocks;
+- undeclared `MOOT` and `SUPERSEDED`;
+- extending an existing declaration while keeping its annotations;
+- `SEQ_TODO`;
+- the cases that refuse a fix: several declaration lines, `MOOT` declared
+  active, a missing `|`, a foreign `NEXT` keyword, and `#+SETUPFILE`;
+- a kept mode line and a missing final newline;
+- the confirm, decline, no-TTY, `--force`, and `--dry-run` paths.
+
+Every one runs against a temporary file.
+
 ## 8. Summarize Projects for projmgr
 
 Build a temporary workspace with multiple project directories, hidden/skipped

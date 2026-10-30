@@ -58,8 +58,12 @@ bespoke backend and a read-only surface — `parse(text) -> Document`,
 The directory lookup returns immutable source spans and distinguishes missing
 project, missing section, and empty section. `manager.summarize_projects()` and
 `projmgr._project_tasks()` are routed through the task side; registry directory
-consumers use the source-backed project lookup. The other `parse_org()` call
-sites have not moved by design. Generic mutation, backend selection, and the
+consumers use the source-backed project lookup. `Document.keyword_settings()`
+(2026-10-29, `t0023`) returns the file's `#+TODO:`, `#+SEQ_TODO:`, and
+`#+TYP_TODO:` lines with their active and terminal names, plus any
+`#+SETUPFILE` line, skipping `#+begin_`/`#+end_` blocks. It reports syntax
+only; deciding what must be declared is `ortasklib.tasks`'s job. The other
+`parse_org()` call sites have not moved by design. Generic mutation, backend selection, and the
 fidelity declaration below are still design, not code.
 
 `orglib` is a **peer of `ortasklib`, not a member of it** — a top-level package

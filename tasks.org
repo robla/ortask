@@ -123,7 +123,7 @@ and cannot parse either =llm-log.org= (inactive timestamp in the heading).
 Record expected incompatibilities explicitly rather than silently omitting them.
 After =t0028=, compare whole-document parsing with context-enveloped =* Tasks=
 regions so the broker's extraction and context rules are tested too.
-** TODO t0023 Declare task keywords in-file with #+TODO:
+** DONE t0023 Declare task keywords in-file with #+TODO:
 Let Emacs and other Org readers recognize =MOOT= as a terminal state. Design:
 =docs/roadmap.md=, "Task keyword declarations (t0023)"; planned CLI behavior:
 =docs/ortask.md= under =repair=.
@@ -139,11 +139,18 @@ Recommendation (Codex, revised by Claude): new files from =ort init= declare
 =#+TODO: TODO | DONE MOOT=. =repair= shows the exact line before writing it, and
 leaves ambiguous declarations or foreign heading keywords for manual editing.
 =SUPERSEDED= headings get a deprecation notice that doesn't change the exit
-code. Ordinary edits never add a declaration. Open, not blocking: whether
-=archive= keeps adding declarations to existing archive files without asking.
+code. Ordinary edits never add a declaration. The open =archive= question is
+now t0055.
 
 t0043 is complete. Converting existing =SUPERSEDED= headings and honoring custom
 keywords are out of scope.
+
+Resolved (Claude, 2026-10-29): =ort repair= reports undeclared =MOOT= or
+=SUPERSEDED= headings and offers the exact line: at the top of the file, or
+appended to a compatible existing declaration. =ort init= and =add='s
+bootstrap write =#+TODO: TODO | DONE MOOT=, and =orti= save messages warn when
+=MOOT= is undeclared. Revised in implementation: =#+SETUPFILE= gives a note,
+not a problem, and =ensure_terminal_keyword()= stays for castabout.
 ** TODO t0024 Choose a license for the suite
 There is no =LICENSE= file, which blocks judging any dependency's license
 against ours — =orgformat= is GPL-3, while =orgparse= (BSD-2) and =orgmunge=
@@ -892,3 +899,9 @@ syntax (org-depend or Edna).
 *** TODO t0054.4 Enforce dependencies when completing tasks
 One domain check for every completion path. Blocked on the enforcement
 decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.
+** TODO t0055 Decide whether archive may add a #+TODO line to an existing archive
+Archiving into an existing archive file that has no declaration adds one
+without asking (=_merged_todo_line=). t0023 requires a prompt or =--force=
+before adding a declaration to an existing file. Working default (Claude):
+exempt =archive=, because the line is part of a write the user already asked
+for. Decide, then document the answer in =docs/ortask.md= under =archive=.

@@ -122,6 +122,20 @@ class OrgBuffer(TextFileBuffer):
         )
 
 
+def saved_message(buf: OrgBuffer, changed: bool = True) -> str:
+    """The message after a save, warning when it left MOOT undeclared.
+
+    Saving never adds a ``#+TODO:`` line itself; that is ``ort repair``'s job,
+    and it asks first (t0023).
+    """
+    name = buf.path.name
+    message = f"Saved changes to {name}" if changed else f"Saved {name} (unchanged)"
+    missing = tasks.undeclared_terminal_states(buf.read())
+    if missing:
+        message += f" · {' and '.join(missing)} not declared; run ort repair"
+    return message
+
+
 def buffer_status(buf: OrgBuffer) -> str:
     """Shared header status for an interactive file-editing buffer."""
     count = buf.undo_count
@@ -1092,10 +1106,7 @@ class InteractiveTaskController:
             for workspace in workspaces:
                 assert workspace.mark_exit_saved is not None
                 workspace.mark_exit_saved()
-            return menu.ExitActionResult(
-                True,
-                f"Saved changes to {self.buf.path.name}",
-            )
+            return menu.ExitActionResult(True, saved_message(self.buf))
 
         def discard() -> menu.ExitActionResult:
             for workspace in workspaces:
@@ -1123,11 +1134,7 @@ class InteractiveTaskController:
         except BufferChangedError as exc:
             session.set_transient_message(str(exc))
             return
-        session.set_message(
-            f"Saved changes to {self.buf.path.name}"
-            if changed
-            else f"Saved {self.buf.path.name} (unchanged)"
-        )
+        session.set_message(saved_message(self.buf, changed))
 
     def _file_context(self) -> str:
         return f"File: {friendly_path(self.buf.path.resolve())}"
@@ -1320,7 +1327,7 @@ class InteractiveTaskController:
                 except BufferChangedError as exc:
                     session.set_transient_message(str(exc))
                     return
-                message = f"Saved changes to {name}"
+                message = saved_message(self.buf)
             else:
                 self.buf.discard()
                 message = f"Discarded changes to {name}"
@@ -1367,12 +1374,7 @@ class InteractiveTaskController:
                 session.set_transient_message(str(exc))
                 return
             session.replace_view(self._task_view(selected_id, fallback))
-            message = (
-                f"Saved changes to {self.buf.path.name}"
-                if changed
-                else f"Saved {self.buf.path.name} (unchanged)"
-            )
-            session.set_outcome(message)
+            session.set_outcome(saved_message(self.buf, changed))
             return
         if result.action in {"undo", "redo"}:
             description = (
@@ -1883,10 +1885,7 @@ class InteractiveTaskController:
             except BufferChangedError as exc:
                 session.set_transient_message(str(exc))
                 return False
-            if changed:
-                message = f"Saved changes to {self.buf.path.name}"
-            else:
-                message = f"Saved {self.buf.path.name} (unchanged)"
+            message = saved_message(self.buf, changed)
             mark_workspace_saved()
             session.set_outcome(message)
             return True
@@ -1947,9 +1946,7 @@ class InteractiveTaskController:
 
         def exit_warning_view() -> menu.MenuView:
             def finish_saved_exit(session: menu.InlineMenuSession) -> None:
-                session.pop_view(
-                    message=f"Saved changes to {self.buf.path.name}"
-                )
+                session.pop_view(message=saved_message(self.buf))
 
             def finish_discarded_exit(session: menu.InlineMenuSession) -> None:
                 session.pop_view(

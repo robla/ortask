@@ -6,8 +6,10 @@ the corresponding roadmap area by task ID.
 
 ## Task keyword declarations (t0023)
 
-Status: planning only. `tasks.org` tracks execution; `docs/ortask.md` describes
-the planned `repair` interface. This section is the design source for t0023.
+**Status: implemented (2026-10-29, Claude).** `docs/ortask.md` (`repair`,
+`init`) and `docs/format.md` describe the shipped behavior. This section keeps
+the decisions and rationale. Two rules changed during implementation; each is
+marked "Revised in implementation". The archive question is still open.
 
 **Decisions (RobLa, 2026-10-29 conversation):**
 
@@ -48,8 +50,11 @@ mentions don't count, matching the earlier `SUPERSEDED` rule.
   notice does not change the exit code (Recommendation, Claude). Converting
   those headings is not part of `t0023`.
 - **Detection:** recognize `#+TODO:`, `#+SEQ_TODO:`, and `#+TYP_TODO:`.
-  Multiple declaration lines, `#+SETUPFILE`, or a malformed declaration are
-  manual-fix findings with no automatic fix, and `--force` doesn't bypass that.
+  Multiple declaration lines or a malformed declaration are manual-fix
+  findings with no automatic fix, and `--force` doesn't bypass that.
+  Revised in implementation (Claude): `#+SETUPFILE` produces a note, not a
+  problem. The setup file may well declare `MOOT`, and a problem the user
+  cannot clear would leave `repair` exiting 2 forever.
   A file-level declaration replaces the user's global Emacs keyword list for
   that file. So if a heading starts with an all-caps word the proposed line
   doesn't list (such as `NEXT` or `WAITING`), refuse the automatic fix and say
@@ -62,8 +67,14 @@ mentions don't count, matching the earlier `SUPERSEDED` rule.
   default (Claude): exempt it, because the line is part of a write the user
   asked for. Open for RobLa; this does not block the `repair` work.
 - **Reuse:** do `t0043` first, and give `ort repair` the repair-plan structure
-  that `pmgr repair` got in `t0052`. `ensure_terminal_keyword()` has no
-  production caller: reuse it with the new insertion point, or delete it.
+  that `pmgr repair` got in `t0052`. As built, the fix is a `KeywordFix` that
+  is shown and then applied unchanged.
+  Revised in implementation (Claude): `ensure_terminal_keyword()` is kept.
+  `castabout` calls it before marking old weeks `MOOT`. It now shares the
+  repair planner, so it uses top-of-file placement, `SEQ_TODO` detection, and
+  the `SETUPFILE` refusal. It still skips the foreign-keyword check, so
+  castabout's catch-up keeps working on files whose headings start with
+  all-caps words.
 - **Out of scope:** making ortask honor custom keywords from a declaration (the
   heading regex keeps its four states), and converting `SUPERSEDED` headings.
 

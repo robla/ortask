@@ -33,20 +33,24 @@ from __future__ import annotations
 from . import syntax
 from .syntax import (
     DirectoriesSection,
+    KeywordSettings,
     OrgStructureError,
     ProjectDirectories,
     ProjectSection,
     SourceSpan,
+    TodoDeclaration,
     TodoItem,
 )
 
 __all__ = [
     "DirectoriesSection",
     "Document",
+    "KeywordSettings",
     "OrgStructureError",
     "ProjectDirectories",
     "ProjectSection",
     "SourceSpan",
+    "TodoDeclaration",
     "TodoItem",
     "parse",
 ]
@@ -80,6 +84,10 @@ class Document:
     def projects(self) -> tuple[ProjectSection, ...]:
         """Every top-level section, in source order, as it appears."""
         return syntax.parse_project_sections(self._text)
+
+    def keyword_settings(self) -> KeywordSettings:
+        """The file's ``#+TODO:``-style declarations, in source order."""
+        return syntax.parse_keyword_settings(self._text)
 
     def render(self) -> str:
         """The document as text.

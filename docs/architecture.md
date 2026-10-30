@@ -200,7 +200,12 @@ and return data or new line lists — they never read/write files, print, or cal
   accepting deprecated `SUPERSEDED` as terminal;
   `add_task()` only creates `* Tasks` when the caller explicitly enables that
   bootstrap path
-- validation: `find_repair_problems()`
+- validation: `find_repair_problems()`; keyword declarations (`t0023`) through
+  `find_keyword_problems()`, which plans a `KeywordFix` that
+  `apply_keyword_fix()` performs exactly as shown, and
+  `undeclared_terminal_states()` for the `orti` save warning. Declaration
+  syntax (`#+TODO:`/`#+SEQ_TODO:`/`#+TYP_TODO:`, `#+SETUPFILE`) is read through
+  `orglib.parse(text).keyword_settings()`.
 - `TaskNotFound` — raised by `show_lines()`, `add_task()`, `change_state()`,
   `change_text()`, and `change_priority()` when an ID (or parent ID) does not
   resolve, so the helpers stay free of printing and exit codes while

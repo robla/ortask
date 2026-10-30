@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import orglib
+from orglib.syntax import BLOCK_BEGIN_RE, BLOCK_END_RE
+
 from .core import (
     BARE_HEADING_RE,
     HEADING_RE,
@@ -234,8 +237,11 @@ def add_task(
         if start < 0:
             if not allow_create_section:
                 raise MissingTasksSection()
-            # Bootstrap a dedicated task file without reserializing prose.
-            if lines and lines[-1] != "":
+            # Bootstrap a dedicated task file without reserializing prose. An
+            # empty file is a new task file, so it gets the declaration too.
+            if not any(line.strip() for line in lines):
+                lines = [RECOMMENDED_DECLARATION]
+            elif lines[-1] != "":
                 lines.append("")
             lines.append("* Tasks")
             start = len(lines) - 1
@@ -408,39 +414,258 @@ def _restore_final_newline(lines: list[str], original: str) -> str:
     return text + "\n" if original.endswith("\n") else text
 
 
+# ---------------------------------------------------------------------------
+# Keyword declarations (t0023)
+# ---------------------------------------------------------------------------
+
+#: What a new task file starts with. ``MOOT`` is optional, but a file that uses
+#: it must declare it, and declaring it up front is the recommended default.
+RECOMMENDED_DECLARATION = "#+TODO: TODO | DONE MOOT"
+
+# Terminal states a file must declare when it uses them, in the order a new
+# declaration lists them. SUPERSEDED is deprecated but still has to be declared
+# where headings use it, or Emacs reads it as heading text.
+_DECLARED_TERMINALS = ("MOOT", "SUPERSEDED")
+_TERMINAL_USE_RE = re.compile(r"^\*+\s+(?P<state>MOOT|SUPERSEDED)(?:\s|$)")
+_CAPS_HEADING_WORD_RE = re.compile(r"^\*+\s+(?P<word>[A-Z][A-Z0-9_-]+)(?:\s|$)")
+# Leading lines a declaration goes after: keyword lines such as #+TITLE and
+# comments, including an Emacs "-*- mode: org -*-" line, which must stay first.
+_PREAMBLE_LINE_RE = re.compile(r"^#(?:\+[A-Za-z_]+:|\s|$)")
+
+
+@dataclass(frozen=True)
+class KeywordFix:
+    """One planned declaration edit: the exact line and where it goes.
+
+    ``repair`` shows ``summary`` and then applies these same values, so the
+    change it performs is the change it showed.
+    """
+
+    summary: str
+    line_num: int
+    line: str
+    replace: bool
+
+
+@dataclass(frozen=True)
+class KeywordProblem:
+    """A terminal state used in headings but not declared terminal."""
+
+    line_num: int
+    message: str
+    suggestion: str
+    fix: KeywordFix | None = None
+
+
+@dataclass(frozen=True)
+class KeywordReport:
+    problems: tuple[KeywordProblem, ...]
+    notices: tuple[tuple[int, str], ...]
+
+
+def _lines_outside_blocks(lines: list[str]):
+    in_block = False
+    for index, line in enumerate(lines):
+        if in_block:
+            in_block = not BLOCK_END_RE.match(line)
+            continue
+        if BLOCK_BEGIN_RE.match(line):
+            in_block = True
+            continue
+        yield index, line
+
+
+def _terminal_uses(lines: list[str]) -> dict[str, int]:
+    """First heading line using each declarable terminal state."""
+    uses: dict[str, int] = {}
+    for index, line in _lines_outside_blocks(lines):
+        match = _TERMINAL_USE_RE.match(line)
+        if match:
+            uses.setdefault(match.group("state"), index)
+    return uses
+
+
+def _foreign_heading_keywords(lines: list[str]) -> list[str]:
+    """All-caps first words of headings that a new declaration would not list.
+
+    A file-level declaration replaces the user's global Emacs keyword list, so
+    a ``NEXT`` or ``WAITING`` heading would stop being a task in Emacs. ortask
+    cannot see that list, so any such word blocks an automatic declaration.
+    """
+    known = set(TASK_STATES) | {"COMMENT"}
+    found: list[str] = []
+    for _, line in _lines_outside_blocks(lines):
+        match = _CAPS_HEADING_WORD_RE.match(line)
+        if match and match.group("word") not in known and match.group("word") not in found:
+            found.append(match.group("word"))
+    return found
+
+
+def declaration_insert_index(lines: list[str]) -> int:
+    """Where a new declaration goes: after leading keyword and comment lines."""
+    index = 0
+    while index < len(lines) and _PREAMBLE_LINE_RE.match(lines[index]):
+        index += 1
+    return index
+
+
+def _plan_declaration(
+    text: str,
+    missing: list[str],
+    *,
+    new_terminals: list[str],
+    check_foreign: bool,
+) -> tuple[KeywordFix | None, str | None]:
+    """Plan declaring ``missing`` terminal, or say why it needs a person.
+
+    Returns ``(fix, None)``, ``(None, reason)``, or ``(None, None)`` when the
+    file already declares everything. An existing compatible declaration is
+    extended in place, keeping its text; otherwise a new one is planned at the
+    top of the file, listing ``new_terminals`` after ``DONE``.
+    """
+    lines = text.splitlines()
+    names = " and ".join(missing)
+    settings = orglib.parse(text).keyword_settings()
+    if settings.setupfile_line is not None:
+        return None, (
+            f"#+SETUPFILE on line {settings.setupfile_line + 1} may declare "
+            f"keywords; declare {names} by hand"
+        )
+    declarations = settings.declarations
+    if len(declarations) > 1:
+        where = ", ".join(str(d.line_num + 1) for d in declarations)
+        return None, (
+            f"keyword declarations on lines {where}; add {names} to the "
+            "right one by hand"
+        )
+    if declarations:
+        decl = declarations[0]
+        where = f"line {decl.line_num + 1}"
+        if decl.separators != 1:
+            return None, f"the declaration on {where} needs exactly one '|'; edit it by hand"
+        if "TODO" not in decl.active or "DONE" not in decl.terminal:
+            return None, f"the declaration on {where} does not declare TODO | DONE; edit it by hand"
+        clashes = [state for state in missing if state in decl.active]
+        if clashes:
+            return None, (
+                f"{' and '.join(clashes)} is declared active on {where}; "
+                "move it right of '|' by hand"
+            )
+        additions = [state for state in missing if state not in decl.terminal]
+        if not additions:
+            return None, None
+        line = lines[decl.line_num].rstrip() + " " + " ".join(additions)
+        return KeywordFix(
+            summary=f"Change {where} to '{line}'",
+            line_num=decl.line_num,
+            line=line,
+            replace=True,
+        ), None
+    if check_foreign:
+        foreign = _foreign_heading_keywords(lines)
+        if foreign:
+            return None, (
+                f"headings start with {', '.join(foreign)}, which a new #+TODO "
+                "line would stop Emacs treating as keywords; add a declaration "
+                "listing them by hand"
+            )
+    line = "#+TODO: TODO | DONE " + " ".join(new_terminals)
+    at = declaration_insert_index(lines)
+    return KeywordFix(
+        summary=f"Add '{line}' as line {at + 1}",
+        line_num=at,
+        line=line,
+        replace=False,
+    ), None
+
+
+def apply_keyword_fix(text: str, fix: KeywordFix) -> str:
+    """Apply one planned declaration edit, touching only that line."""
+    lines = text.splitlines()
+    if fix.replace:
+        lines[fix.line_num] = fix.line
+    else:
+        lines.insert(fix.line_num, fix.line)
+    if not text:
+        return fix.line + "\n"
+    return _restore_final_newline(lines, text)
+
+
+def undeclared_terminal_states(text: str) -> list[str]:
+    """Terminal states headings use that the file does not declare terminal.
+
+    Empty when a ``#+SETUPFILE`` could be declaring them, since that cannot be
+    checked from this text.
+    """
+    lines = text.splitlines()
+    uses = _terminal_uses(lines)
+    if not uses:
+        return []
+    settings = orglib.parse(text).keyword_settings()
+    if settings.setupfile_line is not None:
+        return []
+    declared = {name for decl in settings.declarations for name in decl.terminal}
+    return [state for state in _DECLARED_TERMINALS if state in uses and state not in declared]
+
+
+def find_keyword_problems(text: str) -> KeywordReport:
+    """Check that every terminal state used in headings is declared terminal.
+
+    A file with no declaration and only ``TODO``/``DONE`` headings is clean:
+    the declaration is optional until a heading uses ``MOOT`` (or deprecated
+    ``SUPERSEDED``). Notices never count as problems.
+    """
+    lines = text.splitlines()
+    uses = _terminal_uses(lines)
+    notices: list[tuple[int, str]] = []
+    if "SUPERSEDED" in uses:
+        notices.append((uses["SUPERSEDED"], "SUPERSEDED is deprecated; use MOOT instead"))
+    settings = orglib.parse(text).keyword_settings()
+    if uses and settings.setupfile_line is not None:
+        notices.append((
+            settings.setupfile_line,
+            "keywords may come from #+SETUPFILE; ortask cannot check that "
+            "MOOT is declared there",
+        ))
+    missing = undeclared_terminal_states(text)
+    if not missing:
+        return KeywordReport((), tuple(notices))
+
+    first = min(uses[state] for state in missing)
+    if settings.declarations:
+        why = "not declared terminal by the file's #+TODO line"
+    else:
+        why = "the file has no #+TODO line, so Emacs reads it as heading text"
+    message = f"{' and '.join(missing)} used as a task state, but {why}"
+    new_terminals = ["MOOT"] + (["SUPERSEDED"] if "SUPERSEDED" in uses else [])
+    fix, reason = _plan_declaration(
+        text, missing, new_terminals=new_terminals, check_foreign=True
+    )
+    suggestion = fix.summary if fix is not None else (reason or "declare it by hand")
+    problem = KeywordProblem(first, message, suggestion, fix)
+    return KeywordReport((problem,), tuple(notices))
+
+
 def ensure_terminal_keyword(text: str, state: str = "MOOT") -> str:
-    """Return Org text whose TODO declaration includes terminal ``state``."""
+    """Return Org text whose TODO declaration includes terminal ``state``.
+
+    For callers about to write ``state``, such as castabout. Uses the same
+    placement and checks as ``repair``'s fix, except that it does not refuse
+    over unrecognized heading keywords. A deprecated ``SUPERSEDED`` already in
+    the headings is declared alongside, so the result passes ``repair``.
+    """
     if state not in TASK_STATES or state == "TODO":
         raise ValueError(f"unsupported terminal state: {state}")
-
-    lines = text.splitlines()
-    matches = [(i, TODO_DIRECTIVE_RE.match(line)) for i, line in enumerate(lines)]
-    matches = [(i, match) for i, match in matches if match]
-    if len(matches) > 1:
-        raise TodoStateError("multiple #+TODO declarations; update them manually")
-    if matches:
-        index, match = matches[0]
-        assert match is not None
-        body = match.group(1)
-        if body.count("|") != 1:
-            raise TodoStateError("ambiguous #+TODO declaration; expected one '|' separator")
-        active, terminal = (part.strip() for part in body.split("|", 1))
-        active_words = active.split()
-        terminal_words = terminal.split()
-        if "TODO" not in active_words or "DONE" not in terminal_words:
-            raise TodoStateError("incompatible #+TODO declaration; expected TODO | DONE")
-        if state in active_words:
-            raise TodoStateError(f"{state} is configured as an active TODO state")
-        if state not in terminal_words:
-            terminal_words.append(state)
-            lines[index] = f"#+TODO: {' '.join(active_words)} | {' '.join(terminal_words)}"
-        return _restore_final_newline(lines, text)
-
-    tasks_start, _ = find_tasks_range(lines)
-    if tasks_start < 0:
-        raise TodoStateError("no '* Tasks' section found for #+TODO declaration")
-    lines.insert(tasks_start, f"#+TODO: TODO | DONE {state}")
-    return _restore_final_newline(lines, text)
+    uses = _terminal_uses(text.splitlines())
+    needed = [state] + [
+        other for other in _DECLARED_TERMINALS if other != state and other in uses
+    ]
+    fix, reason = _plan_declaration(
+        text, needed, new_terminals=needed, check_foreign=False
+    )
+    if reason is not None:
+        raise TodoStateError(reason)
+    return text if fix is None else apply_keyword_fix(text, fix)
 
 
 def change_subtree_state(

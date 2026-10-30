@@ -193,7 +193,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             print(f"init: refusing to overwrite nonempty file: {path}", file=sys.stderr)
             return 1
         try:
-            _write_lines(path, ["* Tasks"])
+            _write_lines(path, [tasks.RECOMMENDED_DECLARATION, "* Tasks"])
         except OSError as exc:
             print(f"init: cannot write {path}: {exc}", file=sys.stderr)
             return 1
@@ -204,7 +204,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             # another process creates the path after the existence check.
             with path.open("x", encoding="utf-8") as handle:
                 created = True
-                handle.write("* Tasks\n")
+                handle.write(f"{tasks.RECOMMENDED_DECLARATION}\n* Tasks\n")
         except FileExistsError:
             print(
                 f"init: refusing to overwrite existing file: {path}",
@@ -377,14 +377,8 @@ def cmd_info(args: argparse.Namespace) -> int:
         id_parts.append("none assigned")
     ids_desc = ", ".join(id_parts)
 
-    keywords_val = None
-    for line in lines:
-        if orglib.syntax.ORG_HEADING_RE.match(line):
-            break
-        m = re.match(r"^#\+(?:TODO|TYP_TODO):\s*(.*)$", line, re.IGNORECASE)
-        if m:
-            keywords_val = m.group(1).strip()
-            break
+    declarations = orglib.parse(text).keyword_settings().declarations
+    keywords_val = declarations[0].value if declarations else None
 
     archive_path = args.file.with_name(f"{args.file.name}_archive").resolve()
     archive_exists = archive_path.exists()
@@ -449,23 +443,83 @@ def cmd_repair(args: argparse.Namespace) -> int:
         return 1
 
     problems = _find_repair_problems(text)
+    keywords = tasks.find_keyword_problems(text)
+    dry_run = getattr(args, "dry_run", False)
+    force = getattr(args, "force", False)
 
-    if not problems:
-        if getattr(args, "force", False) and not getattr(args, "dry_run", False):
+    for line_num, note in keywords.notices:
+        print(f"line {line_num + 1}: note: {note}", file=sys.stderr)
+
+    if not problems and not keywords.problems:
+        if force and not dry_run:
             print("repair: no automated fixes available")
         return 0
 
     for line_num, desc, _ in problems:
         print(f"line {line_num + 1}: {desc}", file=sys.stderr)
+    for problem in keywords.problems:
+        print(f"line {problem.line_num + 1}: {problem.message}", file=sys.stderr)
+        label = "fix" if problem.fix is not None else "suggestion"
+        print(f"  {label}: {problem.suggestion}", file=sys.stderr)
 
-    if getattr(args, "dry_run", False):
+    if dry_run:
         return 2
 
-    # For now, repair only reports (full auto-fix is t0004/t0008).
-    if getattr(args, "force", False):
-        print("repair: no automated fixes available; problems require manual editing")
-    # Since problems remain outstanding, exit 2.
-    return 2
+    # Only the keyword declaration has an automated fix so far; the other
+    # problems are manual (t0004/t0008).
+    fixes = [p.fix for p in keywords.problems if p.fix is not None]
+    if not fixes:
+        if force:
+            print("repair: no automated fixes available; problems require manual editing")
+        return 2
+
+    is_interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not is_interactive and not force:
+        print(
+            "repair: interactive confirmation requires a TTY; use --dry-run or --force",
+            file=sys.stderr,
+        )
+        return 1
+
+    revised = text
+    applied = []
+    for fix in fixes:
+        if not force:
+            try:
+                answer = input(f"{fix.summary}? [y]es, [N]o ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                print("repair: cancelled; nothing written")
+                return 2
+            if answer not in {"y", "yes"}:
+                print(f"skipped: {fix.summary}")
+                continue
+        revised = tasks.apply_keyword_fix(revised, fix)
+        applied.append(fix)
+
+    if not applied:
+        return 2
+    core.atomic_write(args.file, revised)
+    session = eventlog.new_session()
+    eventlog.record_many(
+        [
+            eventlog.make_event(
+                "ort", "repair", session=session, detail={"declaration": fix.line}
+            )
+            for fix in applied
+        ],
+        source_file=args.file,
+    )
+    for fix in applied:
+        print(f"repair: {fix.summary[0].lower()}{fix.summary[1:]}")
+
+    # Re-diagnosed rather than deduced, as in pmgr repair.
+    remaining = _find_repair_problems(revised)
+    remaining_keywords = tasks.find_keyword_problems(revised).problems
+    if remaining or remaining_keywords:
+        print(f"repair: {len(remaining) + len(remaining_keywords)} problem(s) remain")
+        return 2
+    return 0
 
 
 # ---------------------------------------------------------------------------

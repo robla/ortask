@@ -10,6 +10,7 @@ import sys
 import textwrap
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -651,7 +652,8 @@ def test_ensure_terminal_keyword_and_mark_subtree_moot() -> None:
     )
 
     assert count == 2
-    assert changed.startswith("Intro\n#+TODO: TODO | DONE MOOT\n* Tasks\n")
+    # The declaration is the file's top line, ahead of any prose (t0023).
+    assert changed.startswith("#+TODO: TODO | DONE MOOT\nIntro\n* Tasks\n")
     assert "** MOOT tw26W27 Old week\nParent note\nSuperseded by castabout.\n" in changed
     assert "*** DONE tw26W27.0 Keep done\nDone note\n" in changed
     assert "*** MOOT tw26W27.1 Drop old work\nURL stays\n" in changed
@@ -1693,13 +1695,14 @@ def test_add_rejects_existing_org_file_without_tasks_section(
 
 
 def test_add_bootstraps_empty_dedicated_task_file(tmp_path: Path) -> None:
-    # Empty dedicated task files may be initialized with * Tasks and the new item.
+    # Empty dedicated task files may be initialized with * Tasks and the new
+    # item, and as new task files they declare MOOT (t0023).
     org_file = write(tmp_path / "todo.org", "")
 
     assert ortask.cmd_add(argparse.Namespace(file=org_file, title="First task", parent=None)) == 0
 
     lines = org_file.read_text(encoding="utf-8").splitlines()
-    assert lines == ["* Tasks", "** TODO t0001 First task"]
+    assert lines == ["#+TODO: TODO | DONE MOOT", "* Tasks", "** TODO t0001 First task"]
 
 
 def test_cli_add_creates_tasks_org_when_no_task_file_exists(tmp_path: Path) -> None:
@@ -1716,9 +1719,14 @@ def test_cli_add_creates_tasks_org_when_no_task_file_exists(tmp_path: Path) -> N
     assert result.stderr == ""
     assert "added t0001" in result.stdout
     assert (tmp_path / "tasks.org").read_text(encoding="utf-8").splitlines() == [
+        "#+TODO: TODO | DONE MOOT",
         "* Tasks",
         "** TODO t0001 First task",
     ]
+
+
+#: What init writes: the recommended keyword declaration, then * Tasks (t0023).
+NEW_TASK_FILE_TEXT = "#+TODO: TODO | DONE MOOT\n* Tasks\n"
 
 
 def test_cli_init_creates_local_tasks_org_without_parent_discovery(
@@ -1742,7 +1750,7 @@ def test_cli_init_creates_local_tasks_org_without_parent_discovery(
     assert result.returncode == 0
     assert result.stdout == "initialized tasks.org\n"
     assert result.stderr == ""
-    assert (child / "tasks.org").read_text(encoding="utf-8") == "* Tasks\n"
+    assert (child / "tasks.org").read_text(encoding="utf-8") == NEW_TASK_FILE_TEXT
     assert parent_file.read_text(encoding="utf-8") == (
         "* Tasks\n** TODO t0001 Parent\n"
     )
@@ -1765,7 +1773,7 @@ def test_cli_init_honors_explicit_and_environment_task_files(tmp_path: Path) -> 
         check=False,
     )
     assert result.returncode == 0
-    assert explicit.read_text(encoding="utf-8") == "* Tasks\n"
+    assert explicit.read_text(encoding="utf-8") == NEW_TASK_FILE_TEXT
 
     configured = tmp_path / "configured.task.org"
     result = subprocess.run(
@@ -1777,14 +1785,14 @@ def test_cli_init_honors_explicit_and_environment_task_files(tmp_path: Path) -> 
         check=False,
     )
     assert result.returncode == 0
-    assert configured.read_text(encoding="utf-8") == "* Tasks\n"
+    assert configured.read_text(encoding="utf-8") == NEW_TASK_FILE_TEXT
 
 
 def test_cli_init_only_replaces_empty_dedicated_files(tmp_path: Path) -> None:
     # init may fill an empty task file but must preserve nonempty or generic files.
     empty = write(tmp_path / "task.org", "  \n")
     assert ortask.cmd_init(argparse.Namespace(file=empty)) == 0
-    assert empty.read_text(encoding="utf-8") == "* Tasks\n"
+    assert empty.read_text(encoding="utf-8") == NEW_TASK_FILE_TEXT
 
     existing = write(tmp_path / "tasks.org", "* Notes\nKeep me.\n")
     assert ortask.cmd_init(argparse.Namespace(file=existing)) == 1
@@ -9876,6 +9884,172 @@ def test_repair_exit_code_matrix_and_safety(
     # 5. Unreadable subject exits 1
     assert projmgr.cmd_repair(argparse.Namespace(registry=str(tmp_path / "nosuchreg"), dry_run=False, force=False)) == 1
     assert ortask.cmd_repair(argparse.Namespace(file=tmp_path / "nosuchfile.org", dry_run=False, force=False)) == 1
+
+
+def test_keyword_declaration_is_required_only_when_moot_is_used() -> None:
+    # t0023: the #+TODO line is optional until a heading uses MOOT.
+    clean = "* Tasks\n** TODO t0001 Open\n** DONE t0002 Done\n"
+    assert tasks.find_keyword_problems(clean) == tasks.KeywordReport((), ())
+
+    prose = (
+        "* Tasks\n** TODO t0001 Mentions MOOT in its title\nMOOT in prose.\n"
+        "#+begin_example\n** MOOT t0009 Inside a block\n#+end_example\n"
+    )
+    assert tasks.find_keyword_problems(prose).problems == ()
+
+    moot = "#+TITLE: Work\n* Tasks\n** MOOT t0001 Dropped\n"
+    report = tasks.find_keyword_problems(moot)
+    (problem,) = report.problems
+    assert problem.line_num == 2
+    assert "MOOT used as a task state" in problem.message
+    assert problem.fix == tasks.KeywordFix(
+        summary="Add '#+TODO: TODO | DONE MOOT' as line 2",
+        line_num=1,
+        line="#+TODO: TODO | DONE MOOT",
+        replace=False,
+    )
+    fixed = tasks.apply_keyword_fix(moot, problem.fix)
+    assert fixed == "#+TITLE: Work\n#+TODO: TODO | DONE MOOT\n* Tasks\n** MOOT t0001 Dropped\n"
+    assert tasks.find_keyword_problems(fixed).problems == ()
+
+    # An Emacs mode line stays first; a file without a final newline keeps that.
+    moded = "# -*- mode: org -*-\n* Tasks\n** MOOT t0001 Dropped"
+    (problem,) = tasks.find_keyword_problems(moded).problems
+    assert tasks.apply_keyword_fix(moded, problem.fix) == (
+        "# -*- mode: org -*-\n#+TODO: TODO | DONE MOOT\n* Tasks\n** MOOT t0001 Dropped"
+    )
+
+
+def test_keyword_declaration_keeps_superseded_only_where_used() -> None:
+    # SUPERSEDED is deprecated: declared where headings use it, with a notice.
+    text = "* Tasks\n** SUPERSEDED t0001 Old\n"
+    report = tasks.find_keyword_problems(text)
+    assert report.notices == ((1, "SUPERSEDED is deprecated; use MOOT instead"),)
+    (problem,) = report.problems
+    assert problem.fix is not None
+    assert problem.fix.line == "#+TODO: TODO | DONE MOOT SUPERSEDED"
+
+    declared = "#+TODO: TODO | DONE MOOT SUPERSEDED\n" + text
+    report = tasks.find_keyword_problems(declared)
+    assert report.problems == ()
+    assert len(report.notices) == 1
+
+
+def test_keyword_fix_extends_an_existing_declaration_in_place() -> None:
+    # Annotations and spacing on the user's line survive; only MOOT is appended.
+    text = "#+TODO: TODO(t) WAIT(w@/!)  |  DONE(d!)\n* Tasks\n** MOOT t0001 x\n"
+    (problem,) = tasks.find_keyword_problems(text).problems
+    assert problem.fix == tasks.KeywordFix(
+        summary="Change line 1 to '#+TODO: TODO(t) WAIT(w@/!)  |  DONE(d!) MOOT'",
+        line_num=0,
+        line="#+TODO: TODO(t) WAIT(w@/!)  |  DONE(d!) MOOT",
+        replace=True,
+    )
+    assert "not declared terminal by the file's #+TODO line" in problem.message
+
+    seq = "#+SEQ_TODO: TODO | DONE MOOT\n* Tasks\n** MOOT t0001 x\n"
+    assert tasks.find_keyword_problems(seq).problems == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("#+TODO: TODO | DONE\n#+TYP_TODO: BUG | FIXED\n* Tasks\n** MOOT t0001 x\n",
+         "keyword declarations on lines 1, 2"),
+        ("#+TODO: TODO MOOT | DONE\n* Tasks\n** MOOT t0001 x\n",
+         "MOOT is declared active on line 1"),
+        ("#+TODO: TODO DONE\n* Tasks\n** MOOT t0001 x\n",
+         "needs exactly one '|'"),
+        ("* Tasks\n** NEXT Call Bob\n** MOOT t0001 x\n",
+         "headings start with NEXT"),
+    ],
+)
+def test_keyword_problems_without_a_safe_fix_ask_for_manual_edits(
+    text: str, reason: str
+) -> None:
+    # Ambiguous declarations and foreign keywords are reported, never rewritten.
+    (problem,) = tasks.find_keyword_problems(text).problems
+    assert problem.fix is None
+    assert reason in problem.suggestion
+
+
+def test_keyword_check_defers_to_a_setup_file() -> None:
+    # A #+SETUPFILE may declare MOOT; ortask says it cannot check that.
+    text = "#+SETUPFILE: ~/org/setup.org\n* Tasks\n** MOOT t0001 x\n"
+    report = tasks.find_keyword_problems(text)
+    assert report.problems == ()
+    assert "#+SETUPFILE" in report.notices[0][1]
+    assert tasks.undeclared_terminal_states(text) == []
+
+
+def test_repair_asks_before_declaring_moot(tmp_path: Path, monkeypatch, capsys) -> None:
+    # t0023: repair shows the exact line, then writes it only when confirmed.
+    original = "#+TITLE: Work\n* Tasks\n** MOOT t0001 Dropped\n** TODO t0002 Open\n"
+    org_file = write(tmp_path / "tasks.org", original)
+    declared = original.replace("#+TITLE: Work\n", "#+TITLE: Work\n#+TODO: TODO | DONE MOOT\n")
+
+    def run(**flags) -> int:
+        return ortask.cmd_repair(
+            argparse.Namespace(file=org_file, dry_run=False, force=False, **flags)
+        )
+
+    assert ortask.cmd_repair(argparse.Namespace(file=org_file, dry_run=True, force=False)) == 2
+    err = capsys.readouterr().err
+    assert "line 3: MOOT used as a task state" in err
+    assert "fix: Add '#+TODO: TODO | DONE MOOT' as line 2" in err
+    assert org_file.read_text(encoding="utf-8") == original
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
+    assert run() == 1
+    assert "interactive confirmation requires a TTY" in capsys.readouterr().err
+    assert org_file.read_text(encoding="utf-8") == original
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+    assert run() == 2
+    assert org_file.read_text(encoding="utf-8") == original
+
+    prompts: list[str] = []
+    monkeypatch.setattr("builtins.input", lambda prompt: prompts.append(prompt) or "y")
+    assert run() == 0
+    assert prompts == ["Add '#+TODO: TODO | DONE MOOT' as line 2? [y]es, [N]o "]
+    assert org_file.read_text(encoding="utf-8") == declared
+
+    # Idempotent: the repaired file is clean.
+    assert run() == 0
+    assert org_file.read_text(encoding="utf-8") == declared
+
+
+def test_repair_force_declares_moot_and_reports_what_remains(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    # --force applies the fix without a TTY; manual problems still exit 2.
+    org_file = write(
+        tmp_path / "tasks.org",
+        "* Tasks\n** MOOT t0001 Dropped\n** TODO t0001 Duplicate\n",
+    )
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
+    assert ortask.cmd_repair(argparse.Namespace(file=org_file, dry_run=False, force=True)) == 2
+    out = capsys.readouterr().out
+    assert "repair: add '#+TODO: TODO | DONE MOOT' as line 1" in out
+    assert "1 problem(s) remain" in out
+    assert org_file.read_text(encoding="utf-8").startswith("#+TODO: TODO | DONE MOOT\n* Tasks\n")
+
+
+def test_saved_message_warns_when_moot_is_undeclared(tmp_path: Path) -> None:
+    # Saving never adds the declaration; it says that repair will want one.
+    def buffer(text: str):
+        return SimpleNamespace(path=tmp_path / "tasks.org", read=lambda: text)
+
+    assert taskui.saved_message(buffer("* Tasks\n** TODO t0001 x\n")) == (
+        "Saved changes to tasks.org"
+    )
+    assert taskui.saved_message(buffer("* Tasks\n** MOOT t0001 x\n"), False) == (
+        "Saved tasks.org (unchanged) · MOOT not declared; run ort repair"
+    )
 
 
 def test_ort_info_reports_metadata_and_scripting_flags(
