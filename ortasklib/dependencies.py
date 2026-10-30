@@ -31,20 +31,21 @@ class DependencyReport:
     results: tuple[DependencyStatus, ...]
 
 
+# The one supported Org Edna form: ids(...) with an optional !done? condition.
 _IDS = re.compile(r"ids\(([^()]*)\)(?:\s+!done\?)?")
 _ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
 def _blockers(value: str) -> tuple[list[str], str | None]:
     match = _IDS.fullmatch(value.strip())
-    words = match.group(1).split() if match else value.split()
+    words = match.group(1).split() if match else []
     if not words or any(not _ID.fullmatch(word) for word in words):
         return [], f"unsupported BLOCKER expression: {value}"
     return words, None
 
 
 def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyReport:
-    """Resolve local IDs and supported BLOCKER forms without evaluating Lisp.
+    """Resolve Edna ``ids(...)`` blockers against local Org IDs, without Lisp.
 
     Keyword declarations determine completion; without one only DONE is done.
     Structural rules are informational unless explicitly enabled by the caller.
@@ -99,13 +100,16 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
     open_subtasks: list[list[int]] = [[] for _ in entries]
     predecessors: list[list[int]] = [[] for _ in entries]
     for i, entry in enumerate(entries):
-        siblings = [j for j in range(i) if entries[j].ancestors == entry.ancestors]
         open_subtasks[i] = [
             j for j in range(i + 1, len(entries))
             if i in entries[j].ancestors and states[j] is not None and not done(j)
         ]
         if entry.ancestors and enabled(entry.ancestors[-1], "ORDERED"):
-            predecessors[i] = [j for j in siblings if states[j] is not None and not done(j)]
+            predecessors[i] = [
+                j for j in range(i)
+                if entries[j].ancestors == entry.ancestors
+                and states[j] is not None and not done(j)
+            ]
             if entries[entry.ancestors[-1]].errors:
                 errors[i].append("malformed parent ORDERED metadata")
         for value in entry.property_values("BLOCKER"):
@@ -113,10 +117,6 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
             if error:
                 errors[i].append(error)
             for word in words:
-                if word == "previous-sibling" and not _IDS.fullmatch(value.strip()):
-                    if siblings:
-                        edges[i].append(siblings[-1])
-                    continue
                 targets = ids.get(word, [])
                 if len(targets) != 1:
                     errors[i].append(

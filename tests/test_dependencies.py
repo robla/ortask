@@ -15,7 +15,7 @@ import ortask
 from ortasklib import dependencies
 
 
-def fixture_text(blocker: str = "proj-a", state: str = "TODO") -> str:
+def fixture_text(blocker: str = "ids(proj-a)", state: str = "TODO") -> str:
     return (
         "#+TODO: TODO | DONE MOOT\n* Tasks\n"
         f"** {state} t0001 First\n:PROPERTIES:\n:ID: proj-a\n:END:\n"
@@ -47,10 +47,10 @@ def test_outline_retains_spans_ancestors_planning_and_drawer_values() -> None:
     assert doc.render() == text
 
 
-@pytest.mark.parametrize("blocker", ["proj-a", "ids(proj-a)", "ids(proj-a) !done?"])
+@pytest.mark.parametrize("blocker", ["ids(proj-a)", "ids(proj-a) !done?"])
 @pytest.mark.parametrize("state,expected", [("TODO", "blocked"), ("DONE", "ready"), ("MOOT", "ready")])
 def test_explicit_forms_and_terminal_states(blocker: str, state: str, expected: str) -> None:
-    # Both extension spellings resolve Org IDs and use the declared done states.
+    # Edna ids() resolves Org IDs and uses the declared done states.
     report = dependencies.inspect_dependencies(fixture_text(blocker, state))
     assert report.results[2].status == expected
     assert report.results[2].prerequisites == (1,)
@@ -58,9 +58,11 @@ def test_explicit_forms_and_terminal_states(blocker: str, state: str, expected: 
 
 
 @pytest.mark.parametrize("blocker,reason", [
-    ("t0001", "missing or outside"),
-    ("missing", "missing or outside"),
-    ("other.org#proj-a", "unsupported BLOCKER"),
+    ("ids(t0001)", "missing or outside"),
+    ("ids(missing)", "missing or outside"),
+    ("proj-a", "unsupported BLOCKER"),  # org-depend's plain list
+    ("previous-sibling", "unsupported BLOCKER"),
+    ("ids(other.org#proj-a)", "unsupported BLOCKER"),
     ("ids(proj-a) done?", "unsupported BLOCKER"),
     ("(progn (danger))", "unsupported BLOCKER"),
     ("", "unsupported BLOCKER"),
@@ -72,18 +74,16 @@ def test_unknown_and_unsupported_blockers(blocker: str, reason: str) -> None:
     assert any(reason in value for value in report.results[2].reasons)
 
 
-def test_previous_sibling_and_non_task_ancestors() -> None:
-    # Relative blockers follow the actual outline, including grouping headings.
+def test_ordered_predecessors_under_a_grouping_heading() -> None:
+    # ORDERED follows the actual outline, including non-task grouping headings.
     text = (
         "* Tasks\n** Group\n:PROPERTIES:\n:ORDERED: t\n:END:\n"
         "*** TODO t0001 First\n*** TODO t0002 Second\n"
-        ":PROPERTIES:\n:BLOCKER: previous-sibling\n:END:\n"
     )
     report = dependencies.inspect_dependencies(text)
-    assert report.results[3].prerequisites == (2,)
-    assert report.results[3].status == "blocked"
-    assert report.results[2].prerequisites == ()
     assert report.results[3].ordered_predecessors == (2,)
+    assert report.results[3].status == "ready"  # structural blocking is off
+    assert report.results[2].ordered_predecessors == ()
 
 
 def test_structure_defaults_to_information_and_honors_noblocking() -> None:
@@ -105,7 +105,7 @@ def test_duplicate_and_self_referential_ids(suffix: str) -> None:
     # Duplicate Org IDs and self-links never produce ready status.
     text = fixture_text() + suffix
     if not suffix:
-        text = text.replace(":BLOCKER: proj-a", ":ID: second\n:BLOCKER: second")
+        text = text.replace(":BLOCKER: ids(proj-a)", ":ID: second\n:BLOCKER: ids(second)")
     result = dependencies.inspect_dependencies(text).results[2]
     assert result.status == "unevaluated"
     assert any(("duplicate" if suffix else "cycle") in r for r in result.reasons)
@@ -113,20 +113,20 @@ def test_duplicate_and_self_referential_ids(suffix: str) -> None:
 
 def test_cycles_even_when_targets_done_and_upstream_references() -> None:
     # A reachable cycle is reported even when all cyclic prerequisites are done.
-    text = fixture_text("proj-a", "DONE").replace(
-        ":ID: proj-a", ":ID: proj-a\n:BLOCKER: second"
-    ).replace(":BLOCKER: proj-a", ":ID: second\n:BLOCKER: proj-a")
-    text += "** TODO t0003 Third\n:PROPERTIES:\n:BLOCKER: second\n:END:\n"
+    text = fixture_text(state="DONE").replace(
+        ":ID: proj-a", ":ID: proj-a\n:BLOCKER: ids(second)"
+    ).replace(":BLOCKER: ids(proj-a)", ":ID: second\n:BLOCKER: ids(proj-a)")
+    text += "** TODO t0003 Third\n:PROPERTIES:\n:BLOCKER: ids(second)\n:END:\n"
     report = dependencies.inspect_dependencies(text)
     assert all(r.status == "unevaluated" for r in report.results[1:])
 
 
 @pytest.mark.parametrize("drawer", [
-    ":PROPERTIES:\n:BLOCKER: proj-a\n",
+    ":PROPERTIES:\n:BLOCKER: ids(proj-a)\n",
     ":PROPERTIES:\nbad line\n:END:\n",
-    "prose\n:PROPERTIES:\n:BLOCKER: proj-a\n:END:\n",
-    ":PROPERTIES:\n:BLOCKER: proj-a\n:BLOCKER: proj-a\n:END:\n",
-    ":PROPERTIES:\n:ID: second\n:END:\n:PROPERTIES:\n:BLOCKER: proj-a\n:END:\n",
+    "prose\n:PROPERTIES:\n:BLOCKER: ids(proj-a)\n:END:\n",
+    ":PROPERTIES:\n:BLOCKER: ids(proj-a)\n:BLOCKER: proj-a\n:END:\n",
+    ":PROPERTIES:\n:ID: second\n:END:\n:PROPERTIES:\n:BLOCKER: ids(proj-a)\n:END:\n",
 ])
 def test_malformed_drawers_are_not_silently_ready(drawer: str) -> None:
     # Partial or ambiguous metadata remains visible as unevaluated.
@@ -160,7 +160,7 @@ def test_file_wide_targets_and_edna_literal_ids() -> None:
 
 def test_multiple_blockers_keep_unknown_reason_over_blocked() -> None:
     # An unresolved reference remains unevaluated even alongside a known blocker.
-    report = dependencies.inspect_dependencies(fixture_text("proj-a unknown"))
+    report = dependencies.inspect_dependencies(fixture_text("ids(proj-a unknown)"))
     result = report.results[2]
     assert result.status == "unevaluated"
     assert any("unfinished prerequisite" in r for r in result.reasons)
@@ -177,7 +177,7 @@ def test_show_outputs_both_directions_and_preserves_source(tmp_path: Path, capsy
     out = capsys.readouterr().out
     assert "Dependencies: blocked" in out
     assert "Prerequisites:\n    TODO t0001 First" in out
-    assert ":BLOCKER: proj-a" in out
+    assert ":BLOCKER: ids(proj-a)" in out
     assert ortask.cmd_show(argparse.Namespace(file=path, id="t0001")) == 0
     assert "Dependents:\n    TODO tw26W24 Second" in capsys.readouterr().out
     assert path.read_bytes() == original
@@ -190,7 +190,7 @@ def test_dependencies_by_line_links_tasks_and_non_task_headings() -> None:
         "* Reference\n:PROPERTIES:\n:ID: ref\n:END:\n"
         "* Tasks\n"
         "** TODO t0001 First\n:PROPERTIES:\n:ID: proj-a\n:END:\n"
-        "** TODO t0002 Second\n:PROPERTIES:\n:BLOCKER: proj-a ref\n:END:\n"
+        "** TODO t0002 Second\n:PROPERTIES:\n:BLOCKER: ids(proj-a ref)\n:END:\n"
         "** TODO t0003 Plain\n"
     )
     by_line = dependencies.dependencies_by_line(text)

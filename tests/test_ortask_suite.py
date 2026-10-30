@@ -7956,12 +7956,12 @@ DEPENDENCY_FIXTURE = (
     "* Tasks\n"
     "** TODO t0001 Read session groups\n:PROPERTIES:\n:ID: proj-a\n:END:\n"
     "** TODO t0002 Report mismatches\n"
-    ":PROPERTIES:\n:ID: proj-b\n:BLOCKER: proj-a\n:END:\n"
-    "** TODO t0003 Publish the report\n:PROPERTIES:\n:BLOCKER: proj-b\n:END:\n"
-    "** TODO t0004 Import the Edna example\n:PROPERTIES:\n:BLOCKER: nowhere\n:END:\n"
-    "** DONE t0005 Finished anyway\n:PROPERTIES:\n:BLOCKER: proj-a\n:END:\n"
+    ":PROPERTIES:\n:ID: proj-b\n:BLOCKER: ids(proj-a)\n:END:\n"
+    "** TODO t0003 Publish the report\n:PROPERTIES:\n:BLOCKER: ids(proj-b)\n:END:\n"
+    "** TODO t0004 Import the Edna example\n:PROPERTIES:\n:BLOCKER: ids(nowhere)\n:END:\n"
+    "** DONE t0005 Finished anyway\n:PROPERTIES:\n:BLOCKER: ids(proj-a)\n:END:\n"
     "** TODO t0006 Unrelated\n"
-    "** TODO t0007 Cite the reference\n:PROPERTIES:\n:BLOCKER: ref\n:END:\n"
+    "** TODO t0007 Cite the reference\n:PROPERTIES:\n:BLOCKER: ids(ref)\n:END:\n"
 )
 
 

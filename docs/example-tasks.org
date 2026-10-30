@@ -15,14 +15,13 @@ The ID property gives this task a name that other tasks can wait for.
 ** TODO t0003 Write the summary
 :PROPERTIES:
 :ID: example-t0003
-:BLOCKER: example-t0002
+:BLOCKER: ids(example-t0002)
 :END:
 This task waits for t0002.  "ortask.py show t0003" and "ortask.py -i"
-report it as blocked until t0002 is DONE.  The BLOCKER line uses the plain
-form from Emacs's org-depend package.
+report it as blocked until t0002 is DONE.  The BLOCKER line uses the
+syntax of the Emacs package Org Edna.
 ** TODO t0004 Publish the summary
 :PROPERTIES:
 :BLOCKER: ids(example-t0003)
 :END:
-This task waits for t0003, written in the form that the Emacs package
-Org Edna uses.  ortask.py reads both forms.
+This task waits for t0003, which waits for t0002.

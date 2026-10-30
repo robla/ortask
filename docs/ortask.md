@@ -353,8 +353,8 @@ and lists prerequisites and reverse dependents with source line numbers.
 References resolve Org `:ID:` values within the same file, including headings
 outside `* Tasks`; heading IDs such as `t0001` are separate identifiers.
 
-Supported `BLOCKER` forms are a plain Org-ID list, `previous-sibling`, and
-Edna's `ids(id1 id2)` with optional `!done?`. Completion follows the file's
+The supported `BLOCKER` form is Org Edna's `ids(id1 id2)`, with an optional
+`!done?`. Completion follows the file's
 declared terminal keywords, or only `DONE` without a declaration. Unknown or
 duplicate IDs, cycles, malformed drawers, unresolved external keyword settings,
 and unsupported expressions are `unevaluated`. See `docs/format.md` for examples.

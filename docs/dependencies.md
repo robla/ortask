@@ -63,7 +63,8 @@ and the more capable, but nothing found shows it is *the* common way to handle
 dependencies in Org, and no usage numbers were found. The only form every Org
 user's Emacs honors is the built-in structural one. So ortask should treat
 structure as the core, and explicit blockers as an interoperable extra rather
-than something that must be Edna-shaped.
+than something that must be Edna-shaped. (RobLa later chose Edna's syntax
+alone; see "Explicit blockers".)
 
 **Interchange and cycles (Gemini).** An Org outline is a tree, while bug
 trackers are arbitrary directed graphs (multi-parent DAGs, accidental cross-team
@@ -85,8 +86,8 @@ not "blocked". Otherwise most parents in a real task file read as blocked.
 
 ### Explicit blockers
 
-A blocker names its prerequisite by Org `:ID:`, which every extension above
-can resolve:
+A blocker names its prerequisite by Org `:ID:`, using Org Edna's `ids(...)`
+finder:
 
 ```org
 ** TODO t0001 Read session groups
@@ -95,17 +96,18 @@ can resolve:
 :END:
 ** TODO t0002 Report mismatches
 :PROPERTIES:
-:BLOCKER: ffmgr-t0001
+:BLOCKER: ids(ffmgr-t0001)
 :END:
 ```
 
-**Recommendation (Claude):** *read* both forms: org-depend's plain ID list
-(including `previous-sibling`) and Edna's `ids(...)` with an optional
-`!done?`. *Write* the org-depend form, because it is the one a person can read
-and type without learning a syntax. Its weakness is that an Edna user's Emacs
-reports it as an error. Converting it to Edna later is mechanical. Any other
-expression is kept verbatim and marked unevaluated. This replaces Codex's
-Edna-only subset. Which form to write is still open (see below).
+**Decision (RobLa, 2026-10-29 conversation):** use only Org Edna's syntax;
+don't keep compatibility with org-depend. ortask reads `ids(...)` with an
+optional `!done?`, and `t0056.3` will write `ids(...)`. Anything else,
+including org-depend's plain ID lists and Edna's other finders such as
+`previous-sibling`, is kept verbatim and reported as an unsupported expression.
+This supersedes Claude's earlier recommendation to read both forms and write
+org-depend's, and returns to the Edna-only subset Codex first proposed. The
+plain-list and `previous-sibling` support that `t0056.1` shipped was removed.
 
 Rejected (Claude): putting `t0001` directly in `BLOCKER` with no `:ID:`. It
 reads well, but no Emacs package can resolve it, so it would be a private ortask
@@ -172,8 +174,8 @@ states from silently disagreeing with the file's Org workflow.
    Dependencies region in the workspace with navigation both ways. Specified
    in `docs/interactive.md`, "Dependencies in the Task UI (t0056.2)", with
    RobLa's decisions of 2026-10-29.
-3. **`t0056.3`:** add and remove explicit blockers, creating `:ID:` per the
-   format above. Blocked on the write-syntax decision.
+3. **`t0056.3`:** add and remove explicit `ids(...)` blockers, creating `:ID:`
+   per the format above.
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
 
 Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029`
@@ -181,8 +183,6 @@ Shared seams, not prerequisites: `t0016.5` (property editing) and `t0028`/`t0029
 
 ## Open decisions
 
-- **Write syntax:** org-depend plain list (Claude's recommendation) or Edna
-  `ids(...)`. Blocks `t0056.3`.
 - **Structural setting:** its name and where it lives, e.g. `ortask.ini` or a
   per-file property. `t0056.1` ships with structure informational only in
   `ort show`; the pure resolver accepts an explicit opt-in for future callers.

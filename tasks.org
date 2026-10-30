@@ -941,7 +941,8 @@ by Codex and revised by Claude (2026-10-29) in
 Show prerequisites, the reasons a task is blocked, and the tasks that depend on
 it, with navigation between them. Support Org's structural rules (off by
 default, as in Emacs) and explicit =BLOCKER= properties that reference readable
-Org =:ID:= values; read both the org-depend and Edna forms. Keep heading tNNNN
+Org =:ID:= values, in Org Edna's =ids(...)= form only (RobLa, 2026-10-29;
+org-depend's form is not supported). Keep heading tNNNN
 IDs distinct from Org IDs, resolve within one file, and keep unsupported
 expressions verbatim as unevaluated. No Lisp, no =TRIGGER= actions.
 
@@ -957,7 +958,9 @@ drawers and ancestors; =ortasklib.dependencies= resolves within-file Org IDs,
 plain/Edna blockers, cycles, keyword completion, and reverse dependents.
 =ort show= adds status and reasons without writes. Structural information stays
 informational in the CLI pending a setting; editing, enforcement, and dependency
-repair findings remain outside this stage. Contract: =docs/format.md=.
+repair findings remain outside this stage. Contract: =docs/format.md=. Its
+plain-list and =previous-sibling= support was removed on 2026-10-29, when RobLa
+chose Edna's =ids(...)= form alone.
 *** DONE t0056.2 Show dependency status and navigation in orti
 Status in the task list, and a Dependencies region in the issue workspace with
 navigation to prerequisites and dependents. Bounded layout, numbered fallback.
@@ -974,8 +977,8 @@ writes.
 *** TODO t0056.3 Add and remove explicit blockers in orti
 OrgBuffer transactions with save/undo/recovery. Creates a readable
 =<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an
-existing one, and rejects self-links and cycles. Blocked on choosing the write
-syntax (org-depend or Edna).
+existing one, and rejects self-links and cycles. Writes Edna's =ids(...)= form
+(RobLa, 2026-10-29).
 *** TODO t0056.4 Enforce dependencies when completing tasks
 One domain check for every completion path. Blocked on the enforcement
 decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.

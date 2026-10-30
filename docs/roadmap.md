@@ -888,4 +888,5 @@ which is now the source for this work. The revisions: read both org-depend and
 Edna blockers but write the plainer org-depend form, because both extensions are
 niche; readable `<prefix>-tNNNN` Org IDs; `t0023` first; structural blocking off
 by default; and a read-only `ort show` section before the TUI. The stages are
-`t0056.1`–`t0056.4`.
+`t0056.1`–`t0056.4`. RobLa later chose Edna's `ids(...)` syntax alone
+(2026-10-29), so org-depend's form is no longer read or written.

@@ -12,7 +12,8 @@ at a temporary directory.
 
 `python3 -m pytest -q tests/test_dependencies.py` checks generic outline spans
 (including CRLF and Unicode), block exclusion, ancestor context, malformed
-drawers, both blocker syntaxes, relative siblings, file-wide Org IDs, reverse
+drawers, Edna `ids(...)` blockers (and the forms rejected as unsupported),
+`ORDERED` under grouping headings, file-wide Org IDs, reverse
 dependents, duplicate/missing IDs, cycles, and conservative keyword handling.
 Structural relationships are informational by default; resolver opt-in and
 `NOBLOCKING` are covered separately. CLI fixtures check shorthand lookup,

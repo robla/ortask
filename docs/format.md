@@ -103,17 +103,17 @@ property values are not inherited. Example:
 :END:
 ** TODO t0002 Publish report
 :PROPERTIES:
-:BLOCKER: example-t0001
+:BLOCKER: ids(example-t0001)
 :END:
 ```
 
 `t0002` is blocked until the heading with Org ID `example-t0001` has a declared
 terminal state. Org IDs resolve across this file only, and need not resemble
-the heading's stable task ID. Plain whitespace-separated ID lists and Edna's
-`ids(example-t0001 other-id) !done?` (also without `!done?`) are supported.
-The plain `previous-sibling` token refers to the preceding outline sibling;
-with no preceding sibling it adds no prerequisite. Inside Edna `ids(...)`,
-every token is a literal ID.
+the heading's stable task ID. The only supported form is Org Edna's
+`ids(example-t0001 other-id)`, optionally followed by `!done?`; ortask treats
+both as "blocked until every target is done". Every token inside `ids(...)` is
+a literal ID. Other Edna finders and conditions, and org-depend's plain ID lists,
+are unsupported expressions.
 
 Missing/duplicate IDs, cycles, malformed or repeated dependency properties,
 unsupported expressions, and targets with no recognized declared task state
