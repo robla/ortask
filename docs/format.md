@@ -8,7 +8,7 @@ to read, with only enough convention for tools to help.
 
 Prefer a dedicated task file named `tasks.org`. `task.org` remains recognized
 for compatibility. For project-specific names, use `NAME.task.org`, such as
-`castabout.task.org` or `elweek.task.org`.
+`castabout.task.org` or `newsletter.task.org`.
 Run `ortask.py init` to create a local `tasks.org` containing only `* Tasks`, or
 use `ortask.py --file NAME.task.org init` for a project-specific filename.
 For new files, put actionable work under a top-level `* Tasks` heading:
@@ -145,6 +145,10 @@ The resolution order is:
    then `todo.org`.
 5. As a compatibility fallback, use exactly one generic `*.org` in the original
    current directory only.
+
+Automatic discovery excludes every file whose basename ends in
+`-private.org`. An explicit `--file` or `ORTASK_FILE` may still select one;
+those mechanisms express the user's choice rather than making a guess.
 
 Ambiguity should stop resolution rather than silently choosing alphabetically.
 For example, two `*.task.org` files in the same directory require `--file` or a

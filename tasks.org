@@ -151,17 +151,16 @@ appended to a compatible existing declaration. =ort init= and =add='s
 bootstrap write =#+TODO: TODO | DONE MOOT=, and =orti= save messages warn when
 =MOOT= is undeclared. Revised in implementation: =#+SETUPFILE= gives a note,
 not a problem, and =ensure_terminal_keyword()= stays for castabout.
-** TODO t0024 Choose a license for the suite
-There is no =LICENSE= file, which blocks judging any dependency's license
-against ours — =orgformat= is GPL-3, while =orgparse= (BSD-2) and =orgmunge=
-(MIT) are permissive. Resolve this before publishing the suite or adding a hard
-runtime dependency; it does not block optional, test-only evaluation of
-permissively licensed libraries.
-** TODO t0025 Enforce the *-private.org reservation in task-file discovery
-=docs/projects.md= says private files are never candidates for task-file
-resolution, but =manager.choose_org_file= excludes only the literal name
-=directories-private.org=. Verified 2026-08-20: a =notes-private.org= in a
-registry entry is selected as that project's task file. Match the suffix.
+** DONE t0024 Choose a license for the suite
+The suite is licensed under the MIT License. The repository's =LICENSE= file
+names Rob Lanphier as copyright holder. Permissively licensed libraries remain
+available for optional evaluation; a GPL runtime dependency would require a
+separate distribution and compatibility decision.
+** DONE t0025 Enforce the *-private.org reservation in task-file discovery
+Automatic task-file discovery now excludes every basename ending in
+=-private.org=, including compatibility and generic local fallbacks, root and
+nested project scans, and registry-entry files or links. Explicit =--file= and
+=ORTASK_FILE= selections remain valid because they do not guess.
 ** DONE t0026 Implement and migrate to the registry index file
 Replace per-entry =directories-private.org= files with one =projects.org= at
 the registry root, per =docs/config.md=. The index's existence is the migration
@@ -869,6 +868,56 @@ any existing script relying on =add= sees.
 Resolved: =-y=/=--yes= answers the prompt, and a run with no terminal and no
 =--yes= refuses with exit 1. Nothing in =misc/= invokes =add=, so no shipped
 script depended on the old behavior.
+** DONE [#A] t0054 Prepare the repository for public release
+Making the repository public publishes all of its history, not just the tree.
+An audit found no secrets, no large files, and one author identity throughout,
+and the MIT license is in place (=t0024=). What remains is what a first visitor
+would trip over, plus example output drawn from the author's own machine.
+*** DONE [#A] t0054.1 Fix what a first visitor trips over
+The README quick start calls default =list= "all tasks", uses =list --state
+todo= even though the real spellings are =--todo=/=--all=, and says bare
+=repair= fixes IDs although no automated task-file fix exists. Its requirements
+omit the optional =prompt_toolkit=/Rich UI and =pytest= test dependencies, and
+it does not plainly state the source-run installation model or early project
+status. Correct the =repair= parser help at the same time. A link in
+=docs/interactive.md= points into an unpublished sibling directory. Thirteen
+tests fail without =prompt_toolkit= for want of the =skipif= guard the other
+interactive tests carry.
+*** DONE [#B] t0054.2 Stop pointing at unpublished sibling projects
+Keep mentioning castabout and Handrail by name, but remove file pointers a
+reader cannot follow, such as =handrail-plan.md= in =docs/roadmap.md=, and say
+in =docs/ecosystem.md= that both are separate tools not yet published.
+*** DONE [#B] t0054.3 Genericize example output
+Docs illustrate commands with the author's real registry: =/home/robla= and
+=~/tmpsorta= paths and personal project names. Replace them with invented
+projects. =docs/llm-log.org= and =tasks.org= are records, not examples, and
+stay as they are.
+*** DONE [#C] t0054.4 Correct stale facts and personal ignores
+=CLAUDE.md= and =GEMINI.md= still call =todo.org= the task file, and
+=todo.org_archive= keeps the old name. Rephrase "load-bearing" and "seam" in
+docs and comments. Keep portable generated-file ignores in =.gitignore=, and
+move machine-specific symlink patterns to =.git/info/exclude=.
+*** DONE [#A] t0054.5 Verify a self-contained public checkout
+Check every tracked relative documentation link, README command against current
+=--help=, syntax compilation, the normal test suite, and a suite run with Rich
+and =prompt_toolkit= blocked. Confirm that tracked examples outside
+=docs/llm-log.org=, =tasks.org=, and historical archive metadata contain no
+author home path or private-registry location. Packaging, hosted CI, issue
+templates, and contributor-policy files are follow-up release infrastructure,
+not prerequisites for making this source tree public.
+
+Verified 2026-09-21: documentation links, README help forms, syntax compilation,
+and both dependency configurations pass. This runner's normal suite has 343
+passes plus the two previously known failures caused by its ambient =/tmp/.git=;
+with those two environment-sensitive tests deselected, the normal run passes
+and the no-UI-dependencies run reports 259 passed and 84 skipped.
+
+** TODO t0055 Decide whether archive may add a #+TODO line to an existing archive
+Archiving into an existing archive file that has no declaration adds one
+without asking (=_merged_todo_line=). t0023 requires a prompt or =--force=
+before adding a declaration to an existing file. Working default (Claude):
+exempt =archive=, because the line is part of a write the user already asked
+for. Decide, then document the answer in =docs/ortask.md= under =archive=.
 
 ** TODO t0056 Add Org-compatible task dependencies to ortask.py and orti
 Renumbered from this branch's conflicting =t0054= allocation by RobLa's
@@ -911,9 +960,3 @@ syntax (org-depend or Edna).
 *** TODO t0056.4 Enforce dependencies when completing tasks
 One domain check for every completion path. Blocked on the enforcement
 decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.
-** TODO t0055 Decide whether archive may add a #+TODO line to an existing archive
-Archiving into an existing archive file that has no declaration adds one
-without asking (=_merged_todo_line=). t0023 requires a prompt or =--force=
-before adding a declaration to an existing file. Working default (Claude):
-exempt =archive=, because the line is part of a write the user already asked
-for. Decide, then document the answer in =docs/ortask.md= under =archive=.
