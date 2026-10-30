@@ -52,6 +52,11 @@ runs. Ask before commands such as
 ## Agent Logs, Commits, and Reviews
 For every user-requested repository change, append one concise, timestamped
 entry to `docs/llm-log.org` using the actual model name and existing Org format.
-Do not log investigation-only turns. Keep commit subjects short and imperative;
-include the task ID when applicable. Pull requests should describe visible
+Do not log investigation-only turns. Write commit messages as
+`~/docs/llmguidelines/README.md`, "Git commit message help", describes: a short
+imperative subject (usually under 80 characters, almost never 120 or more) with
+the model suffix, such as `(ChatGPT)`. Include the task ID when applicable. A
+bare `tNNNN:` subject means the commit closes that task and uses the task's own
+title; planning or partial work leads with a verb (`Plan t0054: ...`). Put
+user-visible details in optional `-` bullets in the body. Pull requests should describe visible
 behavior, tests run, documentation changes, and any untested write paths.
