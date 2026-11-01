@@ -1,125 +1,100 @@
-# Property Drawers and Metadata in orti
+# Property editor: design and delivery plan
 
-**Status: proposed (`t0016.5`), not implemented.**
+**Status:** `t0016.5.1` is proposed, not implemented. It unblocks the redesigned
+`t0056.2` dependency display and then `t0056.3` dependency editing. Tag editing
+remains in `t0016.5`; it is not a prerequisite. Task status lives in `tasks.org`.
 
-## Problem
+**Direction (RobLa, 2026-11-01):** design the property drawer editor now, with a
+path toward a compact generic key/value editor usable for RFC-822-style headers.
+The generic design below is Recommendation (Codex), not an approved expansion
+of `t0016.5.1`.
 
-When `t0016.1` defined the task body editor for `orti`, no ortask feature wrote
-`:PROPERTIES:` drawers on tasks, so `TodoItem.body_lines` and
-`tasks.change_body()` treated every line between a task heading and the next
-heading as `Body`.
+## Already decided
 
-Now that `t0056` uses `:ID:` and `:BLOCKER:` in task `:PROPERTIES:` drawers,
-including the raw drawer inside `Body` causes two problems:
+Decisions (RobLa, 2026-10-30, recorded by Gemini and Claude):
 
-1. **Workspace clutter:** In `orti`'s 20-row bounded workspace, a 4-line
-   `:PROPERTIES: ... :END:` drawer fills the top of the `Body` textarea and
-   pushes the task's actual prose out of view.
-2. **Write collision:** Because the `Body` textarea holds a copy of the raw
-   drawer lines, any structured edit to `:PROPERTIES:` (such as `t0056.3`
-   adding or removing `:BLOCKER:`) would be overwritten when `Ctrl-S` applies
-   `tasks.change_body()` from `Body`.
+- Keep the compact primary metadata row; `More…` opens `Properties [N]` as a
+  child screen. Blocked status stays visible above Body.
+- Body edits prose only. A leading planning line and property drawer form a
+  metadata prefix, including when the planning line has no drawer. Planning
+  is read-only in `More…`; edit it through the external editor.
+- Keep raw drawer viewing/editing inside orti. Ship this access with the Body
+  split, so removing the drawer from Body never removes the ability to edit it.
 
-## Decisions (RobLa, 2026-10-30)
+## Before designing the screen
 
-- **Hide raw `:PROPERTIES:` text by default:** The `Body` editor in `orti`
-  shows and edits only the task's prose body, not its leading `:PROPERTIES:`
-  drawer.
-- **Keep raw drawer editing as a power-user feature in `orti`:** Users must
-  still be able to view and edit the raw `:PROPERTIES: ... :END:` block inside
-  `orti` without dropping to an external editor, either by unfolding an
-  accordion-style section or by opening a child subscreen.
-- **Place dependencies above `Body`:** Viewing and changing dependencies
-  (`t0056.2`, `t0056.3`) is a normal workflow action, not a power-user feature.
-  It belongs above `Body` with the task's primary metadata rather than buried
-  at the bottom of the workspace below `Subtasks`.
+Recommendation (Codex): address these boundaries first; no new feature task
+needs to finish before the design discussion.
 
-Later the same day, RobLa asked Claude to record two more decisions, both
-following Claude's recommendations:
+1. **Confirm the edit range.** Reuse `OutlineEntry.drawer_span` and errors;
+   identify planning-only, empty, absent, and malformed drawers. Add a workspace
+   metadata/prose split without changing `TodoItem.body_lines` for other callers
+   (Claude's earlier recommendation). `change_body()` must preserve the prefix.
+2. **Choose the first release.** Keep `t0016.5.1`'s raw drawer screen as the
+   minimum deliverable. Sketch the structured key/value screen alongside it,
+   but treat implementing that screen as follow-up scope unless explicitly
+   approved. Neither header-format support nor tag editing blocks the split.
+3. **Agree on Apply versus Save.** Proposed default: child Apply stages one
+   labeled `OrgBuffer` transaction and returns; Cancel discards its draft.
+   Workspace Ctrl-S saves to disk. Preserve existing title/body drafts and
+   stale-source, undo/redo, recovery, and dirty-exit protections.
 
-- **Layout:** the compact primary row plus `More…` from `docs/dependencies.md`,
-  "Compact metadata revision". So raw drawer access is a **child subscreen**
-  opened from `Properties [N]` inside `More…`, not an accordion.
-- **Planning lines:** a leading planning line (`SCHEDULED:`, `DEADLINE:`,
-  `CLOSED:`) and the `:PROPERTIES:` drawer form one metadata block kept out of
-  `Body`, whether or not a drawer follows the planning line. Planning is shown
-  read-only in `More…`, and editing it stays in the external editor.
+## During the design session
 
-## Source Boundary and Persistence (Recommendation, Gemini)
+Recommendation (Codex): settle these choices with concrete mockups before code.
 
-`orglib.outline.parse_outline()` already locates each heading's valid leading
-`:PROPERTIES:` block as `OutlineEntry.drawer_span` (immediately following the
-heading or an optional `SCHEDULED:`/`DEADLINE:`/`CLOSED:` planning line).
+| Decision | Proposed starting point |
+|---|---|
+| Compact layout | One row per field: key and value preview; scroll within the bounded child screen |
+| Editing | Enter edits the selected value; explicit actions add, rename, or remove a field |
+| Long values | A child value editor; previews never change stored text |
+| Raw access | A clearly labeled Raw action alongside structured editing; malformed input opens raw repair |
+| Repeated keys | Preserve ordered occurrences; never collapse them into a dictionary |
+| Validation | Show a field-specific error and keep the draft; format adapter decides what is valid |
+| Empty states | Distinguish no fields, an empty value, and deleting a field |
+| Narrow/numbered UI | Same actions and draft semantics, with shorter previews and numbered selection |
 
-- **Prose `Body` range:** Starts after `drawer_span.end_line` (when a valid
-  leading drawer exists) and runs to the next Org heading. `tasks.change_body()`
-  replaces only this prose range, leaving any leading planning line and
-  `:PROPERTIES:` drawer byte-for-byte intact. Revised by the planning-line
-  decision above: with no drawer, the range starts after a leading planning
-  line instead.
-- **Malformed drawers:** If `OutlineEntry.errors` reports an unterminated,
-  duplicate, or misplaced `:PROPERTIES:` drawer, do not silently hide those
-  lines; surface the error and leave the raw lines visible so the user can fix
-  them.
-- **Structured property helpers:** Helpers for `:ID:`, `:BLOCKER:`, and future
-  properties operate strictly within `drawer_span`—updating or removing the
-  matching `:KEY:` line in place while preserving unknown properties and order,
-  creating a drawer when the first property is set, and removing the empty
-  `:PROPERTIES:`/`:END:` shell when the last property is cleared.
-- **Raw drawer editor:** Validates that the edited text is either a single
-  well-formed `:PROPERTIES: ... :END:` block or empty (deleting the drawer),
-  then stages the replacement through `OrgBuffer` so `Ctrl-S`, undo (`C-/`),
-  redo (`C-r`), and dirty-exit checks work identically to other workspace edits.
+Walk through no drawer, two ordinary fields, a long value, repeated keys, and a
+malformed drawer. Decide keyboard/focus behavior, Apply/Cancel, and what happens
+when switching between raw and structured drafts. Proposed default: switching
+modes converts the same draft only when valid; otherwise stay in raw mode with
+the error. Do not maintain two independently editable copies.
 
-## Open UI Choices
+## Reuse boundary
 
-- **Resolved: subscreen (see Decisions).** **Accordion vs. subscreen for raw
-  `:PROPERTIES:`:** Whether raw drawer access
-  is an inline expandable row (e.g., `▸ Properties (2)` unfolding a compact
-  `TextArea` in place) or a compact button/command that pushes a child view
-  (similar to `v` View Options). Recommendation (Gemini): a child subscreen or
-  a 1-line collapsed accordion header keeps the 20-row workspace from starving
-  `Body`.
-- **Direct tag editing:** How heading `:tags:` (`t0016.5`) sit alongside
-  `State`, `Priority`, and `Dependencies` in the metadata area above `Body`.
+Recommendation (Codex, building on Gemini's source-preservation proposal):
 
-## Review notes (Claude, 2026-10-30)
+- **Generic UI:** ordered field occurrences, selection, value drafts, add/remove,
+  and validation feedback. No Org delimiters, task IDs, or dependency policy.
+- **Format adapter:** parse fields with source spans, validate names/values and
+  duplicates, and generate bounded edits. Preserve unknown fields, spelling,
+  order, and untouched source. Org syntax belongs in `orglib`; a later header
+  adapter owns its own syntax, including continuation handling.
+- **Host:** supplies the source region and commits adapter edits through its
+  buffer. ortask owns `OrgBuffer`, file saving, and `ID`/`BLOCKER` policy;
+  `textbuffer.py` stays format-neutral.
 
-- **Scope.** Track this work as `t0016.5.1`, the prerequisite for `t0056.2`
-  and `t0056.3`. Tag editing stays in the rest of `t0016.5`, so the dependency
-  UI doesn't wait for it.
-- **Accordion or subscreen.** Recommendation (Claude): a subscreen, opened
-  from a `Properties [N]` control on the workspace's metadata row. The mockup
-  is in `docs/dependencies.md`, "Earlier mockups". An accordion changes the
-  workspace's height in place, which works against the 20-row bound and its
-  fixed focus order. The bounded session already has a multi-line text input
-  view (`menu.MultilineInputView`) for exactly this kind of child screen. The
-  control reads `[none]` with no drawer and `[!]` when the drawer is
-  malformed, in which case the raw lines also stay visible in `Body`, as
-  above.
-- **Keep the split out of the parser.** `TodoItem.body_lines` also feeds
-  `ort show`, the insertion point for `add`, castabout's subtree notes
-  (`change_subtree_state`), and the event log's body diff (`log.py`). Leave
-  its meaning, the whole region up to the next heading, unchanged. Add a split
-  used only by the workspace, which is `change_body()`'s only caller. One side
-  effect to accept: the event log will record a property edit as a body
-  change.
-- **Planning lines (resolved; see Decisions).** The "Prose `Body` range" above skips a
-  planning line only when a drawer follows it, so a task with just
-  `DEADLINE: <...>` would keep that line in `Body`. Recommendation (Claude):
-  treat the planning line plus the drawer as one metadata prefix kept out of
-  `Body`. Show planning read-only on the summary line, for example
-  `Deadline: <2026-11-02 Mon>`; editing it stays in the external editor.
-- **Other drawers.** A `:LOGBOOK:` drawer, which Org writes for state-change
-  logging, stays in `Body` for now. It is out of scope for `t0016.5.1`.
+Do not implement a general serialization framework now. Design the field model
+so a second adapter can preserve repeated keys and multiline values; implement
+and validate an RFC-style header adapter only in a separately authorized task.
 
-## Compact metadata alternative (Recommendation, Codex, 2026-10-30)
+## Implementation and acceptance order
 
-RobLa wants to limit above-body clutter while keeping blocked status prominent.
-The proposed "Compact metadata revision" in `docs/dependencies.md` shares the
-existing State/Priority row with dependency status and `More…`. Raw
-`Properties [N]` moves into that menu and still opens a child editor. This
-revises the always-visible Properties control in Claude's mockup; the source
-boundary, validation, and body/drawer separation requirements stay the same.
-RobLa adopted it on 2026-10-30 (see Decisions). It is not implemented yet, and
-blocked status stays on the primary row, not in `More…`.
+Recommendation (Codex):
+
+1. **`t0016.5.1`:** implement the metadata/prose boundary and raw Properties child
+   screen together. Create a drawer on first property insertion; remove its
+   empty shell on explicit deletion. For malformed or misplaced drawers, show
+   `Properties [!]`, keep suspect text visible, and require explicit repair;
+   never guess a replacement range. Other drawers such as LOGBOOK stay in Body.
+2. **Verify before proceeding:** temporary fixtures must prove Body cannot
+   overwrite property edits, property edits preserve prose/planning/unknown
+   fields, cancellation changes nothing, and apply/save/undo/reload preserve
+   unrelated drafts. Cover absent/empty/malformed drawers, CRLF, narrow screens,
+   and numbered fallback. The regression suite must pass before code is complete.
+3. **`t0056.2`, then `t0056.3`:** add dependency navigation, then structured
+   blocker edits over the same safe property boundary. Refresh summaries after
+   edits. Property helpers preserve unrelated lines and reject ambiguous edits.
+4. **Follow-up, if approved:** implement the generic key/value screen, retain
+   raw access, then prove reuse with a second adapter. No new task IDs are
+   allocated by this document; fetch shared task history before filing them.
