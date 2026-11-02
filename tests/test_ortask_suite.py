@@ -3315,14 +3315,18 @@ def test_task_filter_names_every_state_the_done_position_matches(
     # the name of one of them.
     assert ids("done") == ["t0002", "t0003", "t0004"]
     assert taskui._task_filter_label("done") == "DONE+"
-    assert taskui._task_menu_instruction("done").startswith("DONE+ · ")
-    assert "C-t filter" in taskui._task_menu_instruction("todo")[:80]
+    assert taskui._task_menu_instruction("done").startswith(
+        "C-t:DONE+ · s:file · "
+    )
+    assert "C-t:TODO" in taskui._task_menu_instruction("todo")[:80]
     longest_view = (
         taskui.task_view(include_done=False, filter_mode="done")
         .with_sort(taskui.TASK_SORT_PRIORITY)
         .with_reverse(True)
     )
-    assert "C-t filter" in taskui._task_menu_instruction(longest_view)[:80]
+    longest_hint = taskui._task_menu_instruction(longest_view)
+    assert longest_hint.startswith("C-t:DONE+ · s:prio↑ · ")
+    assert "v view" in longest_hint[:80]
     assert taskui.TASK_TERMINAL_FILTER_DESCRIPTION == "DONE, MOOT, SUPERSEDED"
     assert taskui.task_view(include_done=False).filter == "todo"
 
@@ -3489,10 +3493,9 @@ def test_view_options_screen_applies_live_and_leaves_save_alone(
     assert ("Ctrl-S", "Save buffered project metadata to projects.org") in (
         screen.help_entries
     )
-    # Every field needs an explicit Enter before arrows change it, like the
-    # metadata workspace.
+    # Choice rows cycle directly with Left/Right/Space without a modal Enter step.
     assert screen.choice_focus_indices == frozenset({0, 1, 2})
-    assert screen.edit_focus_indices == frozenset({0, 1, 2})
+    assert screen.edit_focus_indices == frozenset()
 
     class FakeSession:
         pass
@@ -3519,10 +3522,11 @@ def test_view_options_screen_applies_live_and_leaves_save_alone(
         control = screen.focus_targets[index].content
         return "".join(part[1] for part in control.text()).strip()
 
-    assert rendered(2) == "Direction  [Z-A]"
+    assert rendered(0) == "Show (C-t)  all  [open only]"
+    assert rendered(2) == "Direction   A-Z  [Z-A]"
     screen.on_choice_change(session, 1, 1)
-    assert rendered(1) == "Order      [Modified]"
-    assert rendered(2) == "Direction  [oldest first]"
+    assert rendered(1) == "Order (s)   Priority  Alphabetical  [Modified]"
+    assert rendered(2) == "Direction   newest first  [oldest first]"
 
     # The task list offers its own three axes; its default order is the one
     # that holds the tree together, and that one cannot be inverted.
@@ -3542,14 +3546,15 @@ def test_view_options_screen_applies_live_and_leaves_save_alone(
 
     # File order has no opposite, so its direction field says so — and a
     # refused choice must not leave the form showing a setting not in effect.
-    assert task_row(2) == "Direction  [n/a]"
+    assert task_row(0) == "Show (C-t)  [all]  TODO  DONE+"
+    assert task_row(2) == "Direction   [n/a]"
     task_screen.on_choice_change(session, 2, 1)
-    assert task_row(2) == "Direction  [n/a]"
+    assert task_row(2) == "Direction   [n/a]"
     assert applied[-1].reverse is False
 
     task_screen.on_choice_change(session, 1, 1)
-    assert task_row(1) == "Order      [Priority]"
-    assert task_row(2) == "Direction  [highest first]"
+    assert task_row(1) == "Order (s)   File  [Priority]  Title"
+    assert task_row(2) == "Direction   [highest first]  lowest first"
     assert applied[-1].reverse is False
 
 
@@ -4442,11 +4447,9 @@ def test_view_options_screen_is_driven_by_the_real_key_bindings(
         with create_app_session(input=pin, output=DummyOutput()):
             pin.send_text(
                 "v"          # open the view options screen
-                "j"          # navigation mode: move to the Order field
-                "\r"         # Enter begins changing it
-                "\x1b[C"     # Right: Priority -> Alphabetical
-                "\r"         # Enter finishes changing it
-                "q"          # leave the screen
+                "j"          # move to the Order row
+                "\x1b[C"     # Right immediately cycles Priority -> Alphabetical
+                "\r"         # Enter returns to the list
                 "q"          # leave the navigator
             )
             browser.run()
@@ -7002,8 +7005,9 @@ def test_task_sorting_keeps_fold_navigation_and_anchoring(tmp_path: Path) -> Non
     view = controller._task_view()
     session.current_view = view
     assert view.actions["s"].name == "sort"
-    assert "s sort" in view.instruction
-    assert view.instruction.startswith("all · File order · ")
+    assert "[now: File order]" in view.actions["s"].description
+    assert "[now: all]" in view.actions["c-t"].description
+    assert view.instruction.startswith("C-t:all · s:file · ")
 
     def ids() -> list[str]:
         return [
@@ -7021,7 +7025,8 @@ def test_task_sorting_keeps_fold_navigation_and_anchoring(tmp_path: Path) -> Non
     view.on_result(session, menu.MenuResult("sort", 0))
     assert controller.view_state.sort == taskui.TASK_SORT_PRIORITY
     assert session.message == "Order: Priority"
-    assert session.current_view.instruction.startswith("all · Priority order · ")
+    assert session.current_view.instruction.startswith("C-t:all · s:prio↓ · ")
+    assert "[now: Priority order]" in session.current_view.actions["s"].description
     assert ids() == ["t0002", "t0001"]
 
     # Fold still expands the highlighted task, and its children arrive sorted

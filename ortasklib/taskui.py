@@ -747,6 +747,25 @@ def _open_editor(buf: OrgBuffer, line_num: int | None) -> None:
     buf.reload()
 
 
+def _task_sort_compact(view: viewstate.ViewState) -> str:
+    if view.sort == TASK_SORT_PRIORITY:
+        return "prio↑" if view.reverse else "prio↓"
+    if view.sort == TASK_SORT_TITLE:
+        return "title↓" if view.reverse else "title↑"
+    return "file"
+
+
+def _task_view_compact_badge(view: viewstate.ViewState) -> str:
+    return f"C-t:{view.filter_label} · s:{_task_sort_compact(view)}"
+
+
+def _task_order_description(view: viewstate.ViewState) -> str:
+    order = f"{view.sort_label}{view.axes.sort_noun}"
+    if view.reverse:
+        order = f"{order} ({view.direction_label})"
+    return order
+
+
 def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
     # Takes the whole view, not just the filter: rebuilding one from the filter
     # would drop the order and direction, and the badge would quietly describe
@@ -754,8 +773,8 @@ def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
     if isinstance(view, str):
         view = task_view(True, view)
     return (
-        f"{view.badge()} · ↑↓/jk move · ↵/→ open · C-t filter · C-g help · "
-        "s sort · v view · Tab fold · ←/→ tree · S-Tab all · "
+        f"{_task_view_compact_badge(view)} · ↑↓/jk move · ↵/→ open · "
+        "Tab fold · C-g help · v view · ←/→ tree · S-Tab all · "
         "C-s save · C-/ undo · C-r redo · Esc/b/q/← back"
     )
 
@@ -787,6 +806,14 @@ _UNDO_MENU_ACTION = menu.MenuAction(
 _REDO_MENU_ACTION = menu.MenuAction(
     "redo", "C-r", "Redo the most recently undone task edit"
 )
+_FILTER_MENU_DESCRIPTION = (
+    "Cycle visibility (footer C-t:…): all, TODO, then "
+    f"DONE+ ({TASK_TERMINAL_FILTER_DESCRIPTION})"
+)
+_SORT_MENU_DESCRIPTION = (
+    "Cycle task ordering (footer s:…): File (file), Priority (prio↓/↑), "
+    "Title (title↑/↓)"
+)
 TASK_MENU_ACTIONS = {
     "c-i": _FOLD_MENU_ACTION,
     "s-tab": menu.MenuAction(
@@ -802,15 +829,8 @@ TASK_MENU_ACTIONS = {
     ),
     "e": _EDIT_MENU_ACTION,
     "p": _PICK_PRIORITY_ACTION,
-    "c-t": menu.MenuAction(
-        "filter",
-        "C-t",
-        "Cycle visibility: all, TODO, then "
-        f"DONE+ ({TASK_TERMINAL_FILTER_DESCRIPTION})",
-    ),
-    "s": menu.MenuAction(
-        "sort", "s", "Cycle task ordering: File, Priority, and Title"
-    ),
+    "c-t": menu.MenuAction("filter", "C-t", _FILTER_MENU_DESCRIPTION),
+    "s": menu.MenuAction("sort", "s", _SORT_MENU_DESCRIPTION),
     "v": menu.MenuAction("view", "v", "Open the view options screen"),
     "s-left": _TOGGLE_MENU_ACTION,
     "s-right": _TOGGLE_MENU_ACTION,
@@ -820,6 +840,21 @@ TASK_MENU_ACTIONS = {
     "c-_": _UNDO_MENU_ACTION,
     "c-r": _REDO_MENU_ACTION,
 }
+
+
+def _task_menu_actions(view: viewstate.ViewState) -> dict[str, menu.MenuAction]:
+    actions = dict(TASK_MENU_ACTIONS)
+    actions["c-t"] = menu.MenuAction(
+        "filter",
+        "C-t",
+        f"{_FILTER_MENU_DESCRIPTION} [now: {view.filter_label}]",
+    )
+    actions["s"] = menu.MenuAction(
+        "sort",
+        "s",
+        f"{_SORT_MENU_DESCRIPTION} [now: {_task_order_description(view)}]",
+    )
+    return actions
 
 def task_menu(
     project: Project,
@@ -1344,7 +1379,7 @@ class InteractiveTaskController:
             title_right=self._file_context(),
             summary=f"Open: {todo}  Done: {done}  Total: {total}",
             instruction=_task_menu_instruction(self.view_state),
-            actions=TASK_MENU_ACTIONS,
+            actions=_task_menu_actions(self.view_state),
             select_help="Open the highlighted task's details",
             help_notes=DEPENDENCY_HELP_NOTES,
             selected_index=start_index,

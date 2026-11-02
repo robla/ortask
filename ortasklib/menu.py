@@ -661,14 +661,28 @@ class InlineMenuSession:
             and self.current_view.focused_index
             not in self.current_view.list_focus_indices
         )
-        workspace_choice_active = normal_interaction & Condition(
+        workspace_direct_choice_active = normal_interaction & Condition(
             lambda: not self.help_visible
             and isinstance(self.current_view, WorkspaceView)
-            and self.current_view.editing_index
-            == self.current_view.focused_index
+            and self.current_view.editing_index is None
             and self.current_view.on_choice_change is not None
             and self.current_view.focused_index
             in self.current_view.choice_focus_indices
+            and self.current_view.focused_index
+            not in self.current_view.edit_focus_indices
+        )
+        workspace_choice_active = normal_interaction & Condition(
+            lambda: not self.help_visible
+            and isinstance(self.current_view, WorkspaceView)
+            and self.current_view.on_choice_change is not None
+            and self.current_view.focused_index
+            in self.current_view.choice_focus_indices
+            and (
+                self.current_view.editing_index
+                == self.current_view.focused_index
+                or self.current_view.focused_index
+                not in self.current_view.edit_focus_indices
+            )
         )
         workspace_activate_active = normal_interaction & Condition(
             lambda: not self.help_visible
@@ -682,6 +696,9 @@ class InlineMenuSession:
                 or self.current_view.editing_index
                 == self.current_view.focused_index
             )
+        )
+        workspace_direct_leave_active = (
+            workspace_direct_choice_active & ~workspace_activate_active
         )
         workspace_list_active = normal_interaction & Condition(
             lambda: not self.help_visible
@@ -758,13 +775,21 @@ class InlineMenuSession:
             self._focus_current_view()
 
         @bindings.add("up", filter=workspace_navigation_active, eager=True)
-        @bindings.add("left", filter=workspace_navigation_active, eager=True)
+        @bindings.add(
+            "left",
+            filter=workspace_navigation_active & ~workspace_direct_choice_active,
+            eager=True,
+        )
         @bindings.add("k", filter=workspace_navigation_active, eager=True)
         def previous_workspace_field(_event) -> None:
             move_workspace_focus(-1)
 
         @bindings.add("down", filter=workspace_navigation_active, eager=True)
-        @bindings.add("right", filter=workspace_navigation_active, eager=True)
+        @bindings.add(
+            "right",
+            filter=workspace_navigation_active & ~workspace_direct_choice_active,
+            eager=True,
+        )
         @bindings.add("j", filter=workspace_navigation_active, eager=True)
         def next_workspace_field_with_arrows(_event) -> None:
             move_workspace_focus(1)
@@ -805,12 +830,14 @@ class InlineMenuSession:
             assert isinstance(view, WorkspaceView)
             assert view.on_choice_change is not None
             view.on_choice_change(self, view.focused_index, delta)
+            self.application.invalidate()
 
         @bindings.add("left", filter=workspace_choice_active, eager=True)
         def previous_workspace_choice(_event) -> None:
             change_workspace_choice(-1)
 
         @bindings.add("right", filter=workspace_choice_active, eager=True)
+        @bindings.add(" ", filter=workspace_direct_choice_active, eager=True)
         def next_workspace_choice(_event) -> None:
             change_workspace_choice(1)
 
@@ -867,6 +894,7 @@ class InlineMenuSession:
         @bindings.add("q", filter=workspace_navigation_active, eager=True)
         @bindings.add("b", filter=workspace_navigation_active, eager=True)
         @bindings.add("escape", filter=workspace_navigation_active, eager=True)
+        @bindings.add("enter", filter=workspace_direct_leave_active, eager=True)
         def leave_workspace(_event) -> None:
             self.pop_view()
 

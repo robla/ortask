@@ -14,6 +14,12 @@ from typing import Callable
 from . import menu, viewstate
 
 
+AXIS_SHORTCUT_LABELS = {
+    viewstate.AXIS_FILTER: "Show (C-t)",
+    viewstate.AXIS_SORT: "Order (s)",
+}
+
+
 @dataclass(frozen=True)
 class ChoiceField:
     """One labeled ring of positions in a :func:`choice_screen`.
@@ -32,6 +38,21 @@ class ChoiceField:
         shown = self.label_for(value) if self.label_for is not None else value
         return shown or value
 
+    def rendered_options(self, value: str) -> list[tuple[bool, str]]:
+        """Return ``(is_selected, label)`` pairs for the field's options.
+
+        When every option spells the same label (such as ``n/a`` on an order
+        that cannot be reversed), collapse to one entry rather than repeating
+        ``[n/a]  n/a``.
+        """
+        labels = [self.display(option) for option in self.options]
+        if len(set(labels)) <= 1:
+            return [(True, self.display(value))]
+        return [
+            (option == value, label)
+            for option, label in zip(self.options, labels)
+        ]
+
     def cycled(self, value: str, direction: int) -> str:
         index = self.options.index(value)
         return self.options[(index + direction) % len(self.options)]
@@ -47,10 +68,11 @@ def choice_screen(
     summary: Callable[[], str] | None = None,
     title_right: str = "",
     instruction: str = (
-        "↑↓ field · Enter change · ←/→ choose · C-s save · C-g help · Esc back"
+        "↑↓/jk row · ←/→/Space choose · Enter/Esc/b/q back · "
+        "C-s save · C-g help"
     ),
     editing_instruction: str = (
-        "CHANGING · ←/→ choose · Esc finish · C-s save · C-g help"
+        "←/→/Space choose · Enter/Esc/b/q back · C-s save · C-g help"
     ),
     help_entries: "list[tuple[str, str]] | None" = None,
     back_help: str = "Return to the list",
@@ -58,9 +80,12 @@ def choice_screen(
 ) -> menu.WorkspaceView:
     """A stack of choice fields, each applied the moment it changes.
 
-    There is no apply key. ``values`` is mutated in place and ``on_change``
-    runs immediately, so ``C-s`` keeps the one meaning it has everywhere else
-    in the suite — write the file — instead of being redefined per screen.
+    There is no apply key and no modal edit sub-state: ``↑/↓`` selects a row,
+    ``←/→`` or ``Space`` cycles that row's options live, and ``Enter`` or
+    ``Esc`` returns to the list. ``values`` is mutated in place and
+    ``on_change`` runs immediately, so ``C-s`` keeps the one meaning it has
+    everywhere else in the suite — write the file — instead of being redefined
+    per screen.
     """
     if not fields:
         raise ValueError("a choice screen needs at least one field")
@@ -69,23 +94,28 @@ def choice_screen(
 
     def field_row(index: int, spec: ChoiceField):
         def render():
-            value = spec.display(values[spec.key])
+            pairs = spec.rendered_options(values[spec.key])
             focused = workspace is not None and workspace.focused_index == index
-            editing = (
-                workspace is not None and workspace.editing_index == index
+            options_text = "  ".join(
+                f"[{label}]" if active else label
+                for active, label in pairs
             )
-            arrows = "◀ %s ▶" % value if editing else f"[{value}]"
-            text = f" {spec.label:<{width}}  {arrows} "
             if focused:
-                style = (
-                    "class:field.editing" if editing else "class:choice.focused"
-                )
-                fragments = [(style, text)]
+                text = f" {spec.label:<{width}}  {options_text} "
+                fragments = [("class:choice.focused", text)]
             else:
                 fragments = [
                     ("class:field.label", f" {spec.label:<{width}}  "),
-                    ("", f"{arrows} "),
                 ]
+                for i, (active, label) in enumerate(pairs):
+                    if i:
+                        fragments.append(("", "  "))
+                    if active and label != viewstate.NOT_REVERSIBLE:
+                        fragments.append(("", f"[{label}]"))
+                    else:
+                        token = f"[{label}]" if active else label
+                        fragments.append(("class:dim", token))
+                fragments.append(("", " "))
             return menu.FormattedText([("[SetCursorPosition]", ""), *fragments])
 
         return menu.Window(
@@ -115,15 +145,13 @@ def choice_screen(
         editing_instruction=editing_instruction,
         help_entries=help_entries
         or [
-            ("Up/Down", "Move among fields"),
-            ("Enter (field)", "Begin changing the focused field"),
-            ("Left/Right (changing)", "Choose the previous or next value"),
-            ("Enter/Esc (changing)", "Finish changing the field"),
+            ("Up/Down, j/k", "Move among rows"),
+            ("Left/Right, Space", "Choose the previous or next option"),
+            ("Enter/Esc/b/q", back_help),
             ("Ctrl-S", save_help),
-            ("Esc", back_help),
             ("C-g", "Show or close this help"),
         ],
-        edit_focus_indices=every_field,
+        edit_focus_indices=frozenset(),
         choice_focus_indices=every_field,
         on_choice_change=change_choice,
         status_text=summary,
@@ -165,7 +193,7 @@ def view_options_screen(
     fields = [
         ChoiceField(
             choice.key,
-            choice.label,
+            AXIS_SHORTCUT_LABELS.get(choice.key, choice.label),
             choice.options,
             lambda value, key=choice.key: live_label(key, value),
         )

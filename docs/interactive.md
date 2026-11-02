@@ -553,13 +553,19 @@ through — see "What `orti` cannot sort by yet".
 
 ### The view badge
 
-Both surfaces already carried a mode word in the instruction line, so the badge
-extends that rather than adding a second status area. It names what is being
-shown and then how it is ordered — `all · File order`, `TODO · Priority order`
-for tasks; `Priority sort`, `open only · Alphabetical sort`,
-`Modified sort (oldest first)` for projects — and it is present always, not only
-when the view is non-default. A reader who cannot see why a row is missing has
-no way to get it back.
+Both surfaces always show the active view in the instruction line, not only when
+the view is non-default — a reader who cannot see why a row is missing has no
+way to get it back.
+
+In `orti`, the footer pairs the shortcut key directly with the active state as
+compact `key:value` tokens (`C-t:TODO · s:file`, `C-t:DONE+ · s:prio↓`,
+`C-t:all · s:title↑`) so the indicator teaches the shortcut without repeating a
+separate `C-t filter · s sort` hint, keeping `C-t`, `s`, movement, fold, help,
+and `v` within an 80-column terminal. The `C-g` help screen and the `v` screen's
+`Showing:` summary spell out the full prose description (`TODO · File order`,
+`DONE+ · Priority order (lowest first)`). `ptui` uses `ViewState.badge()` in its
+footer (`Priority sort`, `open only · Alphabetical sort`,
+`Modified sort (oldest first)`).
 
 The same reasoning gives `ptui` a modification-age column. Naming the order in
 the footer says how the list is sorted; the column is what lets a reader check
@@ -572,19 +578,21 @@ list carry a sort axis through `t0039.1`–`t0039.4` without `s` doing anything.
 
 ### View Options screen (`v`)
 
-`v` opens a `menu.WorkspaceView` built by `viewui.choice_screen()`. It reuses
-the workspace's existing vocabulary rather than inventing a second form idiom:
-↑↓ (or Tab) move among fields, `Enter` begins changing the focused one, ←/→
-choose while changing, `Enter` or `Esc` finishes, and `Esc` again returns to the
-list. Space-to-toggle was not adopted.
+`v` opens a `menu.WorkspaceView` built by `viewui.choice_screen()`. Because every
+row is a ring of choices rather than a text field, the screen has no modal
+"Enter to begin changing" sub-state: ↑↓ (or `j`/`k`, `Tab`/`Shift-Tab`) move
+among rows, ←/→ or `Space` immediately cycle the focused row's option live, and
+`Enter`, `Esc`, `b`, or `q` returns to the list. Each row renders all of its
+options inline with the active choice bracketed, and labels the quick-toggle
+shortcut alongside the axis name:
 
 ```text
 View options: project navigator                    Registry: ~/Projects
 Showing: open only · Modified sort (oldest first)
-  Show       [open only]
-  Order      ◀ Modified ▶
-  Direction  [oldest first]
-↑↓ field · Enter change · ←/→ choose · C-s save · C-g help · Esc back
+ Show (C-t)  all  [open only]
+ Order (s)   Priority  Alphabetical  [Modified]
+ Direction   newest first  [oldest first]
+↑↓/jk row · ←/→/Space choose · Enter/Esc/b/q back · C-s save · C-g help
 ```
 
 The offered positions differ per surface, and the screen renders the axes the
