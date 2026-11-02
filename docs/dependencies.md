@@ -7,7 +7,9 @@ The shipped property contract and limitations are in `docs/format.md`, and
 the CLI contract is in `docs/ortask.md`. An initial read-only `orti`
 prototype landed for `t0056.2`; it is reopened for redesign alongside
 `t0016.5.1` ([docs/properties.md](properties.md)). Its workspace viewport was
-withdrawn on 2026-10-30, and its task-list markers remain.
+withdrawn on 2026-10-30, and its task-list markers remain. The Body split and
+`More…` from `t0016.5.1` have shipped, with Properties opening the external
+editor for now.
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
 summary in `docs/roadmap.md`). Claude revised it the same day after a review
@@ -313,7 +315,9 @@ Each step below should ship only as a complete, usable UI:
 1. **`t0016.5.1`:** `Body` shows prose only, and the `Properties` control and
    raw screen ship *in the same change*, so raw drawer editing never
    disappears from `orti`. This is worth having on its own: this repository's
-   `tasks.org` already has drawers.
+   `tasks.org` already has drawers. Revised (RobLa, 2026-11-01): the Body split
+   shipped with Properties opening the external editor; the proper editor is
+   still to come. See [docs/properties.md](properties.md).
 2. **`t0056.2`:** the `Dependencies` control and its read-only screen.
 3. **`t0056.3`:** `a`/`d` and the add row in that screen. `PROBLEM` rows open
    the Properties screen.

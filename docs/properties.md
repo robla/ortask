@@ -1,8 +1,9 @@
 # Property editor: design and delivery plan
 
-**Status:** `t0016.5.1` is proposed, not implemented. It unblocks the redesigned
-`t0056.2` dependency display and then `t0056.3` dependency editing. Tag editing
-remains in `t0016.5`; it is not a prerequisite. Task status lives in `tasks.org`.
+**Status:** the first version of `t0016.5.1` is implemented: an external-editor
+handoff, described below. `t0016.5.1` stays open, because RobLa wants a proper
+property editor after it. The rest of this document is the design for that
+editor. Tag editing remains in `t0016.5`. Task status lives in `tasks.org`.
 
 **Direction (RobLa, 2026-11-01):** design the property drawer editor now, with a
 path toward a compact generic key/value editor usable for RFC-822-style headers.
@@ -20,6 +21,52 @@ Decisions (RobLa, 2026-10-30, recorded by Gemini and Claude):
   is read-only in `More…`; edit it through the external editor.
 - Keep raw drawer viewing/editing inside orti. Ship this access with the Body
   split, so removing the drawer from Body never removes the ability to edit it.
+
+## First version: the external editor (implemented)
+
+Decision (RobLa, 2026-11-01): the first property editor is the external editor,
+opened by the same code as `e` in the `orti` task list, with the cursor on the
+`:PROPERTIES:` line. A parse error opens the editor at the error, after an
+interstitial message with a "Continue?" prompt. This applies in general to
+parsing errors. Today it covers property drawers, the only such error `orti`
+locates; new parse-error paths, such as `t0056.2`'s `PROBLEM` rows, should
+follow it.
+
+What ships:
+
+- **Body is prose only.** `tasks.task_metadata()` splits a leading planning line
+  and a healthy drawer from the prose, for the workspace only.
+  `TodoItem.body_lines` keeps its meaning for its other users, so `ort show` and
+  the event log still see the drawer; a property edit is logged as a body change.
+- **Body cannot write metadata.** `change_body()` preserves the prefix and
+  refuses text that would become a planning line or drawer, pointing to the
+  external editor. Otherwise the open Body would keep a stale copy, and the next
+  save would write it a second time.
+- **`[ More… ]`** joins the State/Priority row, and reads `[ More… ! ]` when the
+  drawer has a problem. It opens a child menu:
+  - `PROPERTIES [N]`, `[none]`, or `[!]` opens the editor.
+  - `PLANNING`, when present, shows the line and opens the editor there.
+- **Where the cursor lands:**
+
+  | Task | Cursor |
+  |---|---|
+  | Healthy drawer | The `:PROPERTIES:` line |
+  | No drawer | The planning line, else the heading; a drawer goes right below |
+  | Drawer problem | The earliest problem (`OutlineEntry.problem_line`), after Continue |
+
+- **Any drawer problem leaves the drawer text in Body**, unhidden. This includes
+  a bad line in a closed drawer. Only the planning line stays out of Body.
+- **Dirty workspace fields** get the same Save/Continue/Discard choice as the
+  `[ Open in external editor ]` button.
+- **Numbered fallback:** a new `m` action does the same, with a `[y/N]` prompt
+  for a problem.
+
+Known limit: any save rewrites a CRLF file with LF line endings. That predates
+this work and is not addressed here. The boundary itself handles CRLF files.
+
+The sections below are the design for the proper editor (Recommendation, Codex).
+Where they assume a raw child screen ships with the Body split, this first
+version replaces that plan for now.
 
 ## Before designing the screen
 

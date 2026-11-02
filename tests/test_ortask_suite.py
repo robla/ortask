@@ -6488,14 +6488,7 @@ def test_change_body_replaces_only_the_task_own_body() -> None:
         "* Notes\n"
         "Unrelated prose\n"
     )
-    replacement = (
-        "DEADLINE: <2026-08-18 Tue>\n"
-        ":PROPERTIES:\n"
-        ":OWNER: nobody\n"
-        ":END:\n"
-        "\n"
-        "New description"
-    )
+    replacement = "\nNew description"
 
     changed = tasks.change_body(original, "t0001", replacement)
 
@@ -6503,6 +6496,10 @@ def test_change_body_replaces_only_the_task_own_body() -> None:
     assert core.lines_to_text(changed) == (
         "* Tasks\n"
         "** TODO [#A] t0001 Parent  :work:\n"
+        "SCHEDULED: <2026-08-17 Mon>\n"
+        ":PROPERTIES:\n"
+        ":OWNER: robla\n"
+        ":END:\n"
         f"{replacement}\n"
         "*** TODO t0001.1 Child\n"
         "Child body\n"
@@ -7717,23 +7714,23 @@ def test_task_workspace_exposes_title_body_and_compact_metadata(tmp_path: Path) 
 
     assert isinstance(view, menu.WorkspaceView)
     assert view.title_right == f"File: {org_file.resolve()}"
-    assert [control.text for control in view.focus_targets[2:4]] == [
+    assert [control.text for control in view.focus_targets[3:5]] == [
         "Parent",
         "Body line",
     ]
-    assert len(view.focus_targets) == 6
+    assert len(view.focus_targets) == 7
     assert "Subtasks: 1" in view.summary
-    assert view.focused_index == 2
+    assert view.focused_index == 3
     assert view.choice_focus_indices == frozenset({0, 1})
-    assert view.edit_focus_indices == frozenset({0, 1, 2, 3, 4})
-    assert view.multiline_edit_focus_indices == frozenset({3})
-    assert view.list_focus_indices == frozenset({4})
-    assert view.activate_focus_indices == frozenset({4, 5})
+    assert view.edit_focus_indices == frozenset({0, 1, 3, 4, 5})
+    assert view.multiline_edit_focus_indices == frozenset({4})
+    assert view.list_focus_indices == frozenset({5})
+    assert view.activate_focus_indices == frozenset({2, 5, 6})
     assert view.editing_index is None
     assert view.is_dirty is not None and view.is_dirty() is False
     assert view.status_text is not None and view.status_text() == ""
-    view.editing_index = 2
-    type_into(view.focus_targets[2].buffer, " changed")
+    view.editing_index = 3
+    type_into(view.focus_targets[3].buffer, " changed")
     assert view.is_dirty() is True
     taskui._shift_priority(buf, parent, 1)
     assert view.status_text() == "FILE MODIFIED: 1 edit"
@@ -7770,7 +7767,7 @@ def test_task_workspace_body_opens_at_its_first_line(tmp_path: Path) -> None:
     # beginning. Long bodies should show the top and truncate the tail instead.
     controller, item = _long_body_controller(tmp_path)
 
-    body_area = controller._focus_view(item).focus_targets[3]
+    body_area = controller._focus_view(item).focus_targets[4]
 
     assert body_area.text.startswith("Body line 1\n")
     assert body_area.buffer.cursor_position == 0
@@ -7782,7 +7779,7 @@ def test_task_workspace_save_leaves_the_body_cursor_alone(tmp_path: Path) -> Non
     # C-s clears the undo history, which must not scroll the reader away.
     controller, item = _long_body_controller(tmp_path)
     view = controller._focus_view(item)
-    body_area = view.focus_targets[3]
+    body_area = view.focus_targets[4]
     resting = len("Body line 1\nBody line 2\n")
     body_area.buffer.cursor_position = resting
 
@@ -7802,7 +7799,7 @@ def test_task_workspace_wraps_the_body_for_display_only(tmp_path: Path) -> None:
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
 
     view = controller._focus_view(taskui.load_menu_items(buf)[0])
-    title_area, body_area = view.focus_targets[2], view.focus_targets[3]
+    title_area, body_area = view.focus_targets[3], view.focus_targets[4]
 
     assert body_area.wrap_lines is True
     assert title_area.wrap_lines is False    # a heading is one line by nature
@@ -7893,9 +7890,9 @@ def test_task_workspace_subtask_viewport_scrolls_to_selection(tmp_path: Path) ->
         def set_message(self, _message) -> None:
             pass
 
-    view.on_list_move(QuietSession(), 4, 5)
-    view.focused_index = 4
-    viewport = view.focus_targets[4]
+    view.on_list_move(QuietSession(), 5, 5)
+    view.focused_index = 5
+    viewport = view.focus_targets[5]
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             pin.send_text("\x1b")
@@ -7934,19 +7931,19 @@ def test_task_workspace_opens_selected_subtask_workspace(tmp_path: Path) -> None
     assert parent_view.on_list_move is not None
     assert parent_view.on_activate is not None
     assert parent_view.is_dirty is not None
-    parent_view.editing_index = 2
-    type_into(parent_view.focus_targets[2].buffer, " draft")
-    parent_view.focused_index = 4
-    parent_view.editing_index = 4
+    parent_view.editing_index = 3
+    type_into(parent_view.focus_targets[3].buffer, " draft")
+    parent_view.focused_index = 5
+    parent_view.editing_index = 5
 
-    parent_view.on_list_move(session, 4, 1)
-    parent_view.on_activate(session, 4)
+    parent_view.on_list_move(session, 5, 1)
+    parent_view.on_activate(session, 5)
 
     assert len(pushed) == 1
     assert isinstance(pushed[0], menu.WorkspaceView)
     assert pushed[0].title == "Edit t0001.2"
-    assert parent_view.focused_index == 4
-    assert parent_view.focus_targets[2].text == "Parent draft"
+    assert parent_view.focused_index == 5
+    assert parent_view.focus_targets[3].text == "Parent draft"
     assert parent_view.is_dirty() is True
 
 
@@ -8023,8 +8020,303 @@ def test_workspace_shows_no_dependency_viewport_until_the_redesign(tmp_path: Pat
     for task_id in ("t0002", "t0006"):
         view = controller._focus_view(items[task_id])
         assert isinstance(view, menu.WorkspaceView)
-        assert len(view.focus_targets) == 5  # four fields and the editor button
+        assert len(view.focus_targets) == 6  # fields, More…, and the editor button
         assert view.list_focus_indices == frozenset()
+
+
+METADATA_FIXTURE = (
+    "#+TODO: TODO | DONE MOOT\n"
+    "* Tasks\n"
+    "** TODO t0001 Both\n"            # line 2
+    "DEADLINE: <2026-11-02 Mon>\n"
+    ":PROPERTIES:\n"                  # line 4
+    ":ID: example-a\n"
+    ":END:\n"
+    "Prose one\n"
+    "** TODO t0002 Planning only\n"
+    "SCHEDULED: <2026-11-03 Tue>\n"
+    "Prose two\n"
+    "** TODO t0003 Plain\n"           # line 11
+    "Prose three\n"
+    "** TODO t0004 Unterminated\n"
+    ":PROPERTIES:\n"                  # line 14
+    ":ID: broken\n"
+    "Prose four\n"
+    "** TODO t0005 Misplaced\n"
+    "Prose five\n"
+    ":PROPERTIES:\n"                  # line 19
+    ":ID: late\n"
+    ":END:\n"
+    "** TODO t0006 Bad line\n"
+    ":PROPERTIES:\n"
+    "not a property\n"                # line 24
+    ":END:\n"
+    "** TODO t0007 Two drawers\n"
+    ":PROPERTIES:\n"
+    ":ID: first\n"
+    ":END:\n"
+    ":PROPERTIES:\n"                  # line 30
+    ":ID: second\n"
+    ":END:\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("task_id", "label", "line", "prose_start"),
+    [
+        ("t0001", "[1]", 4, "Prose one"),
+        ("t0002", "[none]", 9, "Prose two"),
+        ("t0003", "[none]", 11, "Prose three"),
+        ("t0004", "[!]", 14, ":PROPERTIES:"),
+        ("t0005", "[!]", 19, "Prose five"),
+        ("t0006", "[!]", 24, ":PROPERTIES:"),
+        ("t0007", "[!]", 30, ":PROPERTIES:"),
+    ],
+)
+def test_task_metadata_splits_prefix_and_locates_problems(
+    task_id: str, label: str, line: int, prose_start: str
+) -> None:
+    # A healthy prefix leaves Body; suspect drawer text stays visible in it.
+    found = tasks.task_metadata(METADATA_FIXTURE, task_id)
+    assert found.properties_label == label
+    assert found.properties_line == line
+    assert found.prose_lines[0] == prose_start
+
+
+def test_task_metadata_handles_crlf_sources() -> None:
+    text = METADATA_FIXTURE.replace("\n", "\r\n")
+    found = tasks.task_metadata(text, "t0001")
+    assert found.properties_line == 4
+    assert found.prose_lines[0] == "Prose one"
+    assert found.planning == "DEADLINE: <2026-11-02 Mon>"
+
+
+def test_change_body_preserves_the_metadata_prefix() -> None:
+    changed = tasks.change_body(METADATA_FIXTURE, "t0001", "New prose")
+    assert changed is not None
+    assert changed[2:8] == [
+        "** TODO t0001 Both",
+        "DEADLINE: <2026-11-02 Mon>",
+        ":PROPERTIES:",
+        ":ID: example-a",
+        ":END:",
+        "New prose",
+    ]
+    assert tasks.change_body(METADATA_FIXTURE, "t0001", "Prose one") is None
+
+
+@pytest.mark.parametrize(
+    ("task_id", "target"),
+    [
+        ("t0003", ":PROPERTIES:\n:ID: typed\n:END:\nProse"),
+        ("t0003", "DEADLINE: <2026-11-02 Mon>\nProse"),
+        ("t0004", ":PROPERTIES:\n:ID: broken\n:END:\nProse"),
+    ],
+)
+def test_change_body_refuses_text_that_would_become_metadata(
+    task_id: str, target: str
+) -> None:
+    # Accepting these would leave a stale copy that the next save would repeat.
+    with pytest.raises(ValueError, match="use the external editor"):
+        tasks.change_body(METADATA_FIXTURE, task_id, target)
+
+
+class _MetadataSession:
+    """Records the view stack changes that the More… screens make."""
+
+    def __init__(self) -> None:
+        self.pushed: list[object] = []
+        self.replaced: list[object] = []
+        self.popped = 0
+
+    def push_view(self, view) -> None:
+        self.pushed.append(view)
+
+    def pop_view(self, message=None) -> None:
+        self.popped += 1
+
+    def replace_view(self, view) -> None:
+        self.replaced.append(view)
+
+    def suspend(self, func, *, on_done) -> None:
+        func()
+        on_done()
+
+    def set_message(self, message) -> None:
+        pass
+
+    def set_outcome(self, message) -> None:
+        pass
+
+    def set_transient_message(self, message) -> None:
+        raise AssertionError(message)
+
+
+def _metadata_workspace(tmp_path: Path, monkeypatch, task_id: str):
+    org_file = write(tmp_path / "tasks.org", METADATA_FIXTURE)
+    buf = taskui.OrgBuffer(org_file)
+    project = manager.Project("demo", tmp_path, org_file)
+    controller = taskui.InteractiveTaskController(project, buf, include_done=True)
+    opened: list[int | None] = []
+    monkeypatch.setattr(taskui, "_open_editor", lambda _buf, line: opened.append(line))
+    item = next(
+        entry
+        for entry in taskui.load_menu_items(buf, filter_mode="all")
+        if entry.task is not None and entry.task.id == task_id
+    )
+    return controller._focus_view(item), opened, org_file
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_more_properties_opens_editor_at_the_drawer(tmp_path: Path, monkeypatch) -> None:
+    view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
+    assert view.focus_targets[4].text == "Prose one"
+
+    session = _MetadataSession()
+    view.on_activate(session, 2)
+    more = session.pushed[0]
+    assert [row.status for row in more.rows] == ["PROPERTIES", "PLANNING"]
+    assert more.rows[0].text.startswith("[1] ")
+    assert more.rows[1].text == "DEADLINE: <2026-11-02 Mon>"
+
+    more.on_result(session, menu.MenuResult("select", 0))
+    assert opened == [4]
+    assert session.popped == 1
+    assert isinstance(session.replaced[0], menu.WorkspaceView)
+    assert org_file.read_text(encoding="utf-8") == METADATA_FIXTURE
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_more_planning_row_opens_editor_at_the_planning_line(
+    tmp_path: Path, monkeypatch
+) -> None:
+    view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0001")
+    session = _MetadataSession()
+    view.on_activate(session, 2)
+    session.pushed[0].on_result(session, menu.MenuResult("select", 1))
+    assert opened == [3]
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_more_properties_without_a_drawer_opens_at_the_heading(
+    tmp_path: Path, monkeypatch
+) -> None:
+    view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0003")
+    session = _MetadataSession()
+    view.on_activate(session, 2)
+    assert session.pushed[0].rows[0].text.startswith("[none] ")
+    session.pushed[0].on_result(session, menu.MenuResult("select", 0))
+    assert opened == [11]
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_property_problem_asks_before_opening_editor_at_the_error(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Parse errors get an interstitial, then the editor at the error itself.
+    view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0006")
+    session = _MetadataSession()
+    view.on_activate(session, 2)
+    session.pushed[0].on_result(session, menu.MenuResult("select", 0))
+    assert opened == []
+    problem = session.replaced[0]
+    assert "malformed property at line 25. Continue?" in problem.summary
+    assert problem.rows[0].status == "CONTINUE"
+
+    problem.on_result(session, menu.MenuResult("select", 1))
+    assert opened == []
+
+    problem.on_result(session, menu.MenuResult("select", 0))
+    assert opened == [24]
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_more_properties_with_dirty_fields_resolves_them_first(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Same protection as the editor button: Continue keeps the draft unsaved.
+    view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
+    view.editing_index = 4
+    type_into(view.focus_targets[4].buffer, " draft")
+    session = _MetadataSession()
+    view.on_activate(session, 2)
+    session.pushed[0].on_result(session, menu.MenuResult("select", 0))
+    assert opened == []
+    warning = session.pushed[1]
+    assert [row.status for row in warning.rows] == ["SAVE", "CONTINUE", "DISCARD"]
+
+    warning.on_result(session, menu.MenuResult("select", 1))
+    assert opened == []
+    assert org_file.read_text(encoding="utf-8") == METADATA_FIXTURE
+
+    warning.on_result(session, menu.MenuResult("select", 0))
+    assert opened == [4]
+    saved = org_file.read_text(encoding="utf-8")
+    assert ":ID: example-a\n:END:\n draftProse one\n" in saved
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+@pytest.mark.parametrize(
+    ("task_lines", "keys", "expected"),
+    [
+        # Back up from Title to More…, open it, then choose Properties.
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\r\r", 2),
+        # A broken drawer adds the Continue step, then opens at the problem.
+        (":PROPERTIES:\n:ID: a\nProse\n", "\r\x1b[Z\r\r\r", 2),
+    ],
+)
+def test_more_properties_reaches_the_editor_in_a_real_session(
+    tmp_path: Path, monkeypatch, task_lines: str, keys: str, expected: int
+) -> None:
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    original = f"* Tasks\n** TODO t0001 Task\n{task_lines}"
+    org_file = write(tmp_path / "tasks.org", original)
+    buf = taskui.OrgBuffer(org_file)
+    project = manager.Project("demo", tmp_path, org_file)
+    controller = taskui.InteractiveTaskController(project, buf, include_done=True)
+    opened: list[int | None] = []
+
+    with create_pipe_input() as pin:
+        def fake_editor(_buf, line: int | None) -> None:
+            # The handoff runs in the background, so leave only after reaching it.
+            opened.append(line)
+            pin.send_text("\x1bq")
+
+        monkeypatch.setattr(taskui, "_open_editor", fake_editor)
+        with create_app_session(input=pin, output=DummyOutput()):
+            pin.send_text(keys)
+            controller.run()
+
+    assert opened == [expected]
+    assert org_file.read_text(encoding="utf-8") == original
+
+
+def test_numbered_properties_action_confirms_a_problem_first(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    org_file = write(tmp_path / "tasks.org", METADATA_FIXTURE)
+    buf = taskui.OrgBuffer(org_file)
+    opened: list[int | None] = []
+    monkeypatch.setattr(taskui, "_open_editor", lambda _buf, line: opened.append(line))
+    items = {
+        entry.task.id: entry
+        for entry in taskui.load_menu_items(buf, filter_mode="all")
+        if entry.task is not None
+    }
+
+    taskui._numbered_open_properties(buf, items["t0001"])
+    assert opened == [4]
+
+    answers = iter(["n", "y"])
+    monkeypatch.setattr(menu, "prompt_text", lambda _prompt: next(answers))
+    taskui._numbered_open_properties(buf, items["t0004"])
+    assert opened == [4]
+    assert "Property drawer problem: " in capsys.readouterr().out
+    taskui._numbered_open_properties(buf, items["t0004"])
+    assert opened == [4, 14]
 
 
 def test_numbered_fallback_shows_dependency_markers_and_block(
@@ -8082,7 +8374,7 @@ def test_task_workspace_button_opens_editor_at_task_line(
     assert isinstance(view, menu.WorkspaceView)
     assert view.on_activate is not None
 
-    view.on_activate(session, 4)
+    view.on_activate(session, 5)
 
     assert opened == [(org_file.resolve(), 1)]
     assert isinstance(session.replacement, menu.WorkspaceView)
@@ -8250,7 +8542,7 @@ def test_task_workspace_compact_controls_save_state_and_priority(tmp_path: Path)
         with create_app_session(input=pin, output=DummyOutput()):
             # Enter each compact field before changing Priority and State.
             pin.send_text(
-                "\r\x1b[Z\r\x1b[C\r"
+                "\r\x1b[Z\x1b[Z\r\x1b[C\r"
                 "\x1b[Z\r\x1b[C\x1b[C\r\x13\x1bq"
             )
             controller.run()
@@ -8279,7 +8571,7 @@ def test_task_workspace_compact_controls_discard_with_other_fields(tmp_path: Pat
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             # Change Priority, Escape, choose Discard below Continue, then quit.
-            pin.send_text("\r\x1b[Z\r\x1b[C\r\x1bj\rq")
+            pin.send_text("\r\x1b[Z\x1b[Z\r\x1b[C\r\x1bj\rq")
             controller.run()
 
     assert org_file.read_text(encoding="utf-8") == original
@@ -9430,8 +9722,8 @@ def test_task_exit_preflight_preserves_draft_on_external_change(
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
     assert isinstance(workspace, menu.WorkspaceView)
-    workspace.editing_index = 2
-    type_into(workspace.focus_targets[2].buffer, " revised")
+    workspace.editing_index = 3
+    type_into(workspace.focus_targets[3].buffer, " revised")
 
     class WorkspaceSession:
         views = [controller.initial_view(), workspace]

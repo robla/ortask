@@ -17,6 +17,7 @@ import orglib
 from orglib.syntax import BLOCK_BEGIN_RE, BLOCK_END_RE
 
 from .core import (
+    lines_to_text,
     BARE_HEADING_RE,
     HEADING_RE,
     NUMERIC_ID_RE,
@@ -317,8 +318,101 @@ def change_text(text: str, task_id: str, target: str) -> list[str] | None:
     return lines
 
 
+@dataclass(frozen=True)
+class TaskMetadata:
+    """A task's leading planning line and drawer, split from its prose.
+
+    Line numbers are 0-based source lines. A drawer with any problem stays in
+    ``prose_lines``, so suspect text is never hidden from the reader.
+    """
+
+    heading_line: int
+    planning: str | None
+    planning_line: int | None
+    drawer_line: int | None
+    property_count: int
+    errors: tuple[str, ...]
+    problem_line: int | None
+    prefix_lines: tuple[str, ...]
+    prose_start: int
+    prose_end: int
+    prose_lines: tuple[str, ...]
+
+    @property
+    def properties_line(self) -> int:
+        """Where an editor should open to work on this task's properties."""
+        if self.problem_line is not None:
+            return self.problem_line
+        if self.drawer_line is not None:
+            return self.drawer_line
+        if self.planning_line is not None:
+            return self.planning_line
+        return self.heading_line
+
+    @property
+    def properties_label(self) -> str:
+        if self.errors:
+            return "[!]"
+        return "[none]" if self.drawer_line is None else f"[{self.property_count}]"
+
+
+def task_metadata(text: str, task_id: str) -> TaskMetadata:
+    """Split one task's own text into its metadata prefix and prose ``Body``."""
+    item = find_by_id(parse_org(text), task_id)
+    if item is None:
+        raise TaskNotFound(task_id)
+    lines = text.splitlines()
+    heading = item.line_num
+    end = next(
+        (
+            line_num
+            for line_num in range(heading + 1, len(lines))
+            if ORG_HEADING_RE.match(lines[line_num])
+        ),
+        len(lines),
+    )
+    # A heading inside a block has no outline entry; its text is all prose.
+    entry = next(
+        (
+            candidate
+            for candidate in orglib.parse(text).outline()
+            if candidate.heading_span.start_line == heading
+        ),
+        None,
+    )
+    planning_line = drawer_line = None
+    property_count = 0
+    errors: tuple[str, ...] = ()
+    problem_line = None
+    start = heading + 1
+    if entry is not None:
+        errors = entry.errors
+        problem_line = entry.problem_line
+        if entry.planning_span is not None:
+            planning_line = entry.planning_span.start_line
+            start = planning_line + 1
+        drawer = entry.drawer_span
+        if drawer is not None and not errors and drawer.end_line <= end:
+            drawer_line = drawer.start_line
+            property_count = len(entry.properties)
+            start = drawer.end_line
+    return TaskMetadata(
+        heading_line=heading,
+        planning=None if planning_line is None else lines[planning_line].strip(),
+        planning_line=planning_line,
+        drawer_line=drawer_line,
+        property_count=property_count,
+        errors=errors,
+        problem_line=problem_line,
+        prefix_lines=tuple(lines[heading + 1:start]),
+        prose_start=start,
+        prose_end=end,
+        prose_lines=tuple(lines[start:end]),
+    )
+
+
 def change_body(text: str, task_id: str, target: str) -> list[str] | None:
-    """Replace a task's own body without touching any following Org heading."""
+    """Replace a task's prose without touching its metadata or any heading."""
     if "\r" in target:
         raise ValueError("task body must not contain carriage returns")
     if any(ORG_HEADING_RE.match(line) for line in target.split("\n")):
@@ -326,25 +420,27 @@ def change_body(text: str, task_id: str, target: str) -> list[str] | None:
             "task body cannot create Org headings; use the external editor"
         )
 
-    lines = text.splitlines()
-    item = find_by_id(parse_org(text), task_id)
-    if item is None:
-        raise TaskNotFound(task_id)
-
-    start = item.line_num + 1
-    end = next(
-        (
-            line_num
-            for line_num in range(start, len(lines))
-            if ORG_HEADING_RE.match(lines[line_num])
-        ),
-        len(lines),
-    )
-    if "\n".join(lines[start:end]) == target:
+    metadata = task_metadata(text, task_id)
+    if "\n".join(metadata.prose_lines) == target:
         return None
 
+    lines = text.splitlines()
     replacement = [] if target == "" else target.split("\n")
-    return [*lines[:start], *replacement, *lines[end:]]
+    changed = [
+        *lines[:metadata.prose_start],
+        *replacement,
+        *lines[metadata.prose_end:],
+    ]
+    # Text that would become a planning line or drawer belongs to the metadata.
+    # Accepting it here would also leave a stale copy in the open Body control,
+    # and the next save would write that copy a second time.
+    after = task_metadata(lines_to_text(changed), task_id)
+    if after.prefix_lines != metadata.prefix_lines:
+        raise ValueError(
+            "task body cannot change the planning line or property drawer; "
+            "use the external editor"
+        )
+    return changed
 
 
 PRIORITIES = ("A", "B", "C")

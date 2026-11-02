@@ -16,7 +16,8 @@ class OutlineEntry:
     """One heading; ancestor indices refer to the containing outline tuple.
 
     Properties are local, ordered, and may repeat. Errors describe malformed
-    drawers without discarding the original document or interpreting policy.
+    drawers without discarding the original document or interpreting policy;
+    ``problem_line`` is the 0-based source line of the earliest one.
     """
 
     title: str
@@ -27,6 +28,8 @@ class OutlineEntry:
     properties: tuple[tuple[str, str], ...]
     drawer_span: SourceSpan | None
     errors: tuple[str, ...]
+    planning_span: SourceSpan | None = None
+    problem_line: int | None = None
 
     def property_values(self, name: str) -> tuple[str, ...]:
         return tuple(v for k, v in self.properties if k.casefold() == name.casefold())
@@ -74,19 +77,24 @@ def parse_outline(text: str) -> tuple[OutlineEntry, ...]:
             (h[0] for h in headings[index + 1:] if h[1] <= level), len(lines)
         )
         start = line + 1
+        planning_span = None
         if start < body_end and re.match(
             r"^[ \t]*(?:SCHEDULED|DEADLINE|CLOSED):", lines[start]
         ):
+            planning_span = span(start, start + 1)
             start += 1
         properties: list[tuple[str, str]] = []
         errors = []
+        problem_lines = []
         drawer_span = None
         drawers = [i for i in range(line + 1, body_end)
                    if i in visible and PROPERTY_DRAWER_START_RE.match(lines[i])]
         if len(drawers) > 1:
             errors.append("multiple property drawers")
+            problem_lines.append(drawers[1])
         if drawers and drawers[0] != start:
             errors.append("property drawer must follow heading or planning line")
+            problem_lines.append(drawers[0])
         if drawers and drawers[0] == start:
             end = start + 1
             while end < body_end and not PROPERTY_DRAWER_END_RE.match(lines[end]):
@@ -95,13 +103,16 @@ def parse_outline(text: str) -> tuple[OutlineEntry, ...]:
                     properties.append((match.group("name"), match.group("value")))
                 else:
                     errors.append(f"malformed property at line {end + 1}")
+                    problem_lines.append(end)
                 end += 1
             if end == body_end:
                 errors.append("unterminated property drawer")
+                problem_lines.append(start)
             else:
                 drawer_span = span(start, end + 1)
         entries.append(OutlineEntry(
             title, level, span(line, subtree_end), span(line, line + 1),
             ancestors, tuple(properties), drawer_span, tuple(errors),
+            planning_span, min(problem_lines, default=None),
         ))
     return tuple(entries)

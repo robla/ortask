@@ -27,6 +27,11 @@ change with the redesign in `docs/dependencies.md`. The tests cover:
   tasks;
 - a buffered state change clearing a marker, and undo restoring it;
 - the dim note in rendered rows;
+- `task_metadata()` for healthy, planning-only, absent, malformed, misplaced,
+  repeated, and CRLF drawers; `change_body()` preserving that prefix and refusing
+  text that would become metadata; `More…` reaching the editor at the drawer or
+  the problem line, including through a real session, the dirty-field choice,
+  and the numbered `m` action;
 - no dependency viewport in the workspace, for blocked and plain tasks alike
   (the prototype viewport was withdrawn);
 - the numbered fallback's markers and `ort show` block.

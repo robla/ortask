@@ -53,8 +53,8 @@ See [[file:docs/properties.md][docs/properties.md]]: separate the leading
 =:PROPERTIES:= drawer from the prose =Body= editor in =orti= so raw drawer
 lines do not clutter =Body= or collide with structured property edits, while
 keeping raw =:PROPERTIES:= viewing and editing accessible as a power-user
-feature via an accordion-style fold or child subscreen. The drawer split is
-=t0016.5.1=; tag editing remains here.
+feature via a child subscreen. The drawer split is =t0016.5.1=; tag editing
+remains here.
 **** TODO t0016.5.1 Separate the property drawer from Body, with a raw Properties screen
 :PROPERTIES:
 :ID: ortask-t0016.5.1
@@ -67,6 +67,11 @@ form one metadata block kept out of =Body=; planning is shown read-only in
 users. Design: [[file:docs/properties.md][docs/properties.md]]; layout in
 =docs/dependencies.md=, "Compact metadata revision". Split out of =t0016.5= by
 Claude (2026-10-30) so the dependency UI does not wait for tag editing.
+
+First version (Claude, 2026-11-01, at RobLa's direction): =Body= is prose only,
+and =More…= → =Properties= opens the external editor at the drawer, or at a parse
+error after a "Continue?" prompt. Left open on purpose: RobLa wants a proper
+property editor after this.
 *** TODO [#B] t0016.6 Add workspace terminal, safety, and performance coverage
 Cover long bodies and subtask lists, narrow and resized terminals, focus,
 Help, cancellation, save/discard/recovery, and PTY lifecycle behavior.

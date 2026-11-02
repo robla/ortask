@@ -1615,6 +1615,10 @@ class InteractiveTaskController:
         )
         task_id = item.task.id
         workspace: menu.WorkspaceView | None = None
+        more_focus_index = 2
+        title_focus_index = 3
+        body_focus_index = 4
+        metadata = tasks.task_metadata(self.buf.read(), task_id)
 
         def field_is_editing(focus_index: int) -> bool:
             return (
@@ -1637,27 +1641,27 @@ class InteractiveTaskController:
             wrap_lines=False,
             height=1,
             dont_extend_height=True,
-            read_only=Condition(lambda: not field_is_editing(2)),
+            read_only=Condition(lambda: not field_is_editing(title_focus_index)),
         )
         title_area.window.always_hide_cursor = Condition(
-            lambda: not field_is_editing(2)
+            lambda: not field_is_editing(title_focus_index)
         )
-        title_area.window.style = lambda: field_style(2)
+        title_area.window.style = lambda: field_style(title_focus_index)
         title_area.buffer.cursor_position = len(title_area.text)
         body_area = TextArea(
-            text="\n".join(item.task.body_lines),
+            text="\n".join(metadata.prose_lines),
             multiline=True,
             # Wrapping is display-only. A body line stays one line in the Org
             # file however it is shown here, so only an explicit newline —
             # Enter, while editing — ever adds one.
             wrap_lines=True,
             scrollbar=True,
-            read_only=Condition(lambda: not field_is_editing(3)),
+            read_only=Condition(lambda: not field_is_editing(body_focus_index)),
         )
         body_area.window.always_hide_cursor = Condition(
-            lambda: not field_is_editing(3)
+            lambda: not field_is_editing(body_focus_index)
         )
-        body_area.window.style = lambda: field_style(3)
+        body_area.window.style = lambda: field_style(body_focus_index)
         # The body deliberately keeps the cursor on its first line. The window
         # scrolls to wherever the cursor is, so parking it at the end would
         # open a long body at its tail and hide the beginning.
@@ -1672,8 +1676,8 @@ class InteractiveTaskController:
             "priority": draft["priority"],
         }
         descendant_subtasks = _descendant_subtasks(self.buf, item)
-        subtask_focus_index = 4 if descendant_subtasks else None
-        editor_focus_index = 5 if descendant_subtasks else 4
+        subtask_focus_index = 5 if descendant_subtasks else None
+        editor_focus_index = 6 if descendant_subtasks else 5
         selected_subtask_id = [
             descendant_subtasks[0].task.id
             if descendant_subtasks and descendant_subtasks[0].task is not None
@@ -1787,9 +1791,14 @@ class InteractiveTaskController:
                 always_hide_cursor=True,
             )
 
-        def compact_button(label_text: str, focus_index: int, width: int):
+        def compact_button(
+            label_text: str | Callable[[], str],
+            focus_index: int,
+            width: int,
+        ):
             def render():
-                text = f"[ {label_text} ]"
+                shown = label_text() if callable(label_text) else label_text
+                text = f"[ {shown} ]"
                 focused = (
                     workspace is not None
                     and workspace.focused_index == focus_index
@@ -1857,8 +1866,19 @@ class InteractiveTaskController:
             editor_focus_index,
             27,
         )
+        more_control = compact_button(
+            lambda: "More… !" if metadata.errors else "More…",
+            more_focus_index,
+            11,
+        )
         compact_controls = VSplit(
-            [state_control, Window(width=1), priority_control],
+            [
+                state_control,
+                Window(width=1),
+                priority_control,
+                Window(width=1),
+                more_control,
+            ],
             height=1,
         )
 
@@ -1944,12 +1964,24 @@ class InteractiveTaskController:
             session.set_outcome(message)
             return True
 
-        def launch_editor(session: menu.InlineMenuSession) -> None:
+        def launch_editor_at(
+            session: menu.InlineMenuSession,
+            find_line: Callable[[tasks.TaskMetadata], int],
+        ) -> None:
+            # Saving first can move the target, so look it up at the last moment.
+            try:
+                line = find_line(tasks.task_metadata(self.buf.read(), task_id))
+            except tasks.TaskNotFound:
+                session.set_transient_message(f"task {task_id} no longer exists")
+                return
             self._suspend_for_editor(
                 session,
-                item.line_num,
+                line,
                 lambda: session.replace_view(self._focus_view(item)),
             )
+
+        def launch_editor(session: menu.InlineMenuSession) -> None:
+            launch_editor_at(session, lambda found: found.heading_line)
 
         def dirty_resolution_view(
             *,
@@ -2025,15 +2057,126 @@ class InteractiveTaskController:
             session.push_view(exit_warning_view())
             return False
 
-        def editor_warning_view() -> menu.MenuView:
+        def editor_warning_view(
+            launch: Callable[[menu.InlineMenuSession], None] = launch_editor,
+        ) -> menu.MenuView:
             return dirty_resolution_view(
                 summary="Resolve workspace edits before opening the editor",
                 save_detail=(
                     f"Save all changes to {self.buf.path.name} and open editor"
                 ),
                 discard_detail="Discard workspace edits and open editor",
-                on_saved=launch_editor,
-                on_discarded=launch_editor,
+                on_saved=launch,
+                on_discarded=launch,
+            )
+
+        def open_metadata_in_editor(
+            session: menu.InlineMenuSession,
+            find_line: Callable[[tasks.TaskMetadata], int],
+        ) -> None:
+            """Return to the workspace, then hand off as its editor button does."""
+
+            def launch(inner: menu.InlineMenuSession) -> None:
+                launch_editor_at(inner, find_line)
+
+            session.pop_view()
+            if is_dirty():
+                session.push_view(editor_warning_view(launch))
+            else:
+                launch(session)
+
+        def property_problem_view(found: tasks.TaskMetadata) -> menu.MenuView:
+            assert found.problem_line is not None
+
+            def handle(
+                session: menu.InlineMenuSession,
+                result: menu.MenuResult,
+            ) -> None:
+                if result.action != "select" or result.index is None:
+                    return
+                if result.index == 0:
+                    open_metadata_in_editor(
+                        session, lambda current: current.properties_line
+                    )
+                else:
+                    session.pop_view()
+
+            return menu.MenuView(
+                rows=[
+                    menu.MenuRow(
+                        1,
+                        "CONTINUE",
+                        f"Open the external editor at line {found.problem_line + 1}",
+                    ),
+                    menu.MenuRow(2, "BACK", "Return to the task workspace"),
+                ],
+                on_result=handle,
+                title=f"Property drawer problem: {task_id}",
+                title_right=self._file_context(),
+                summary=f"{found.errors[0]}. Continue?",
+                instruction="↑↓/jk · ↵ choose · C-g help · Esc/b/q back",
+                select_help="Choose whether to open the external editor",
+                status_text=self._buffer_status,
+            )
+
+        def more_view() -> menu.MenuView:
+            found = tasks.task_metadata(self.buf.read(), task_id)
+            rows = [
+                menu.MenuRow(
+                    1,
+                    "PROPERTIES",
+                    f"{found.properties_label} "
+                    + (
+                        found.errors[0]
+                        if found.errors
+                        else "Open the external editor at the property drawer"
+                        if found.drawer_line is not None
+                        else "No drawer yet; open the external editor at this task"
+                    ),
+                )
+            ]
+            if found.planning is not None:
+                rows.append(menu.MenuRow(2, "PLANNING", found.planning))
+
+            def handle(
+                session: menu.InlineMenuSession,
+                result: menu.MenuResult,
+            ) -> None:
+                if result.action != "select" or result.index is None:
+                    return
+                try:
+                    current = tasks.task_metadata(self.buf.read(), task_id)
+                except tasks.TaskNotFound:
+                    session.set_transient_message(
+                        f"task {task_id} no longer exists"
+                    )
+                    return
+                if result.index == 0:
+                    if current.errors:
+                        session.replace_view(property_problem_view(current))
+                        return
+                    open_metadata_in_editor(
+                        session, lambda latest: latest.properties_line
+                    )
+                else:
+                    open_metadata_in_editor(
+                        session,
+                        lambda latest: (
+                            latest.heading_line
+                            if latest.planning_line is None
+                            else latest.planning_line
+                        ),
+                    )
+
+            return menu.MenuView(
+                rows=rows,
+                on_result=handle,
+                title=f"More: {task_id}",
+                title_right=self._file_context(),
+                summary="Metadata kept out of Body; both open the external editor",
+                instruction="↑↓/jk · ↵ open editor · C-g help · Esc/b/q back",
+                select_help="Open the external editor at this metadata",
+                status_text=self._buffer_status,
             )
 
         def change_choice(
@@ -2072,6 +2215,14 @@ class InteractiveTaskController:
             session: menu.InlineMenuSession,
             focus_index: int,
         ) -> None:
+            if focus_index == more_focus_index:
+                try:
+                    session.push_view(more_view())
+                except tasks.TaskNotFound:
+                    session.set_transient_message(
+                        f"task {task_id} no longer exists"
+                    )
+                return
             if focus_index == subtask_focus_index:
                 subtasks = current_subtasks()
                 if not subtasks:
@@ -2099,7 +2250,11 @@ class InteractiveTaskController:
             )
 
         def refresh_subtasks(_session: menu.InlineMenuSession) -> None:
-            nonlocal descendant_subtasks
+            nonlocal descendant_subtasks, metadata
+            try:
+                metadata = tasks.task_metadata(self.buf.read(), task_id)
+            except tasks.TaskNotFound:
+                pass
             descendant_subtasks = _descendant_subtasks(
                 self.buf,
                 _refresh_item(self.buf, item),
@@ -2111,14 +2266,15 @@ class InteractiveTaskController:
         focus_targets = [
             state_control,
             priority_control,
+            more_control,
             title_area,
             body_area,
         ]
         if subtask_focus_index is not None:
             focus_targets.append(subtask_control)
         focus_targets.append(editor_control)
-        activate_focus_indices = {editor_focus_index}
-        edit_focus_indices = {0, 1, 2, 3}
+        activate_focus_indices = {more_focus_index, editor_focus_index}
+        edit_focus_indices = {0, 1, title_focus_index, body_focus_index}
         if subtask_focus_index is not None:
             activate_focus_indices.add(subtask_focus_index)
             edit_focus_indices.add(subtask_focus_index)
@@ -2148,14 +2304,15 @@ class InteractiveTaskController:
                 ("Up/Down (subtasks)", "Move after entering the subtask list"),
                 ("Page Up/Down", "Move five subtasks at a time"),
                 ("Enter (subtask)", "Open the highlighted child workspace"),
+                ("Enter (More…)", "Show properties and planning"),
                 ("Enter (button)", "Open this task in the external editor"),
                 ("Ctrl-S", f"Save the entire {self.buf.path.name} file"),
                 ("Esc", "Finish editing; from navigation, return"),
                 ("C-g", "Show or close this help"),
             ],
             edit_focus_indices=frozenset(edit_focus_indices),
-            multiline_edit_focus_indices=frozenset({3}),
-            focused_index=2,
+            multiline_edit_focus_indices=frozenset({body_focus_index}),
+            focused_index=title_focus_index,
             is_dirty=is_dirty,
             on_back=back,
             on_resume=refresh_subtasks,
@@ -2318,9 +2475,11 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
             print("  d. mark DONE")
             print(f"  p. set priority (current: {item.task.priority or 'none'})")
         print("  e. open in editor")
+        if item.task:
+            print("  m. open properties in editor")
         print("  Esc/b/q. back one level")
         try:
-            choice = menu.prompt_text("number, d/p/e, Esc/b/q").lower()
+            choice = menu.prompt_text("number, d/p/e/m, Esc/b/q").lower()
         except menu.ContextCancelled:
             return
         if choice in {"b", "q"}:
@@ -2336,8 +2495,26 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
             _show_context(buf, _refresh_item(buf, item))
         elif choice == "e":
             _open_editor(buf, item.line_num)
+        elif choice == "m" and item.task:
+            _numbered_open_properties(buf, item)
         else:
             print("invalid choice")
+
+
+def _numbered_open_properties(buf: OrgBuffer, item: MenuItem) -> None:
+    assert item.task is not None
+    metadata = tasks.task_metadata(buf.read(), item.task.id)
+    if metadata.errors:
+        print(f"Property drawer problem: {metadata.errors[0]}")
+        try:
+            answer = menu.prompt_text(
+                f"Continue to the editor at line {metadata.properties_line + 1}? [y/N]"
+            )
+        except menu.ContextCancelled:
+            return
+        if answer.lower() not in {"y", "yes"}:
+            return
+    _open_editor(buf, metadata.properties_line)
 
 
 def focus_menu(buf: OrgBuffer, item: MenuItem) -> None:

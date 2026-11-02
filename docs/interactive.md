@@ -821,13 +821,21 @@ only an explicit newline — Enter, while editing — adds one, so the control n
 rewrites the file's line structure. Title does not wrap, an Org heading being
 one line by nature.
 
+Body shows prose only: a leading planning line and a healthy property drawer
+stay out of it, and Body refuses text that would become either. `[ More… ]`, on
+the State/Priority row, opens a child menu with `PROPERTIES` and, when present,
+`PLANNING`; both open the external editor at that source line. A drawer problem
+shows `[ More… ! ]` and `[!]`, leaves the drawer text in Body, and asks
+"Continue?" before opening the editor at the problem. See `docs/properties.md`.
+
 The bottom `[ Open in external editor ]` button uses the same terminal handoff
 and source-line targeting as `e` in the task list. Navigate to it and press
 Enter. If workspace fields are dirty, opening it first
 requires Save, Continue Editing, or Discard; Continue Editing is the safe
 default. State and priority remain directly editable from the task list, and
 printable letters type normally only while a text field is in edit mode. The
-numbered fallback retains its older detail/action workflow.
+numbered fallback retains its older detail/action workflow, plus `m` to open
+properties in the editor.
 
 Workflow-specific tools such as castabout may add domain actions such as "copy
 draft", "open destination", or "record result". Those actions should still use
