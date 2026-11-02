@@ -3316,6 +3316,13 @@ def test_task_filter_names_every_state_the_done_position_matches(
     assert ids("done") == ["t0002", "t0003", "t0004"]
     assert taskui._task_filter_label("done") == "DONE+"
     assert taskui._task_menu_instruction("done").startswith("DONE+ · ")
+    assert "C-t filter" in taskui._task_menu_instruction("todo")[:80]
+    longest_view = (
+        taskui.task_view(include_done=False, filter_mode="done")
+        .with_sort(taskui.TASK_SORT_PRIORITY)
+        .with_reverse(True)
+    )
+    assert "C-t filter" in taskui._task_menu_instruction(longest_view)[:80]
     assert taskui.TASK_TERMINAL_FILTER_DESCRIPTION == "DONE, MOOT, SUPERSEDED"
     assert taskui.task_view(include_done=False).filter == "todo"
 

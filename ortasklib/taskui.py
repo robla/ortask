@@ -754,10 +754,9 @@ def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
     if isinstance(view, str):
         view = task_view(True, view)
     return (
-        f"{view.badge()} · ↑↓/jk move · Tab fold · "
-        "←/→ tree · S-Tab all · ↵/→ open · C-g help · "
-        "C-s save · C-/ undo · C-r redo · C-t filter · s sort · v view · "
-        "Esc/b/q/← back"
+        f"{view.badge()} · ↑↓/jk move · ↵/→ open · C-t filter · C-g help · "
+        "s sort · v view · Tab fold · ←/→ tree · S-Tab all · "
+        "C-s save · C-/ undo · C-r redo · Esc/b/q/← back"
     )
 
 
