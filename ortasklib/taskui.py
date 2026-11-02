@@ -46,7 +46,9 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     Window = None
     TextArea = None
 
-from . import core, dependencies, log as eventlog, menu, tasks, viewstate, viewui
+from . import core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
+import orglib
+from orglib.properties import PropertyValue, property_values, replace_properties, validate_property
 from .manager import Project, canonical_org_file, friendly_path
 
 
@@ -1088,7 +1090,7 @@ class InteractiveTaskController:
 
     @staticmethod
     def action_keys() -> tuple[str, ...]:
-        return tuple(TASK_MENU_ACTIONS)
+        return tuple(dict.fromkeys((*TASK_MENU_ACTIONS, "a", "r", "d")))
 
     def run(self) -> None:
         session = menu.InlineMenuSession(
@@ -1124,12 +1126,12 @@ class InteractiveTaskController:
 
     def exit_concern(self) -> menu.ExitConcern:
         """Expose task drafts and buffered file state to the exit gateway."""
-        workspaces: list[menu.WorkspaceView] = []
+        workspaces: list[menu.WorkspaceView | menu.MenuView] = []
         if self.session is not None:
             workspaces = [
                 view
                 for view in self.session.views
-                if isinstance(view, menu.WorkspaceView)
+                if isinstance(view, (menu.WorkspaceView, menu.MenuView))
                 and view.exit_owner is self
                 and view.exit_label
                 and view.is_dirty is not None
@@ -2119,6 +2121,55 @@ class InteractiveTaskController:
                 status_text=self._buffer_status,
             )
 
+        def properties_view() -> menu.MenuView:
+            def locate(text: str) -> orglib.OutlineEntry:
+                found = tasks.task_metadata(text, task_id)
+                return next(entry for entry in orglib.parse(text).outline()
+                            if entry.heading_span.start_line == found.heading_line)
+
+            original = self.buf.read()
+            entry = locate(original)
+            values = property_values(entry)
+            signature = original[entry.drawer_span.start:entry.drawer_span.end] if entry.drawer_span else ""
+            applied: tuple[keyvalueui.Field, ...] | None = None
+
+            def apply(fields: tuple[keyvalueui.Field, ...]) -> None:
+                nonlocal signature, applied
+                try:
+                    current = self.buf.read()
+                    latest = locate(current)
+                except tasks.TaskNotFound as exc:
+                    raise ValueError(f"task {task_id} no longer exists") from exc
+                current_signature = current[latest.drawer_span.start:latest.drawer_span.end] if latest.drawer_span else ""
+                if current_signature != signature:
+                    raise ValueError("Properties changed while this draft was open; cancel and reopen Properties")
+                if fields == applied:
+                    return
+                revised = replace_properties(current, latest, tuple(
+                    PropertyValue(f.key, f.value, f.source) for f in fields
+                ))
+                self.buf.apply_text(revised, description=f"Edit {task_id} properties")
+                updated = locate(revised)
+                signature = revised[updated.drawer_span.start:updated.drawer_span.end] if updated.drawer_span else ""
+                applied = fields
+
+            def external(session: menu.InlineMenuSession, index: int | None) -> None:
+                def target(found: tasks.TaskMetadata) -> int:
+                    if found.drawer_line is not None and index is not None:
+                        return found.drawer_line + 1 + index
+                    return found.properties_line
+                session.pop_view()
+                open_metadata_in_editor(session, target)
+
+            editor = keyvalueui.KeyValueEditor(
+                tuple(keyvalueui.Field(v.key, v.value, v.source) for v in values),
+                title=f"Properties: {task_id}", validate=validate_property,
+                apply=apply, external=external, owner=self,
+            )
+            editor.view.title_right = self._file_context()
+            editor.view.status_text = self._buffer_status
+            return editor.view
+
         def more_view() -> menu.MenuView:
             found = tasks.task_metadata(self.buf.read(), task_id)
             rows = [
@@ -2129,9 +2180,7 @@ class InteractiveTaskController:
                     + (
                         found.errors[0]
                         if found.errors
-                        else "Open the external editor at the property drawer"
-                        if found.drawer_line is not None
-                        else "No drawer yet; open the external editor at this task"
+                        else "Edit property keys and values (e opens external editor)"
                     ),
                 )
             ]
@@ -2155,9 +2204,7 @@ class InteractiveTaskController:
                     if current.errors:
                         session.replace_view(property_problem_view(current))
                         return
-                    open_metadata_in_editor(
-                        session, lambda latest: latest.properties_line
-                    )
+                    session.push_view(properties_view())
                 else:
                     open_metadata_in_editor(
                         session,
@@ -2173,10 +2220,11 @@ class InteractiveTaskController:
                 on_result=handle,
                 title=f"More: {task_id}",
                 title_right=self._file_context(),
-                summary="Metadata kept out of Body; both open the external editor",
-                instruction="↑↓/jk · ↵ open editor · C-g help · Esc/b/q back",
-                select_help="Open the external editor at this metadata",
+                summary="Properties editor; planning opens in the external editor",
+                instruction="↑↓/jk · ↵ open · C-g help · Esc/b/q back",
+                select_help="Open the selected metadata",
                 status_text=self._buffer_status,
+                on_resume=lambda session: session.replace_view(more_view()),
             )
 
         def change_choice(

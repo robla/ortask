@@ -152,6 +152,12 @@ class MenuView:
     on_resume: Callable[["InlineMenuSession"], None] | None = None
     on_back: Callable[["InlineMenuSession"], bool] | None = None
     status_text: Callable[[], str] | None = None
+    is_dirty: Callable[[], bool] | None = None
+    exit_owner: Any = None
+    exit_label: str = ""
+    prepare_exit: Callable[[], ExitActionResult] | None = None
+    mark_exit_saved: Callable[[], None] | None = None
+    discard_exit: Callable[[], None] | None = None
 
     def clamp_selection(self) -> None:
         if not self.rows:

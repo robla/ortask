@@ -824,7 +824,11 @@ one line by nature.
 Body shows prose only: a leading planning line and a healthy property drawer
 stay out of it, and Body refuses text that would become either. `[ More… ]`, on
 the State/Priority row, opens a child menu with `PROPERTIES` and, when present,
-`PLANNING`; both open the external editor at that source line. A drawer problem
+`PLANNING`. Properties opens the compact key/value editor: Enter edits a value,
+`a` adds, `r` renames, `d` removes, Ctrl-S applies to the buffer, and Esc
+cancels the draft. Its `e` shortcut opens the external editor at the selected
+property, resolving pending drafts first. Planning opens the external editor
+at its source line. A drawer problem
 shows `[ More… ! ]` and `[!]`, leaves the drawer text in Body, and asks
 "Continue?" before opening the editor at the problem. See `docs/properties.md`.
 

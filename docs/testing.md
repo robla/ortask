@@ -38,6 +38,15 @@ change with the redesign in `docs/dependencies.md`. The tests cover:
 
 Every case asserts that the file on disk is unchanged.
 
+## Properties editor (t0016.5.1)
+
+`tests/test_properties_editor.py` covers bounded drawer patches, repeated field
+occurrences, empty/missing drawers, validation, CRLF source preservation in the
+pure adapter, draft cancellation, external-editor confirmation, global-exit
+draft tracking, stale drawer refusal, save retries, Body draft preservation,
+and real keyboard Apply/Save. Existing workspace tests cover the `e` handoff at
+the selected field and malformed-drawer repair. Test data and saves are temporary.
+
 ## 1. Parse Standard Task Tree
 
 Verify that `orglib.syntax.parse_org()` (re-exported as `core.parse_org`) reads the `* Tasks` subtree when present and

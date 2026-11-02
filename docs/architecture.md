@@ -183,6 +183,15 @@ path, line-list conversion, and a post-save activity observer. Direct tests
 import `textbuffer` with `orglib`, `ortasklib`, and prompt_toolkit blocked so
 this boundary cannot silently collapse.
 
+## Properties editing
+
+`ortasklib.keyvalueui` supplies a format-independent ordered field editor with
+host callbacks for validation, Apply, and external editing. `orglib.properties`
+supplies the Org source adapter. `taskui` owns task lookup, stale-drawer checks,
+file/editor handoff, and `OrgBuffer` transactions. Menu drafts expose the same
+exit hooks as workspace drafts so Ctrl-X can account for both. No Org policy
+is added to `menu` or `textbuffer`.
+
 ## Dependency inspection
 
 `orglib.outline` supplies generic read-only `OutlineEntry` values through

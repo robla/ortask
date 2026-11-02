@@ -8168,7 +8168,8 @@ def _metadata_workspace(tmp_path: Path, monkeypatch, task_id: str):
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_more_properties_opens_editor_at_the_drawer(tmp_path: Path, monkeypatch) -> None:
+def test_more_properties_opens_compact_editor_with_external_shortcut(tmp_path: Path, monkeypatch) -> None:
+    # Healthy properties open as fields; e hands off at the selected property.
     view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
     assert view.focus_targets[4].text == "Prose one"
 
@@ -8180,8 +8181,12 @@ def test_more_properties_opens_editor_at_the_drawer(tmp_path: Path, monkeypatch)
     assert more.rows[1].text == "DEADLINE: <2026-11-02 Mon>"
 
     more.on_result(session, menu.MenuResult("select", 0))
-    assert opened == [4]
-    assert session.popped == 1
+    assert opened == []
+    properties = session.pushed[-1]
+    assert properties.rows[0].status == "ID"
+    properties.on_result(session, menu.MenuResult("external", 0))
+    assert opened == [5]
+    assert session.popped == 2
     assert isinstance(session.replaced[0], menu.WorkspaceView)
     assert org_file.read_text(encoding="utf-8") == METADATA_FIXTURE
 
@@ -8206,6 +8211,7 @@ def test_more_properties_without_a_drawer_opens_at_the_heading(
     view.on_activate(session, 2)
     assert session.pushed[0].rows[0].text.startswith("[none] ")
     session.pushed[0].on_result(session, menu.MenuResult("select", 0))
+    session.pushed[-1].on_result(session, menu.MenuResult("external", None))
     assert opened == [11]
 
 
@@ -8242,7 +8248,8 @@ def test_more_properties_with_dirty_fields_resolves_them_first(
     view.on_activate(session, 2)
     session.pushed[0].on_result(session, menu.MenuResult("select", 0))
     assert opened == []
-    warning = session.pushed[1]
+    session.pushed[-1].on_result(session, menu.MenuResult("external", None))
+    warning = session.pushed[-1]
     assert [row.status for row in warning.rows] == ["SAVE", "CONTINUE", "DISCARD"]
 
     warning.on_result(session, menu.MenuResult("select", 1))
@@ -8260,7 +8267,7 @@ def test_more_properties_with_dirty_fields_resolves_them_first(
     ("task_lines", "keys", "expected"),
     [
         # Back up from Title to More…, open it, then choose Properties.
-        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\r\r", 2),
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\r\re", 3),
         # A broken drawer adds the Continue step, then opens at the problem.
         (":PROPERTIES:\n:ID: a\nProse\n", "\r\x1b[Z\r\r\r", 2),
     ],

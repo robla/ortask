@@ -55,7 +55,7 @@ lines do not clutter =Body= or collide with structured property edits, while
 keeping raw =:PROPERTIES:= viewing and editing accessible as a power-user
 feature via a child subscreen. The drawer split is =t0016.5.1=; tag editing
 remains here.
-**** TODO t0016.5.1 Separate the property drawer from Body, with a raw Properties screen
+**** DONE t0016.5.1 Separate the property drawer from Body, with a raw Properties screen
 :PROPERTIES:
 :ID: ortask-t0016.5.1
 :END:
@@ -72,6 +72,14 @@ First version (Claude, 2026-11-01, at RobLa's direction): =Body= is prose only,
 and =More…= → =Properties= opens the external editor at the drawer, or at a parse
 error after a "Continue?" prompt. Left open on purpose: RobLa wants a proper
 property editor after this.
+Completed (Codex, 2026-11-01): =Properties= now opens an ordered key/value
+editor with add, edit, rename, remove, Apply/Cancel, and =e= for external editing
+at the selected property. Drafts join global-exit checks; Apply stages one
+transaction while preserving Body drafts. Malformed drawers retain external
+repair. Generic UI and Org patching are separate; header-format support remains
+future work. User authorization: compact key/value editor plus external-editor
+keystroke, 2026-11-01 conversation.
+
 *** TODO [#B] t0016.6 Add workspace terminal, safety, and performance coverage
 Cover long bodies and subtask lists, narrow and resized terminals, focus,
 Help, cancellation, save/discard/recovery, and PTY lifecycle behavior.
