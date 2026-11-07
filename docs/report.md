@@ -14,3 +14,8 @@ The first useful version should summarize explicitly selected Org files across
 projects; broader aggregation belongs outside ortask. Source selection, output
 format, and adapters remain to be designed; this note does not specify an
 implemented command.
+
+Answer (RobLa): the future interface to my broader desktop ecosystem
+should be a "--json" switch, at least at first.  Later, it may be
+handy for this to be a library with stable interfaces, but ortask.py
+isn't at that level of maturity yet.
