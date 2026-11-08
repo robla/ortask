@@ -89,6 +89,68 @@ divided into four concrete deliverables:
    structured `status` (`"ok"`, `"no_task_file"`, `"empty"`, `"error"`) beside
    `warning`, and the shared task record shape above.
 
+## What TODO.sh does today (observed, Claude)
+
+`~/bin/TODO.sh` is a 16-line `sh` script (symlink into `nowtools`). It reads
+**no Org files**. It prints the section of `${ZIMDIR}/TODO.txt` between
+`====== TODO ======` and `* ENDHIGHPRIORITY`, a `file://` link back to that
+page, and `THISWEEK: 26W45` (`date +'%gW%V'`), all through `less -F`. It also
+sets `globaltodo` and `journaltxt` (`Journal/<year>/Week_<NN>.txt`) but never
+uses them.
+
+So "parity" with TODO.sh means two things: a **high-priority list** with a link
+to its source, and **this week's** marker. The Org equivalents already exist in
+ortask's format: `[#A]` priority cookies and `tw26W45` weekly tasks. Org is an
+additional source, not a replacement for the zim page, and nothing in today's
+TODO.sh depends on `t0008`.
+
+## Review and developer-ready plan (Recommendation, Claude)
+
+Gemini's gap audit checks out against the code, with two additions:
+
+- **A file with zero parseable tasks also breaks JSON** (`ortask.py:83-85`):
+  `no tasks found` on stderr, exit 1, empty stdout. For an aggregator,
+  "readable but empty" should be `[]` and exit 0. Only an unreadable or
+  unresolvable file should exit nonzero.
+- **`docs/extensions.md` says "Empty is not an error ... exits 0 with no
+  output."** That is right for JSONL (`ort log`) and wrong for a JSON array.
+  The doc should say that `list` emits `[]`.
+
+t0058 is not developer-ready as one task: it mixes a small, well-defined
+producer fix in this repo with an aggregator whose content is undecided and
+which lives elsewhere. Splitting it makes the first part ready today:
+
+1. **t0058.1 — `ort list --json` is a reliable producer** (ready; nothing
+   blocks it).
+   - `--json` as an alias for `--format json` on `ort list`, `ort info`,
+     `ort log`, `pmgr list`, `pmgr info`, `pmgr log`.
+   - `ort list --json` always prints a valid JSON array on stdout when the file
+     is readable: `[]` for no tasks or no matches, exit 0, nothing on stderr.
+   - Task records add `priority` (`"A"`/`"B"`/`"C"`/`null`), `tags` (always a
+     list), and `line` (1-based). Existing fields keep their names and
+     meaning, so `schema` does not change. Working default (Claude): always
+     emit `subtasks`, as `[]` when empty, so `jq '.[].subtasks[]'` never hits
+     `null`. This is additive.
+   - Spec in `docs/ortask.md`; the `[]` rule in `docs/extensions.md`.
+   - Tests: `[]` on an all-DONE file and on a heading-free file; the new fields
+     with and without priority/tags; `--json` and `--format json` give
+     identical output.
+2. **t0058.2 — `pmgr list --json` uses the same task record** (ready after
+   .1). `summarize_projects()` builds root tasks through the same
+   record function as `ort` (without subtasks), and adds a `status` field
+   (`ok`, `no_task_file`, `empty`, `unreadable`, `broken`, `duplicate_ids`)
+   beside the free-text `warning`. Project `priority`/`description` from
+   `projects.org` can ride along, since `t0035.1` already parses them.
+3. **t0058.3 — the report itself, outside this repo** (blocked on question 5).
+   A script in `nowtools`, beside TODO.sh, that calls
+   `pmgr list --json` to enumerate projects, `ort --file F list --json` for
+   detail, and keeps reading the zim page as it does now. Filtering
+   (`priority == "A"`, current `tw` week) happens in the consumer, which keeps
+   ortask from growing report-specific flags.
+
+Out of scope for t0058, deliberately: `dependency_status` in JSON (not needed
+for parity; add it under `t0056` when wanted), and `t0008` (see question 4).
+
 ## Open questions
 
 Each question below notes whether it blocks implementation of `t0058` and
@@ -106,7 +168,10 @@ not `--json` producer work.)*
   documented schema in `docs/ortask.md` and `docs/projmgr.md`, keeping the
   multi-source `TODO.sh` aggregator in its own desktop script/repo as stated in
   the Goal.
-- **Recommendation (Claude):**
+- **Recommendation (Claude):** Agree with Gemini. Close t0058 when the
+  producer subtasks (.1, .2 above) ship and the aggregator exists elsewhere;
+  TODO.sh already lives in `nowtools`, which is the natural home for its
+  replacement.
 - **Recommendation (Codex):**
 - **Answer (RobLa):**
 
@@ -123,7 +188,11 @@ object or per-item `"file"` field.)*
   Keep `ort list --json` as a top-level JSON array for backward compatibility,
   or add `"file"` / `"line"` on each task object so standalone `ort list --json`
   records remain self-identifying when concatenated across files with `jq`.
-- **Recommendation (Claude):**
+- **Recommendation (Claude):** Both, with `pmgr` for enumeration and `ort` for
+  detail. Keep `ort list --json` a bare array: an envelope breaks every current
+  consumer, and `list` output has no `schema` field to announce that. Skip a
+  per-task `file` too. The caller passed `--file`, and `ort info --json` already
+  reports the resolved path. Add `line`, which the caller cannot know.
 - **Recommendation (Codex):**
 - **Answer (RobLa):**
 
@@ -136,7 +205,10 @@ emits the full nested `subtasks` tree (`--root-only` restricts it). What should
 - **Recommendation (Gemini):** Include `subtasks` (or an `open_subtasks` count
   on top-level items, with full `subtasks` when `--verbose` is passed) so an
   open subtask under an open parent is not invisible in the cross-project summary.
-- **Recommendation (Claude):**
+- **Recommendation (Claude):** Leave `pmgr list --json` root-level. The
+  consumer gets depth from `ort --file F list --json`, using the `file` each
+  project record already carries. That avoids a second tree builder in
+  `manager.py`. If a count is wanted, `open_subtasks` is cheap and additive.
 - **Recommendation (Codex):**
 - **Answer (RobLa):**
 
@@ -149,6 +221,24 @@ without `ortask` IDs)? *(Blocks replacing `TODO.sh` if target files lack IDs.)*
 - **Recommendation (Gemini):** Implement the `--json` improvements now with
   `"id": string | null` permitted in the schema, so `t0008` can later populate
   `"id": null` for unnumbered `TODO` headings without a schema break.
-- **Recommendation (Claude):**
+- **Recommendation (Claude):** Not blocking. Today's TODO.sh reads only the
+  zim page (see "What TODO.sh does today"), so no ID-less Org file is in scope
+  for parity. Allowing `"id": null` in the documented schema now is still
+  sensible, as Gemini says.
+- **Recommendation (Codex):**
+- **Answer (RobLa):**
+
+### 5. What the first report shows
+
+Is parity enough for the first version: today's high-priority zim list, plus
+`[#A]` open Org tasks across registered projects, plus this week's `tw` task
+and its open subtasks? Or should the first version group all open work by
+project (Codex's original proposal)? *(Blocks t0058.3 only; t0058.1 and .2 do
+not depend on it.)*
+
+- **Recommendation (Claude):** Parity first. It is the smallest report that
+  can actually retire TODO.sh, and it needs only fields t0058.1 adds.
+  Grouping by project is easy to add later from the same JSON.
+- **Recommendation (Gemini):**
 - **Recommendation (Codex):**
 - **Answer (RobLa):**
