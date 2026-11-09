@@ -173,7 +173,7 @@ not `--json` producer work.)*
   TODO.sh already lives in `nowtools`, which is the natural home for its
   replacement.
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):** aggregate elsewhere.  This report will only be a report from stuff ortask.py manages.
 
 ### 2. Primary Org entry point: per-file `ort` vs. registry `pmgr`
 
@@ -194,7 +194,7 @@ object or per-item `"file"` field.)*
   per-task `file` too. The caller passed `--file`, and `ort info --json` already
   reports the resolved path. Add `line`, which the caller cannot know.
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):**: I'm not sure I understand what Gemini and Claude are suggesting.  The enumeration of org files seems like job for pmgr, but I'm not sure exactly how to add it there.
 
 ### 3. Subtask depth in `pmgr list --json`
 
@@ -210,7 +210,7 @@ emits the full nested `subtasks` tree (`--root-only` restricts it). What should
   project record already carries. That avoids a second tree builder in
   `manager.py`. If a count is wanted, `open_subtasks` is cheap and additive.
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):** Pick something reasonably simple until I explicitly ask for it.
 
 ### 4. Unnumbered Org headings (`t0008` dependency)
 
@@ -226,7 +226,7 @@ without `ortask` IDs)? *(Blocks replacing `TODO.sh` if target files lack IDs.)*
   for parity. Allowing `"id": null` in the documented schema now is still
   sensible, as Gemini says.
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):** let's block on t0008.
 
 ### 5. What the first report shows
 
@@ -241,4 +241,4 @@ not depend on it.)*
   Grouping by project is easy to add later from the same JSON.
 - **Recommendation (Gemini):**
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):** I'm not even asking for parity.  Proceed as if I'm going to stop doing task tracking anywhere else immediately.
