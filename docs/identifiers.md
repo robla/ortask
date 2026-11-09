@@ -8,7 +8,9 @@ discussion of November 2026, including his 2026-11-08 instructions on `tc`
 suffixes, hyphenated prefixes, and the resolved questions at the end of this
 document. Other rules below are **working defaults** (attributed to Codex,
 Claude, or Gemini) selected to make implementation possible, not recorded
-approvals. They do not block implementation unless RobLa changes them.
+approvals. They do not block implementation unless RobLa changes them. Where a review
+recommendation below narrows an earlier working default, the review
+recommendation takes precedence; the earlier attribution is retained.
 
 ## DESCRIPTION
 
@@ -43,16 +45,16 @@ followed by dotted numeric child components, such as `.1.2`.
 
 The hyphen also keeps ordinary words out of the identifier grammar: without it,
 `th` plus hex would match the word "the". For transient CLI addressing by source
-line, commands also accept `lDDDD` (see ADDRESSING AND DISPLAY); `lDDDD` is a
+line, commands also accept `lLINE` (see ADDRESSING AND DISPLAY); `lLINE` is a
 CLI selector only and is never parsed as a heading identifier in an Org file.
 
 ### Timestamp identifiers (`tb-`, `tc-`)
 
 The timestamp part follows b1060time exactly: `YYYYMMDD`, then `-`, then one
 base60 character each for hour, minute, and second. The base60 alphabet is
-`0-9` (0–9), `A-Z` (10–35), `a-x` (36–59). In b1060time the `-` is the
-timezone marker and means UTC, which is its only valid value; the date is
-therefore the UTC date too. An edit at 22:20 PST on 2026-11-08 produces
+`0-9` (0–9), `A-Z` (10–35), `a-x` (36–59). The `-` separates date and time; the local b1060time implementation uses
+`time.gmtime`, so both date and time are UTC. This spec accepts no other
+separator or timezone offset. An edit at 22:20:02 PST on 2026-11-08 produces
 `tb-20261109-6K2`. ortask accepts only `-` there.
 
 The optional suffix is `-` followed by the microseconds within that second,
@@ -68,7 +70,7 @@ the microsecond suffix from the same clock reading. If that too occurs, take a
 fresh clock reading and retry. This keeps a batch of assignments within one
 second distinct without inventing future timestamps.
 
-Generation checks local uniqueness only; no form guarantees uniqueness across
+Timestamp generation checks local uniqueness only; no form guarantees uniqueness across
 independently edited copies.
 
 ## ORG REPRESENTATION
@@ -115,7 +117,8 @@ same comparison.
 Internally, every task has a document-local identity independent of either
 identifier. Use an opaque session key mapped to its source span and buffer
 revision. Retain keys across ortask-controlled patches; after an external
-reload, revalidate or discard stale selections and drafts. A line number alone
+reload, revalidate selection bindings and retain dirty drafts for recovery
+rather than silently discarding user edits (Codex review clarification). A line number alone
 is not a persistent identity. Do not collapse tasks into an ID-keyed dictionary.
 
 Lists and project counts include unnumbered and clashing tasks. Show an
@@ -132,20 +135,23 @@ it never selects the first match. Interactive selection addresses a specific
 heading through its session key.
 
 **Decision (RobLa, 2026-11-08):** ID-addressed CLI commands (`ort show`,
-`ort done`, `ort open`, `ort archive`, `ort add --parent`) also accept `lDDDD`,
-where `l` is a line-number selector prefix and `DDDD` is the 1-based line
-number of the task heading (matching `less` and `vi`). Working defaults
-(Gemini): accept `l` followed by one or more digits with optional leading zeros
-(e.g. `l42` or `l0042`, where the integer is `>= 1`), never bare digits without
-`l` (which remain shorthand for `tNNNN`). `lDDDD` is a transient CLI selector
+`ort done`, `ort open`, `ort archive`, `ort add --parent`) also accept `lLINE`,
+where `l` is a line-number selector prefix and `LINE` is the 1-based line
+number of the task heading (matching `less` and `vi`). **Clarification (RobLa, review instruction):** there is no four-digit limit
+and no required zero padding. Working defaults (Gemini, retained by Codex): accept `l` followed by one or more digits with optional leading zeros
+(e.g. `l42`, `l0042`, or `l123456`, where the integer is `>= 1`), never bare digits without
+`l` (which remain shorthand for `tNNNN`). `lLINE` is a transient CLI selector
 only and is never written into a heading or parsed as an in-file identifier, so
 a task title starting with `l10n` or `l3` stays part of the title. If the
 referenced 1-based line is out of range or is not a parsed task heading, the
-command fails as task-not-found (exit `1`). `lDDDD` resolves a specific task
+command fails as task-not-found (exit `1`). `lLINE` resolves a specific task
 line even when that task is unnumbered or shares a clashing heading ID. Read-only
-`ort show lDDDD` does not modify the file; mutating CLI edits (`done`, `open`,
-`add --parent`) on an unnumbered task addressed via `lDDDD` assign a `tb-`
-identifier as part of the edit.
+`ort show lLINE` does not modify the file; mutating CLI edits (`done`, `open`,
+`add --parent`) on an unnumbered task addressed via `lLINE` assign a `tb-`
+identifier as part of the edit. Working default (Codex): resolve selectors once
+against the original input revision before any batch mutation. Reject `l0`,
+negative values, signs, and dotted line selectors. A stale source revision
+requires revalidation rather than reuse of a line number.
 
 JSON uses `"id": null` for a heading without an identifier. Existing string
 IDs retain their meaning. Source line numbers, where exposed, are 1-based;
@@ -232,7 +238,7 @@ Gemini, 2026-11-08):
 - `orglib/syntax.py`: `HEADING_RE` requires an identifier and a title after it.
 - `ortasklib/core.py:199-216`: `normalize_id()` prepends `t` and zero-pads
   `parts[0].zfill(4)` whenever `WEEK_ID_RE` and `NUMERIC_ID_RE` do not match;
-  it must preserve `tb-`, `tc-`, `th-`, and `lDDDD` selectors without mangling
+  it must preserve `tb-`, `tc-`, `th-`, and `lLINE` selectors without mangling
   them (Gemini).
 - Subtrees found by identifier prefix rather than ancestry:
   `ortasklib/tasks.py:150` (`show_lines`), `ortasklib/tasks.py:232-236`
@@ -245,8 +251,8 @@ Gemini, 2026-11-08):
   normalizes), assumes every task on `parent_stack` has a string `tid`, and
   flags unnumbered headings under `* Tasks` as repair problems (Claude, Gemini).
 - `ortasklib/log.py:266-278`: `_record_task_edits()` builds ID-keyed dicts
-  (`{core.canonical_id(item.id): item}`) for `before` and `after`, which raises
-  on `id=None`, collapses clashing IDs, and drops the first-edit activity event
+  (`{core.canonical_id(item.id): item}`) for `before` and `after`, which
+  collapses absent or clashing IDs, and drops the first-edit activity event
   when an unnumbered task receives its `tb-` ID on save (Gemini).
 - `ortasklib/manager.py:2221-2225`: `pmgr list` drops all of a project's tasks
   when it finds a duplicate ID; this spec counts clashing tasks.
@@ -254,7 +260,7 @@ Gemini, 2026-11-08):
 Temporary-fixture tests must cover unnumbered, mixed, and duplicate-ID trees;
 repeated titles; numbered children under unnumbered parents; task scope and
 heading lines inside Org blocks; titles beginning with prefix-like words
-(`the`, `tbd`, `to do`, `l10n`); `lDDDD` CLI addressing for `show`, `done`,
+(`the`, `tbd`, `to do`, `l10n`); `lLINE` CLI addressing for `show`, `done`,
 `open`, `archive`, and `add --parent` (including unnumbered and clashing tasks,
 plus non-task-line errors); counts, filters, sorting, JSON, and optional-package
 UI fallbacks; independent selection/editing of clashing tasks; first-edit event
@@ -264,7 +270,7 @@ encoding of the timestamp and microsecond suffix; guarded repair, subtree
 renumbering, and unresolved references; and exact preservation of unrelated
 source. Existing numeric and weekly-ID behavior must continue to pass.
 
-Deliver t0008 with parsing, browsing, `lDDDD` CLI addressing, source-addressed
+Deliver t0008 with parsing, browsing, `lLINE` CLI addressing, source-addressed
 edits, `tb-` assignment, and the `tc-` repair path together. Update
 command/format documentation when the implementation ships. `ort repair
 --assign-ids` (`t0004`), `to-` generation, automatic `th-` generation, custom
@@ -286,6 +292,7 @@ second stay distinct. Is that right? *(Affects the `tb-` grammar.)*
   to parse and test, and it removes the only case where ortask would knowingly
   create a duplicate.
 - **Answer (RobLa):** Yes
+- **Recommendation (Codex, review):** Yes; use one timestamp grammar for both. Bound retries so a frozen or coarse clock cannot hang an edit (see review notes below).
 
 ### 2. How to request bulk identifier assignment
 
@@ -297,6 +304,7 @@ wanted in t0008 at all, and if so, how is it requested? *(Affects the
   preview, `--dry-run`, and `--force`. It can also wait: assignment on first
   edit covers everyday use.
 - **Answer (RobLa):** "ort repair --assign-ids" would be a good task to have if we don't already have it filed.  However, I want that to assign identifiers based on the last tDDDD number in the file, and use monotonically-increasing integers.  "tc-" would only be used in commands that do conflict resolution.
+- **Recommendation (Codex, review):** Agree with the recorded decision: defer `--assign-ids` to t0004 and keep numeric bulk assignment separate from first-edit timestamps and conflict repair.
 
 ### 3. Headings inside Org blocks
 
@@ -307,6 +315,7 @@ ignore it. *(Affects parsing of files with literal examples.)*
 - **Recommendation (Claude):** Yes, follow Org. A file that Emacs reads
   differently from ortask breaks the "wiki way" promise.
 - **Answer (RobLa):** Yes, follow Org.
+- **Recommendation (Codex, review):** Follow RobLa’s recorded decision consistently in both task and outline parsing; changing only the task parser leaves source spans and dependency resolution inconsistent.
 
 ### 4. Unnumbered tasks from the command line
 
@@ -319,6 +328,7 @@ t0008; matters for t0058, whose report will list `"id": null` tasks.)*
   `ort id LINE` (assign a `tb-` to the task heading at a line) later rather
   than a line-number selector on every command.
 - **Answer (RobLa):** ID-addressed commands should also allow "lDDDD", where "l" is a new prefix, and "DDDD" corresponds to whatever 1-based line numbers (or whatever "less" and "vi" use).
+- **Recommendation (Codex, review):** Use `l` followed by any positive decimal line number, without a width limit or required padding. Keep it a transient selector and resolve it before mutations shift lines.
 
 ### 5. Accept `th-` before anything generates it
 
@@ -329,3 +339,86 @@ Is it worth recognizing now? *(Minor; affects parsing only.)*
   words like "the" out. Recognizing it early means a hand-written `th-`
   identifier already works when generation lands.
 - **Answer (RobLa):** Yes, let's accept it.
+- **Recommendation (Codex, review):** Accept `th-` now without generation. Use exact token matching; do not introduce implicit hash-prefix lookup, which could silently make a reference ambiguous.
+
+## REVIEW NOTES AND REMAINING CHOICES (Codex)
+
+These are proposed implementation clarifications, not new decisions by RobLa.
+The earlier resolved questions have Codex answers above. The issues below are
+flagged explicitly because they change behavior or leave implementation gaps.
+
+### 6. One heading model across parsers
+
+**Finding (Codex):** the accepted block-heading decision differs from
+`orglib/outline.py`, which currently skips block contents. Task parsing alone
+cannot implement that decision consistently with properties and dependencies.
+
+- **Recommendation (Codex):** reconcile both parsers around the recorded
+  decision and add paired fixtures, including escaped `,*` lines. Preserve the
+  decision; do not silently retain contradictory outline behavior.
+- **Answer (RobLa):**
+
+### 7. Timestamp grammar and retry exhaustion
+
+**Finding (Codex):** four base60 microsecond characters can encode values above
+999999. Zero padding preserves ASCII order for equal-width suffixes, but
+optional suffixes and dotted children do not make all identifiers a global
+chronological sort key. Repeated fresh-clock retries can hang indefinitely.
+The separator's timezone meaning is not established by the local Python code;
+that implementation establishes UTC through `time.gmtime`.
+
+- **Recommendation (Codex):** validate calendar dates, hours 0–23, minutes and
+  seconds 0–59, and decoded microseconds 0–999999. Keep Claude's four-character
+  suffix default; its padding applies to microseconds, never line selectors.
+  Describe `-` as the separator and UTC as the timestamp convention. Try at
+  most 100 clock readings; if no unique candidate results, refuse assignment
+  and its associated transaction with a clear retry message, preserving the
+  draft. Do not generate a future timestamp or silently choose `tc-`.
+- **Answer (RobLa):**
+
+### 8. Subtree renumbering boundaries
+
+**Finding (Codex):** the current instruction to renumber a later subtree is
+broader than resolving its clashes. A descendant might have an independent,
+unique identifier, and descendants can themselves have duplicate suffixes.
+
+- **Recommendation (Codex):** plan all changes together. Replace the clashing
+  parent's identifier and rewrite only descendants whose identifiers extend
+  that parent's old identifier, as determined by actual outline ancestry.
+  Preserve independent descendant identifiers. Check the final candidate set
+  under canonical comparison; give any remaining clashing occurrence a fresh
+  `tc-` identifier. Show every affected heading in the preview. Do not treat
+  source-order retention as proof of which historic task owned the identifier.
+- **Answer (RobLa):**
+
+### 9. Archive and no-op assignment
+
+**Finding (Codex):** `archive` accepts line selectors but is omitted from the
+first-edit assignment examples. “Substantive edit” also needs an explicit
+no-op rule.
+
+- **Recommendation (Codex):** assign `tb-` to an unnumbered task moved by
+  archive as part of the guarded source/destination operation, checking the
+  destination for generated-ID collisions too. Preserve existing identifiers
+  on archive. A state command that leaves state unchanged assigns nothing.
+  Adding a child to an unnumbered parent assigns the parent as already stated.
+- **Answer (RobLa):**
+
+### 10. Logging and stale drafts
+
+**Finding (Codex):** comparing before/after snapshots by heading identifier
+cannot reliably track first assignment or duplicate-ID edits. The instruction
+to “discard stale selections and drafts” could also imply losing user work.
+
+- **Recommendation (Codex):** carry session identities through transaction
+  metadata to logging; never infer correspondence from duplicate titles or
+  line numbers after edits. If correspondence is unavailable, record a file
+  operation without inventing task-level changes. Invalidate stale selection
+  bindings, but retain dirty drafts for recovery and explicit reconciliation.
+- **Answer (RobLa):**
+
+The recommendations above are Codex working defaults for implementation;
+blank answer fields do not imply human approval. Numeric-ID overflow beyond
+`t9999` remains outside t0008 and must fail clearly rather than wrap or reuse
+an identifier. Existing explicit heading and Org identifiers remain distinct;
+`lLINE` selectors never become either kind of persistent identifier.
