@@ -5,10 +5,10 @@
 This specifies intended behavior for t0008; it is not a description of the
 current release. Decisions attributed to RobLa come from the identifier
 discussion of November 2026, including his 2026-11-08 instructions on `tc`
-suffixes and hyphenated prefixes. Other rules below are **working defaults**
-(attributed to Codex or Claude) selected to make implementation possible, not
-recorded approvals. They do not block implementation unless RobLa changes them;
-the ones most worth confirming are repeated under OPEN QUESTIONS.
+suffixes, hyphenated prefixes, and the resolved questions at the end of this
+document. Other rules below are **working defaults** (attributed to Codex,
+Claude, or Gemini) selected to make implementation possible, not recorded
+approvals. They do not block implementation unless RobLa changes them.
 
 ## DESCRIPTION
 
@@ -34,15 +34,17 @@ followed by dotted numeric child components, such as `.1.2`.
 
 | Prefix | Form and meaning |
 |---|---|
-| `t` | `t` + exactly four digits (`t0001`–`t9999`), the current grammar. Existing numeric identifiers remain valid and preferred; automatic assignment to an existing unnumbered task uses `tb-` instead. |
-| `tb-` | `tb-YYYYMMDD-hms[-uuuu]`: a [b1060time](https://github.com/robla/base10x60timestamp) timestamp, optionally followed by a microsecond suffix (see below). `tb-20261109-6K2` represents 2026-11-09 06:20:02 UTC. |
+| `t` | `t` + four digits (`t0001`–`t9999`), the current grammar. Existing numeric identifiers remain valid and preferred. Automatic assignment on first edit of an existing unnumbered task uses `tb-`; explicit bulk assignment via `ort repair --assign-ids` (follow-up task `t0004`) assigns monotonically-increasing `tNNNN` integers after the highest `tNNNN` in the file (**Decision, RobLa, 2026-11-08**). |
+| `tb-` | `tb-YYYYMMDD-hms[-uuuu]`: a [b1060time](https://github.com/robla/base10x60timestamp) timestamp, with the microsecond suffix only if needed (**Decision, RobLa, 2026-11-08**). `tb-20261109-6K2` represents 2026-11-09 06:20:02 UTC. |
 | `tc-` | `tc-YYYYMMDD-hms[-uuuu]`: same grammar as `tb-`, assigned only by explicit conflict resolution. **Decision (RobLa, 2026-11-08):** a b1060time timestamp, with the microsecond suffix only if needed. |
-| `th-` | `th-` followed by 1–64 lowercase hexadecimal characters: a hash or abbreviated hash. Working default (Codex): accept these forms but do not generate them in t0008. An identifier is stored once; editing task contents never recomputes it. No Git repository is required. |
+| `th-` | `th-` followed by 1–64 lowercase hexadecimal characters: a hash or abbreviated hash. **Decision (RobLa, 2026-11-08):** accept these forms in t0008, but do not generate them yet. An identifier is stored once; editing task contents never recomputes it. No Git repository is required. |
 | `to-` | Reserved proposal (Codex) for an identifier derived from an existing Org `:ID:`. Encoding is deferred; t0008 neither generates nor recognizes this prefix as an identifier. Existing Org IDs work without it. |
 | `tw` | Existing weekly identifiers, including `tw26W45` and `tw2026w45`, with optional dotted children. Retain existing equivalence of two-/four-digit years and `W`/`w`. |
 
 The hyphen also keeps ordinary words out of the identifier grammar: without it,
-`th` plus hex would match the word "the".
+`th` plus hex would match the word "the". For transient CLI addressing by source
+line, commands also accept `lDDDD` (see ADDRESSING AND DISPLAY); `lDDDD` is a
+CLI selector only and is never parsed as a heading identifier in an Org file.
 
 ### Timestamp identifiers (`tb-`, `tc-`)
 
@@ -59,12 +61,12 @@ characters, zero-padded, so identifiers from the same second sort
 chronologically in plain ASCII order. 123456 µs is `0YHa`, giving
 `tc-20261109-6K2-0YHa`.
 
-Generation (working default, Claude, applying RobLa's `tc` rule to `tb` as
-well): use the plain second-resolution form. If that identifier already occurs
-in the document, or earlier in the same operation, add the microsecond suffix
-from the same clock reading. If that too occurs, take a fresh clock reading and
-retry. This keeps a batch of assignments within one second distinct without
-inventing future timestamps.
+Generation (**Decision, RobLa, 2026-11-08**, confirming Claude's recommendation
+for both `tb-` and `tc-`): use the plain second-resolution form. If that
+identifier already occurs in the document, or earlier in the same operation, add
+the microsecond suffix from the same clock reading. If that too occurs, take a
+fresh clock reading and retry. This keeps a batch of assignments within one
+second distinct without inventing future timestamps.
 
 Generation checks local uniqueness only; no form guarantees uniqueness across
 independently edited copies.
@@ -88,11 +90,11 @@ Retain the existing supported states and task scope: use the `* Tasks`
 subtree when present, otherwise the whole file. Custom keyword support is
 outside t0008.
 
-Working default (Claude): a column-0 heading line is a heading even inside
-`#+begin_`…`#+end_`, as in Org itself (which escapes such lines in blocks as
-`,*`) and as in ortask's current task parser. This revises Codex's earlier
-"ignore heading-like text in Org blocks", which would have been both new
-behavior and a departure from Org. See open question 3.
+**Decision (RobLa, 2026-11-08, confirming Claude's recommendation):** a
+column-0 heading line is a heading even inside `#+begin_`…`#+end_`, as in Org
+itself (which escapes such lines in blocks as `,*`) and as in ortask's current
+task parser. This revises Codex's earlier "ignore heading-like text in Org
+blocks", which would have been both new behavior and a departure from Org.
 
 Heading identifiers and Org `:ID:` properties are separate references.
 Preserve existing Org IDs verbatim. When a persistent Org ID is needed, retain
@@ -127,9 +129,23 @@ Sorting has a source-order tiebreaker and accepts absent IDs.
 Existing CLI commands that take an identifier require exactly one match.
 An ambiguous lookup reports candidate lines and refuses the operation;
 it never selects the first match. Interactive selection addresses a specific
-heading through its session key. No new persistent line-number identifier or
-CLI selector syntax is required for t0008; as a consequence, a task without an
-identifier can be edited only in `orti` until one is assigned (open question 4).
+heading through its session key.
+
+**Decision (RobLa, 2026-11-08):** ID-addressed CLI commands (`ort show`,
+`ort done`, `ort open`, `ort archive`, `ort add --parent`) also accept `lDDDD`,
+where `l` is a line-number selector prefix and `DDDD` is the 1-based line
+number of the task heading (matching `less` and `vi`). Working defaults
+(Gemini): accept `l` followed by one or more digits with optional leading zeros
+(e.g. `l42` or `l0042`, where the integer is `>= 1`), never bare digits without
+`l` (which remain shorthand for `tNNNN`). `lDDDD` is a transient CLI selector
+only and is never written into a heading or parsed as an in-file identifier, so
+a task title starting with `l10n` or `l3` stays part of the title. If the
+referenced 1-based line is out of range or is not a parsed task heading, the
+command fails as task-not-found (exit `1`). `lDDDD` resolves a specific task
+line even when that task is unnumbered or shares a clashing heading ID. Read-only
+`ort show lDDDD` does not modify the file; mutating CLI edits (`done`, `open`,
+`add --parent`) on an unnumbered task addressed via `lDDDD` assign a `tb-`
+identifier as part of the edit.
 
 JSON uses `"id": null` for a heading without an identifier. Existing string
 IDs retain their meaning. Source line numbers, where exposed, are 1-based;
@@ -143,15 +159,20 @@ such files, and the `no parseable tasks found` warning disappears for them.
 ## ASSIGNMENT
 
 Working default (Codex): assign a `tb-` identifier when the user first applies
-a substantive ortask edit to an unnumbered task, or explicitly requests missing
-identifier assignment. Browsing, reports, external-editor launch, canceled
-edits, and unchanged saves do not assign identifiers. Existing numbered-task
-creation continues to use its current allocation rules.
+a substantive ortask edit to an unnumbered task. Browsing, reports,
+external-editor launch, canceled edits, and unchanged saves do not assign
+identifiers. Existing numbered-task creation (`ort add`) continues to use its
+current `tNNNN` allocation rules.
 
-Working default (Claude): a missing identifier is never a problem for
+Working default (Claude): a missing identifier is never a problem for plain
 `ort repair`. It does not count toward exit status 2, and plain `ort repair`
-does not number headings. Bulk assignment needs a separate explicit request,
-whose spelling is open question 2.
+does not number headings.
+
+**Decision (RobLa, 2026-11-08):** explicit bulk assignment will be requested via
+`ort repair --assign-ids` (tracked as follow-up task `t0004` rather than blocking
+`t0008`), and must assign monotonically-increasing `tNNNN` identifiers starting
+after the last `tNNNN` number in the file (and its archive), rather than `tb-`
+or `tc-`. `tc-` is used only in commands that perform conflict resolution.
 
 Generate the UTC timestamp when applying the edit and insert the identifier
 in the heading. Include assignment and the requested edit in one undoable
@@ -205,42 +226,55 @@ lookups for selected tasks, and edit targets off assumptions of unique heading
 IDs. Commands addressed by ID retain their uniqueness checks. Existing Org-ID
 ambiguity continues to produce unevaluated dependency status.
 
-Known code sites that assume what this spec removes (observed, Claude,
-2026-11-08):
+Known code sites that assume what this spec removes (observed, Claude and
+Gemini, 2026-11-08):
 
 - `orglib/syntax.py`: `HEADING_RE` requires an identifier and a title after it.
+- `ortasklib/core.py:199-216`: `normalize_id()` prepends `t` and zero-pads
+  `parts[0].zfill(4)` whenever `WEEK_ID_RE` and `NUMERIC_ID_RE` do not match;
+  it must preserve `tb-`, `tc-`, `th-`, and `lDDDD` selectors without mangling
+  them (Gemini).
 - Subtrees found by identifier prefix rather than ancestry:
-  `ortasklib/tasks.py:150` (`show_lines`), `ortasklib/tasks.py:786`,
-  `ortasklib/taskui.py:590`.
-- `ortasklib/tasks.py:1298`: `repair`'s duplicate check compares raw strings,
-  so `tw26W45` and `tw2026w45` are not caught; `manager.summarize_projects`
-  normalizes. Both must use the same comparison.
+  `ortasklib/tasks.py:150` (`show_lines`), `ortasklib/tasks.py:232-236`
+  (`add_task` `--parent` insertion point, Gemini), `ortasklib/tasks.py:786`
+  (`change_subtree_state`), `ortasklib/taskui.py:590`.
+- `ortasklib/tasks.py:300-316`: `change_text()` re-matches `HEADING_RE` with a
+  mandatory `id` group (Gemini).
+- `ortasklib/tasks.py:1298-1324`: `find_repair_problems()` compares raw ID
+  strings (missing `tw26W45` vs. `tw2026w45`, which `manager.summarize_projects`
+  normalizes), assumes every task on `parent_stack` has a string `tid`, and
+  flags unnumbered headings under `* Tasks` as repair problems (Claude, Gemini).
+- `ortasklib/log.py:266-278`: `_record_task_edits()` builds ID-keyed dicts
+  (`{core.canonical_id(item.id): item}`) for `before` and `after`, which raises
+  on `id=None`, collapses clashing IDs, and drops the first-edit activity event
+  when an unnumbered task receives its `tb-` ID on save (Gemini).
 - `ortasklib/manager.py:2221-2225`: `pmgr list` drops all of a project's tasks
   when it finds a duplicate ID; this spec counts clashing tasks.
 
 Temporary-fixture tests must cover unnumbered, mixed, and duplicate-ID trees;
 repeated titles; numbered children under unnumbered parents; task scope and
 heading lines inside Org blocks; titles beginning with prefix-like words
-(`the`, `tbd`, `to do`); counts, filters, sorting, JSON, and optional-package
-UI fallbacks; independent selection/editing of clashing tasks; canceled edits
-and stale drafts; several assignments within one second, which must produce
-distinct identifiers; base60 encoding of the timestamp and microsecond suffix;
-guarded repair, subtree renumbering, and unresolved references; and exact
-preservation of unrelated source. Existing numeric and weekly-ID behavior must
-continue to pass.
+(`the`, `tbd`, `to do`, `l10n`); `lDDDD` CLI addressing for `show`, `done`,
+`open`, `archive`, and `add --parent` (including unnumbered and clashing tasks,
+plus non-task-line errors); counts, filters, sorting, JSON, and optional-package
+UI fallbacks; independent selection/editing of clashing tasks; first-edit event
+logging when `tb-` is assigned; canceled edits and stale drafts; several
+assignments within one second, which must produce distinct identifiers; base60
+encoding of the timestamp and microsecond suffix; guarded repair, subtree
+renumbering, and unresolved references; and exact preservation of unrelated
+source. Existing numeric and weekly-ID behavior must continue to pass.
 
-Deliver t0008 with parsing, browsing, source-addressed edits, `tb-`
-assignment, and the `tc-` repair path together. Update command/format
-documentation when the implementation ships. `to-` generation, automatic
-`th-` generation, custom task states, and cross-file identity reconciliation
-are deferred. t0008 remains open until implementation and verification are
-complete.
+Deliver t0008 with parsing, browsing, `lDDDD` CLI addressing, source-addressed
+edits, `tb-` assignment, and the `tc-` repair path together. Update
+command/format documentation when the implementation ships. `ort repair
+--assign-ids` (`t0004`), `to-` generation, automatic `th-` generation, custom
+task states, and cross-file identity reconciliation are deferred. t0008 remains
+open until implementation and verification are complete.
 
-## OPEN QUESTIONS
+## RESOLVED QUESTIONS (2026-11-08)
 
-None of these blocks starting the parser work. Each lists a recommendation;
-the working default in the body above applies until RobLa answers. Other
-models: add a `- **Recommendation (Model):**` line above RobLa's answer line.
+RobLa's answers below are incorporated into the specification sections above
+and retained here as decision provenance.
 
 ### 1. Microsecond suffix for `tb-` too
 
