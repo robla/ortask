@@ -4,8 +4,9 @@
 
 This specifies intended behavior for t0008; it is not a description of the
 current release. Decisions attributed to RobLa come from the identifier
-discussion of November 2026, including his 2026-11-08 instructions on `tc`
-suffixes, hyphenated prefixes, and the answered questions in OPEN QUESTIONS
+discussion of November 2026, including the 2026-11-08 instructions on
+hyphenated prefixes, the 2026-11-09 instructions on the `tc-` form and on
+`:ID:` values, and the answered questions in OPEN QUESTIONS
 at the end of this document. Other rules below are **working defaults** (attributed to Codex,
 Claude, or Gemini) selected to make implementation possible, not recorded
 approvals. They do not block implementation unless RobLa changes them. Where a review
@@ -38,7 +39,7 @@ followed by dotted numeric child components, such as `.1.2`.
 |---|---|
 | `t` | `t` + four digits (`t0001`–`t9999`), the current grammar. Existing numeric identifiers remain valid and preferred. Automatic assignment on first edit of an existing unnumbered task uses `tb-`; explicit bulk assignment via `ort repair --assign-ids` (follow-up task `t0004`) assigns monotonically-increasing `tNNNN` integers after the highest `tNNNN` in the file (**Decision, RobLa, 2026-11-08**). |
 | `tb-` | `tb-YYYYMMDD-hms[-uuuu]`: a [b1060time](https://github.com/robla/base10x60timestamp) timestamp, with the microsecond suffix only if needed (**Decision, RobLa, 2026-11-08**). `tb-20261109-6K2` represents 2026-11-09 06:20:02 UTC. |
-| `tc-` | `tc-YYYYMMDD-hms[-uuuu]`: same grammar as `tb-`, assigned only by explicit conflict resolution. **Decision (RobLa, 2026-11-08):** a b1060time timestamp, with the microsecond suffix only if needed. |
+| `tc-` | `tc-RRRRR-OLD`: five random base60 characters, then the clashing identifier without its leading `t`. `t0060` becomes, for example, `tc-3Kx9a-0060`. Assigned only by explicit conflict resolution. **Decision (RobLa, 2026-11-09)**, replacing the 2026-11-08 timestamp form; see Conflict identifiers. |
 | `th-` | `th-` followed by 1–64 lowercase hexadecimal characters: a hash or abbreviated hash. **Decision (RobLa, 2026-11-08):** accept these forms in t0008, but do not generate them yet. An identifier is stored once; editing task contents never recomputes it. No Git repository is required. |
 | `to-` | Reserved proposal (Codex) for an identifier derived from an existing Org `:ID:`. Encoding is deferred; t0008 neither generates nor recognizes this prefix as an identifier. Existing Org IDs work without it. |
 | `tw` | Existing weekly identifiers, including `tw26W45` and `tw2026w45`, with optional dotted children. Retain existing equivalence of two-/four-digit years and `W`/`w`. |
@@ -48,7 +49,7 @@ The hyphen also keeps ordinary words out of the identifier grammar: without it,
 line, commands also accept `lLINE` (see ADDRESSING AND DISPLAY); `lLINE` is a
 CLI selector only and is never parsed as a heading identifier in an Org file.
 
-### Timestamp identifiers (`tb-`, `tc-`)
+### Timestamp identifiers (`tb-`)
 
 The timestamp part follows b1060time exactly: `YYYYMMDD`, then `-`, then one
 base60 character each for hour, minute, and second. The base60 alphabet is
@@ -61,10 +62,11 @@ The optional suffix is `-` followed by the microseconds within that second,
 0–999999, in the same base60 alphabet. Working default (Claude): always four
 characters, zero-padded, so identifiers from the same second sort
 chronologically in plain ASCII order. 123456 µs is `0YHa`, giving
-`tc-20261109-6K2-0YHa`.
+`tb-20261109-6K2-0YHa`.
 
-Generation (**Decision, RobLa, 2026-11-08**, confirming Claude's recommendation
-for both `tb-` and `tc-`): use the plain second-resolution form. If that
+Generation (**Decision, RobLa, 2026-11-08**, confirming Claude's recommendation;
+it covered `tc-` too until the 2026-11-09 change below, and RobLa has since
+questioned the microsecond suffix, see open question 11): use the plain second-resolution form. If that
 identifier already occurs in the document, or earlier in the same operation, add
 the microsecond suffix from the same clock reading. If that too occurs, take a
 fresh clock reading and retry. This keeps a batch of assignments within one
@@ -72,6 +74,44 @@ second distinct without inventing future timestamps.
 
 Timestamp generation checks local uniqueness only; no form guarantees uniqueness across
 independently edited copies.
+
+### Conflict identifiers (`tc-`)
+
+**Decision (RobLa, 2026-11-09):** a `tc-` identifier is `tc-`, a random
+base60 number, `-`, and the clashing identifier with its leading `t` removed.
+Five base60 digits are enough. RobLa chose random numbers over b1060time
+timestamps, wanting an identifier that is short-ish but almost certain to be
+unique. RobLa accepts that disambiguating a `tb-` identifier gives a long result,
+such as `tc-3Kx9a-b-20261109-6K2`, expecting that case to be rare.
+
+| Clashing identifier | Example `tc-` identifier |
+|---|---|
+| `t0060` | `tc-3Kx9a-0060` |
+| `t0060.1` | `tc-3Kx9a-0060.1` |
+| `tw26W45` | `tc-3Kx9a-w26W45` |
+| `tb-20261109-6K2` | `tc-3Kx9a-b-20261109-6K2` |
+
+Working defaults (Claude):
+
+- **Fixed width.** The random part is always five characters from the base60
+  alphabet above, zero-padded, drawn uniformly from 0 to 60⁵ − 1
+  (777,599,999) with a cryptographic source (Python's
+  `secrets.randbelow(60**5)`). Because the alphabet has no `-`, the five
+  characters and the following `-` always parse unambiguously.
+- **Recognition.** `tc-RRRRR-OLD` is an identifier only when `t` + `OLD` is
+  itself a recognized identifier. A `tc-` identifier that clashes again
+  therefore nests (`tc-Ab12z-c-3Kx9a-0060`); that is expected to be rarer
+  still. `OLD` keeps the clashing token verbatim, and `tc-` identifiers are
+  compared exactly, with no weekly normalization inside them.
+- **Uniqueness.** Only `tc-` identifiers made from the same old identifier can
+  collide, and few tasks ever share one. Two such draws collide about once in
+  777.6 million. Generation still checks the document and the operation's
+  other candidates, drawing again on a collision. Retries need no clock, so
+  they cannot stall.
+- **Children.** When a parent clashes, its affected children take the new
+  parent identifier plus their `.N`, so `t0060.1` under the renamed parent
+  becomes `tc-3Kx9a-0060.1`. That reads the same as the child of
+  `tc-3Kx9a-0060` and as the old `0060.1` with `t` removed.
 
 ## ORG REPRESENTATION
 
@@ -99,7 +139,15 @@ task parser. This revises Codex's earlier "ignore heading-like text in Org
 blocks", which would have been both new behavior and a departure from Org.
 
 Heading identifiers and Org `:ID:` properties are separate references.
-Preserve existing Org IDs verbatim. When a persistent Org ID is needed, retain
+**Decision (RobLa, 2026-11-09):** treat `:ID:` as distinct from the heading
+identifier, but use the same value for both when that is not obnoxious. One
+difference in scope matters here: a heading identifier only has to be unique
+within its document, while Org's `org-id` expects an `:ID:` to be unique
+across every file Emacs knows. Working default (Claude), until open question 12
+is answered: a `tNNNN` or `tw` identifier keeps the project-prefixed form
+below (`ortask-t0060`), since a bare `t0060` would collide across projects;
+a `tc-` identifier may be used as the `:ID:` unchanged. Preserve existing Org
+IDs verbatim. When a persistent Org ID is needed, retain
 [the readable-ID policy](dependencies.md#org-id-format): initially use
 `<project-or-directory-prefix>-<heading-identifier>` (for example
 `ortask-tb-20261109-6K2`), then preserve it through heading renames and moves.
@@ -207,7 +255,8 @@ exact affected headings and proposed replacements before writing, using the
 existing confirmation, `--dry-run`, and `--force` conventions.
 
 Working default (Codex): retain the first occurrence in source order and give
-each later occurrence a fresh `tc-` identifier. The preview states which task
+each later occurrence a fresh `tc-` identifier (see Conflict identifiers).
+The preview states which task
 keeps the original; changing that choice requires a revised plan. Apply only
 against the document revision inspected by the plan. Recheck uniqueness before
 committing the bounded, atomic file update.
@@ -215,7 +264,7 @@ committing the bounded, atomic file update.
 A clash on a parent identifier also affects its children: `t0060` and
 `t0060.1` under the second `t0060` both need new identifiers. Working default
 (Claude): renumber the later subtree together, so its children become
-`tc-….1` and so on, keeping the subtree's internal structure.
+`tc-3Kx9a-0060.1` and so on, keeping the subtree's internal structure.
 
 Do not rewrite Org IDs merely because heading identifiers clash. Update a
 structured reference only when its target is unambiguous. Leave ambiguous
@@ -266,7 +315,9 @@ plus non-task-line errors); counts, filters, sorting, JSON, and optional-package
 UI fallbacks; independent selection/editing of clashing tasks; first-edit event
 logging when `tb-` is assigned; canceled edits and stale drafts; several
 assignments within one second, which must produce distinct identifiers; base60
-encoding of the timestamp and microsecond suffix; guarded repair, subtree
+encoding of the timestamp and microsecond suffix; `tc-` generation, its
+fixed width, collision redraw, and recognition of nested and `tb-`-derived
+suffixes; guarded repair, subtree
 renumbering, and unresolved references; and exact preservation of unrelated
 source. Existing numeric and weekly-ID behavior must continue to pass.
 
@@ -280,9 +331,10 @@ open until implementation and verification are complete.
 ## OPEN QUESTIONS
 
 Questions 1–5 are answered, and the answers are already folded into the
-sections above; they stay here as the record of who decided what. Questions
-6–10 are open. Codex raised them in review; Claude rewrote the questions in
-plain language on 2026-11-09, keeping Codex's recommendations word for word.
+sections above (question 1 is partly superseded); they stay here as the
+record of who decided what. Questions 6–12 are open. Codex raised 6–10 in
+review, and Claude rewrote them in plain language on 2026-11-09, keeping
+Codex's recommendations word for word. Claude added 11 and 12.
 None of them blocks starting the parser work, and the body's working default
 applies until RobLa answers.
 
@@ -299,6 +351,8 @@ second stay distinct. Is that right? *(Affects the `tb-` grammar.)*
   to parse and test, and it removes the only case where ortask would knowingly
   create a duplicate.
 - **Answer (RobLa):** Yes
+- **Note (Claude, 2026-11-09):** superseded for `tc-` by RobLa's 2026-11-09
+  random-number form. Still applies to `tb-` until question 11 is answered.
 - **Recommendation (Codex, review):** Yes; use one timestamp grammar for both. Bound retries so a frozen or coarse clock cannot hang an edit (see review notes below).
 
 ### 2. How to request bulk identifier assignment (answered)
@@ -412,8 +466,8 @@ Example: conflict repair keeps the first `t0060` and gives the second one a new
 ```org
 ** TODO t0060 Write docs                ← keeps t0060
 *** TODO t0060.1 Outline
-** TODO t0060 Fix bug                   ← becomes tc-20261109-6K2
-*** TODO t0060.1 Reproduce              ← must change, to tc-20261109-6K2.1
+** TODO t0060 Fix bug                   ← becomes tc-3Kx9a-0060
+*** TODO t0060.1 Reproduce              ← must change, to tc-3Kx9a-0060.1
 *** TODO tb-20261108-N3f Ask upstream   ← its own ID; nothing clashes
 ```
 
@@ -481,6 +535,37 @@ Two questions:
   each edit targets, so record that when the edit happens instead of
   reconstructing it from a before/after diff. When it truly cannot tell, log
   "file changed" without task detail. Never throw away a person's typing.
+- **Answer (RobLa):**
+
+### 11. Keep the microsecond suffix for `tb-`? (open)
+
+Under question 1, two `tb-` identifiers made in the same second are told
+apart by a microsecond suffix (`tb-20261109-6K2-0YHa`). On 2026-11-09 RobLa
+moved `tc-` to random numbers and expressed doubts about the microsecond
+approach. Should `tb-` switch to a random suffix too?
+
+- **Recommendation (Claude):** Yes: `tb-20261109-6K2-RRRRR`, five random
+  base60 characters, added only when the plain form is already taken. Both
+  prefixes then share one disambiguation rule. It also removes question 7's
+  clock-retry problem and the microsecond range check, since a redraw needs no
+  clock. The cost is that same-second identifiers no longer sort in creation
+  order, which nothing relies on.
+- **Answer (RobLa):**
+
+### 12. When is the same value for `:ID:` and the heading identifier obnoxious? (open)
+
+RobLa wants the same value in both places when that is not obnoxious. Org
+treats `:ID:` as unique across all of a person's Org files, but a heading
+identifier only within one file. So the bare value is safe for some forms and
+not others. Which forms may use the heading identifier unchanged as `:ID:`?
+
+- **Recommendation (Claude):**
+  - `tc-`: the same value. Its random part makes it unique enough everywhere.
+  - `tNNNN` and `tw`: keep the project prefix (`ortask-t0060`). Every project
+    has a `t0001`.
+  - `tb-`: the same value. Two machines in the same second is the only
+    collision risk; a suffix from question 11 makes it remote.
+  - `th-`: the same value, once something generates it.
 - **Answer (RobLa):**
 
 ### Note (Codex): numbers past `t9999`
