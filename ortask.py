@@ -27,7 +27,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 import orglib
 from ortasklib import core
 from ortasklib import log as eventlog
-from ortasklib import dependencies, manager, tasks
+from ortasklib import dependencies, identifiers, manager, tasks
 from ortasklib.core import (  # noqa: F401 — re-exported for tooling/tests
     TASKS_HEADING_RE,
     OrgFileDiscoveryError,
@@ -52,6 +52,25 @@ from ortasklib.tasks import (  # noqa: F401 — re-exported for tooling/tests
 
 
 DEFAULT_NEW_TASK_FILE = "tasks.org"
+
+
+def _report_ambiguous(exc: core.AmbiguousTask) -> int:
+    """Refuse an ambiguous selector, naming the headings that match it."""
+    print(f"ambiguous task ID: {exc}", file=sys.stderr)
+    print(
+        "  address one of them by line (for example "
+        f"{core.line_ref(exc.matches[0].line_num)}), or run 'ort repair'",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def _task_at_line(lines: list[str], line_num: int) -> TodoItem | None:
+    """The task heading on ``line_num`` of edited text, for logging."""
+    return next(
+        (item for item in parse_org(core.lines_to_text(lines)) if item.line_num == line_num),
+        None,
+    )
 BOOTSTRAP_TASK_FILE_NAMES = {"tasks.org", "task.org", "todo.org", "TODO.org"}
 
 
@@ -115,6 +134,8 @@ def cmd_show(args: argparse.Namespace) -> int:
     except tasks.TaskNotFound:
         print(f"task not found: {args.id}", file=sys.stderr)
         return 1
+    except core.AmbiguousTask as exc:
+        return _report_ambiguous(exc)
     for line in lines:
         print(line)
     for line in dependencies.show_dependency_lines(text, args.id):
@@ -152,13 +173,15 @@ def cmd_add(args: argparse.Namespace) -> int:
     except tasks.TaskNotFound as exc:
         print(f"parent task not found: {exc}", file=sys.stderr)
         return 1
+    except core.AmbiguousTask as exc:
+        return _report_ambiguous(exc)
     _write_lines(args.file, new_lines)
     eventlog.record(
         eventlog.make_event(
             "ort",
             "add",
             task={"id": new_id, "title": args.title},
-            detail={"parent": normalize_id(args.parent)} if args.parent else None,
+            detail={"parent": new_id.rsplit(".", 1)[0]} if args.parent else None,
         ),
         source_file=args.file,
     )
@@ -242,7 +265,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
             else ""
         )
         source_items = {
-            canonical_id(item.id): item for item in parse_org(source_text)
+            core.display_id(item): item for item in parse_org(source_text)
         }
         result = tasks.archive_tasks(
             source_text,
@@ -262,6 +285,8 @@ def cmd_archive(args: argparse.Namespace) -> int:
     except tasks.TaskNotFound as exc:
         print(f"task not found: {exc}", file=sys.stderr)
         return 1
+    except core.AmbiguousTask as exc:
+        return _report_ambiguous(exc)
     except tasks.ArchiveError as exc:
         print(f"archive: {exc}", file=sys.stderr)
         return 1
@@ -272,13 +297,13 @@ def cmd_archive(args: argparse.Namespace) -> int:
     session = eventlog.new_session()
     events = []
     for task_id in result.task_ids:
-        item = source_items.get(canonical_id(task_id))
+        item = source_items.get(task_id)
         events.append(
             eventlog.make_event(
                 "ort",
                 "archive",
                 session=session,
-                task={"id": task_id, "title": item.text if item else ""},
+                task={"id": item.id if item else task_id, "title": item.text if item else ""},
                 detail={"archive": manager.friendly_path(archive_path)},
             )
         )
@@ -299,20 +324,25 @@ def cmd_archive(args: argparse.Namespace) -> int:
 def _change_state(args: argparse.Namespace, target: str) -> int:
     args.id = normalize_id(args.id)
     text = args.file.read_text(encoding="utf-8")
-    item = find_by_id(parse_org(text), args.id)
     try:
+        item = tasks.resolve_task(parse_org(text), args.id)
         new_lines = tasks.change_state(text, args.id, target)
     except tasks.TaskNotFound:
         print(f"task not found: {args.id}", file=sys.stderr)
         return 1
+    except core.AmbiguousTask as exc:
+        return _report_ambiguous(exc)
     if new_lines is not None:
         _write_lines(args.file, new_lines)
+        edited = _task_at_line(new_lines, item.line_num)
+        if item.id is None and edited is not None:
+            print(f"assigned {edited.id} to line {item.line_num + 1}")
         eventlog.record(
             eventlog.make_event(
                 "ort",
                 "done" if target == "DONE" else "open",
                 task={
-                    "id": args.id,
+                    "id": edited.id if edited else item.id,
                     "title": item.text if item else "",
                     "from": item.state if item else None,
                     "to": target,
@@ -359,16 +389,19 @@ def cmd_info(args: argparse.Namespace) -> int:
     other_count = sum(1 for t in items if t.state not in {"TODO", "DONE", "MOOT"})
     total_count = len(items)
 
-    numeric_items = [t for t in items if core.NUMERIC_ID_RE.match(t.id)]
+    numeric_items = [t for t in items if t.id and core.NUMERIC_ID_RE.match(t.id)]
     highest_numeric = None
     if numeric_items:
         max_num = max(int(t.id[1:].split(".")[0]) for t in numeric_items)
         highest_numeric = f"t{max_num:04d}"
 
-    weekly_items = [t for t in items if core.WEEK_ID_RE.match(t.id)]
+    weekly_items = [t for t in items if t.id and core.WEEK_ID_RE.match(t.id)]
     highest_weekly = None
     if weekly_items:
         highest_weekly = max(t.id for t in weekly_items)
+
+    missing_ids = sum(1 for t in items if t.id is None)
+    clashing_ids = sorted({t.id for t in items if t.clash and t.id})
 
     id_parts = []
     if highest_numeric:
@@ -377,6 +410,10 @@ def cmd_info(args: argparse.Namespace) -> int:
         id_parts.append(f"weekly (highest: {highest_weekly})")
     if not id_parts:
         id_parts.append("none assigned")
+    if missing_ids:
+        id_parts.append(f"{missing_ids} without an ID")
+    if clashing_ids:
+        id_parts.append(f"clashing: {', '.join(clashing_ids)}")
     ids_desc = ", ".join(id_parts)
 
     declarations = orglib.parse(text).keyword_settings().declarations
@@ -404,6 +441,8 @@ def cmd_info(args: argparse.Namespace) -> int:
             "ids": {
                 "numeric": highest_numeric,
                 "weekly": highest_weekly,
+                "missing": missing_ids,
+                "clashing": clashing_ids,
             },
             "keywords": keywords_val,
             "archive": {
@@ -464,13 +503,29 @@ def cmd_repair(args: argparse.Namespace) -> int:
         label = "fix" if problem.fix is not None else "suggestion"
         print(f"  {label}: {problem.suggestion}", file=sys.stderr)
 
+    # Clashing heading identifiers: the first occurrence keeps its identifier
+    # and later ones get tc- identifiers (docs/identifiers.md). The plan names
+    # every heading it changes before anything is written.
+    try:
+        id_changes = tasks.plan_id_conflicts(text)
+    except identifiers.IdentifierError as exc:
+        print(f"repair: {exc}", file=sys.stderr)
+        id_changes = ()
+    if id_changes:
+        print("identifier fix: the first occurrence keeps each identifier; "
+              "source order is not proof of which task owned it", file=sys.stderr)
+        for change in id_changes:
+            print(
+                f"  line {change.line_num + 1}: {change.old_id} -> "
+                f"{change.new_id}  {change.title}",
+                file=sys.stderr,
+            )
+
     if dry_run:
         return 2
 
-    # Only the keyword declaration has an automated fix so far; the other
-    # problems are manual (t0004/t0008).
     fixes = [p.fix for p in keywords.problems if p.fix is not None]
-    if not fixes:
+    if not fixes and not id_changes:
         if force:
             print("repair: no automated fixes available; problems require manual editing")
         return 2
@@ -485,6 +540,27 @@ def cmd_repair(args: argparse.Namespace) -> int:
 
     revised = text
     applied = []
+    applied_ids: tuple[tasks.IdChange, ...] = ()
+    id_summary = (
+        f"Replace {len(id_changes)} clashing identifier(s) as listed above"
+    )
+    if id_changes:
+        # Applied first: identifier fixes only rewrite heading lines in place,
+        # so the keyword fixes' line numbers stay valid afterwards.
+        accept = force
+        if not force:
+            try:
+                answer = input(f"{id_summary}? [y]es, [N]o ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                print("repair: cancelled; nothing written")
+                return 2
+            accept = answer in {"y", "yes"}
+            if not accept:
+                print(f"skipped: {id_summary}")
+        if accept:
+            revised = tasks.apply_id_changes(revised, id_changes)
+            applied_ids = id_changes
     for fix in fixes:
         if not force:
             try:
@@ -499,8 +575,25 @@ def cmd_repair(args: argparse.Namespace) -> int:
         revised = tasks.apply_keyword_fix(revised, fix)
         applied.append(fix)
 
-    if not applied:
+    if not applied and not applied_ids:
         return 2
+    # Apply only against the revision the plan inspected.
+    try:
+        current = args.file.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"cannot read task file {args.file}: {exc}", file=sys.stderr)
+        return 1
+    if current != text:
+        print("repair: the file changed while repair was running; nothing written",
+              file=sys.stderr)
+        return 1
+    if applied_ids and any(
+        desc.startswith("duplicate ID")
+        for _, desc, _ in tasks.find_repair_problems(revised)
+    ):
+        print("repair: identifier clashes would remain; nothing written",
+              file=sys.stderr)
+        return 1
     core.atomic_write(args.file, revised)
     session = eventlog.new_session()
     eventlog.record_many(
@@ -509,9 +602,21 @@ def cmd_repair(args: argparse.Namespace) -> int:
                 "ort", "repair", session=session, detail={"declaration": fix.line}
             )
             for fix in applied
+        ]
+        + [
+            eventlog.make_event(
+                "ort",
+                "repair",
+                session=session,
+                task={"id": change.new_id, "title": change.title},
+                detail={"replaced_id": change.old_id},
+            )
+            for change in applied_ids
         ],
         source_file=args.file,
     )
+    for change in applied_ids:
+        print(f"repair: line {change.line_num + 1}: {change.old_id} -> {change.new_id}")
     for fix in applied:
         print(f"repair: {fix.summary[0].lower()}{fix.summary[1:]}")
 

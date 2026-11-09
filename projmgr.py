@@ -1883,9 +1883,11 @@ def _list_workload(record: dict) -> str:
         return note
     open_tasks = sum(1 for task in record["tasks"] if task["state"] == "TODO")
     listed = len(record["tasks"])
+    clashes = record.get("clashing_ids")
+    suffix = f" (clashing IDs: {', '.join(clashes)})" if clashes else ""
     if listed == open_tasks:
-        return f"{open_tasks} open"
-    return f"{open_tasks} open of {listed}"      # --all lists DONE tasks too
+        return f"{open_tasks} open{suffix}"
+    return f"{open_tasks} open of {listed}{suffix}"  # --all lists DONE tasks too
 
 
 def _list_rows(records: list[dict]) -> list[str]:
@@ -1955,7 +1957,8 @@ def cmd_list(args: argparse.Namespace) -> int:
                 print(f"  {note}")
             else:
                 for t in p["tasks"]:
-                    print(f"  [{t['state']}] {t['id']} {t['title']}")
+                    label = t["id"] or f"l{t['line']}"
+                    print(f"  [{t['state']}] {label} {t['title']}")
 
     return 0
 

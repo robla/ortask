@@ -16,6 +16,7 @@ from pathlib import Path
 import orglib
 from orglib.syntax import BLOCK_BEGIN_RE, BLOCK_END_RE
 
+from . import identifiers
 from .core import (
     lines_to_text,
     BARE_HEADING_RE,
@@ -25,11 +26,15 @@ from .core import (
     TASK_ID_PATTERN,
     TASK_STATES,
     WEEK_ID_PARTS_RE,
+    AmbiguousTask,
     TodoItem,
     build_org_heading,
     canonical_id,
     count_template_sections,
+    descendant_items,
+    display_id,
     find_by_id,
+    subtree_end,
     find_tasks_range,
     find_template_range,
     normalize_id,
@@ -46,6 +51,43 @@ class TaskNotFound(Exception):
 
 class MissingTasksSection(Exception):
     """Raised when an edit needs ``* Tasks`` but section creation is disabled."""
+
+
+def resolve_task(items: list[TodoItem], task_id: str) -> TodoItem:
+    """Exactly one task for an identifier or ``lLINE`` selector.
+
+    Raises :class:`TaskNotFound` when nothing matches and
+    :class:`~ortasklib.core.AmbiguousTask` when an identifier is shared.
+    """
+    item = find_by_id(items, task_id)
+    if item is None:
+        raise TaskNotFound(task_id)
+    return item
+
+
+def ensure_task_id(
+    lines: list[str],
+    items: list[TodoItem],
+    item: TodoItem,
+    assigned: set[str] | None = None,
+) -> str:
+    """Give ``item`` a ``tb-`` identifier in ``lines`` if it has none.
+
+    Called only as part of an edit that is already changing the task, so the
+    assignment lands in the same write (docs/identifiers.md, ASSIGNMENT).
+    ``assigned`` collects identifiers handed out earlier in one operation so a
+    batch in the same second stays distinct. Returns the task's identifier.
+    """
+    if item.id is not None:
+        return item.id
+    existing = [other.id for other in items] + sorted(assigned or ())
+    new_id = identifiers.new_tb_id(existing)
+    lines[item.line_num] = identifiers.insert_heading_id(
+        lines[item.line_num], new_id
+    )
+    if assigned is not None:
+        assigned.add(new_id)
+    return new_id
 
 
 class TemplateError(Exception):
@@ -83,7 +125,7 @@ def format_plain(items: list[TodoItem]) -> str:
     root_level = min((item.level for item in items), default=2)
     for item in items:
         indent = "  " * max(item.level - root_level, 0)
-        lines.append(f"{indent}[{item.state}] {item.id} {item.text}")
+        lines.append(f"{indent}[{item.state}] {display_id(item)} {item.text}")
     return "\n".join(lines)
 
 
@@ -142,16 +184,12 @@ def show_lines(text: str, task_id: str) -> list[str]:
     Raises ``TaskNotFound`` if ``task_id`` does not resolve.
     """
     items = parse_org(text)
-    item = find_by_id(items, task_id)
-    if item is None:
-        raise TaskNotFound(task_id)
+    item = resolve_task(items, task_id)
 
     out = [build_org_heading(item), *item.body_lines]
-    prefix = item.id + "."
-    for sub in items:
-        if sub.id.startswith(prefix):
-            out.append(build_org_heading(sub))
-            out.extend(sub.body_lines)
+    for sub in descendant_items(items, item, text.splitlines()):
+        out.append(build_org_heading(sub))
+        out.extend(sub.body_lines)
     return out
 
 
@@ -163,7 +201,7 @@ def next_toplevel_id(
     items: list[TodoItem], reserved_ids: set[str] | None = None
 ) -> str:
     max_num = 0
-    task_ids = {item.id for item in items} | (reserved_ids or set())
+    task_ids = {item.id for item in items if item.id} | (reserved_ids or set())
     for task_id in task_ids:
         # Only consider top-level IDs (no dots)
         if "." not in task_id and NUMERIC_ID_RE.match(task_id):
@@ -179,7 +217,7 @@ def next_subtask_id(
 ) -> str:
     max_sub = 0
     prefix = canonical_id(parent_id) + "."
-    task_ids = {item.id for item in items} | (reserved_ids or set())
+    task_ids = {item.id for item in items if item.id} | (reserved_ids or set())
     for task_id in task_ids:
         canonical_task_id = canonical_id(task_id)
         if canonical_task_id.startswith(prefix):
@@ -221,19 +259,15 @@ def add_task(
 
     if parent:
         parent = normalize_id(parent)
-        parent_item = find_by_id(items, parent)
-        if parent_item is None:
-            raise TaskNotFound(parent)
-        parent_id = parent_item.id
+        parent_item = resolve_task(items, parent)
+        # An unnumbered parent gets its tb- identifier first, in this same
+        # edit, so the child can extend it.
+        parent_id = ensure_task_id(lines, items, parent_item)
         new_id = next_subtask_id(items, parent_id, reserved_ids)
         new_level = parent_item.level + 1
-        # Insert after the last sibling/descendant of the parent
-        insert_at = parent_item.line_num + 1
-        prefix = parent_id + "."
-        for item in items:
-            if item.id.startswith(prefix) or item is parent_item:
-                # Move past this item's heading and body
-                insert_at = max(insert_at, item.line_num + 1 + len(item.body_lines))
+        # Insert at the end of the parent's Org subtree (heading ancestry),
+        # after any descendants, task or not.
+        insert_at = subtree_end(lines, parent_item.line_num, parent_item.level)
     else:
         if start < 0:
             if not allow_create_section:
@@ -267,9 +301,7 @@ def change_state(text: str, task_id: str, target: str) -> list[str] | None:
         raise ValueError(f"unsupported task state: {target}")
     lines = text.splitlines()
     items = parse_org(text)
-    item = find_by_id(items, task_id)
-    if item is None:
-        raise TaskNotFound(task_id)
+    item = resolve_task(items, task_id)
     if item.state == target:
         return None
     lines[item.line_num] = re.sub(
@@ -278,6 +310,7 @@ def change_state(text: str, task_id: str, target: str) -> list[str] | None:
         lines[item.line_num],
         count=1,
     )
+    ensure_task_id(lines, items, item)
     return lines
 
 
@@ -290,9 +323,8 @@ def change_text(text: str, task_id: str, target: str) -> list[str] | None:
         raise ValueError("task text must not be empty")
 
     lines = text.splitlines()
-    item = find_by_id(parse_org(text), task_id)
-    if item is None:
-        raise TaskNotFound(task_id)
+    items = parse_org(text)
+    item = resolve_task(items, task_id)
     if item.text == target:
         return None
 
@@ -315,6 +347,7 @@ def change_text(text: str, task_id: str, target: str) -> list[str] | None:
         raise ValueError("task text conflicts with Org heading syntax")
 
     lines[item.line_num] = updated
+    ensure_task_id(lines, items, item)
     return lines
 
 
@@ -358,9 +391,7 @@ class TaskMetadata:
 
 def task_metadata(text: str, task_id: str) -> TaskMetadata:
     """Split one task's own text into its metadata prefix and prose ``Body``."""
-    item = find_by_id(parse_org(text), task_id)
-    if item is None:
-        raise TaskNotFound(task_id)
+    item = resolve_task(parse_org(text), task_id)
     lines = text.splitlines()
     heading = item.line_num
     end = next(
@@ -371,7 +402,7 @@ def task_metadata(text: str, task_id: str) -> TaskMetadata:
         ),
         len(lines),
     )
-    # A heading inside a block has no outline entry; its text is all prose.
+    # Every task heading has an outline entry; a missing one means no metadata.
     entry = next(
         (
             candidate
@@ -440,6 +471,8 @@ def change_body(text: str, task_id: str, target: str) -> list[str] | None:
             "task body cannot change the planning line or property drawer; "
             "use the external editor"
         )
+    items = parse_org(text)
+    ensure_task_id(changed, items, resolve_task(items, task_id))
     return changed
 
 
@@ -457,11 +490,18 @@ def change_priority(
             raise ValueError(f"unsupported task priority: {target}")
 
     lines = text.splitlines()
-    item = find_by_id(parse_org(text), task_id)
-    if item is None:
-        raise TaskNotFound(task_id)
+    items = parse_org(text)
+    item = resolve_task(items, task_id)
     if item.priority == target:
         return None
+    _set_priority(lines, item, target, task_id)
+    ensure_task_id(lines, items, item)
+    return lines
+
+
+def _set_priority(
+    lines: list[str], item: TodoItem, target: str | None, task_id: str
+) -> None:
 
     line = lines[item.line_num]
     if item.priority is not None:
@@ -476,17 +516,19 @@ def change_priority(
             while end < len(line) and line[end] in " \t":
                 end += 1
             lines[item.line_num] = line[:start] + line[end:]
-        return lines
+        return
 
     match = re.match(
-        rf"^(?P<prefix>\*+\s+{re.escape(item.state)})(?P<spacing>\s+)",
+        rf"^(?P<prefix>\*+\s+{re.escape(item.state)})(?P<spacing>\s+|$)",
         line,
     )
     if match is None:  # pragma: no cover - parse_org already validated the line
         raise ValueError(f"cannot locate task heading for priority edit: {task_id}")
     insert_at = match.end()
+    if not match.group("spacing"):
+        lines[item.line_num] = line + f" [#{target}]"
+        return
     lines[item.line_num] = line[:insert_at] + f"[#{target}] " + line[insert_at:]
-    return lines
 
 
 def shift_priority(priority: str | None, direction: int) -> str | None:
@@ -776,16 +818,12 @@ def change_subtree_state(
     if target not in TASK_STATES:
         raise ValueError(f"unsupported task state: {target}")
     items = parse_org(text)
-    root = find_by_id(items, normalize_id(task_id))
-    if root is None:
-        raise TaskNotFound(task_id)
+    root = resolve_task(items, normalize_id(task_id))
 
     lines = text.splitlines()
-    subtree = [
-        item for item in items
-        if item is root or (item.line_num > root.line_num and item.id.startswith(root.id + "."))
-    ]
+    subtree = [root, *descendant_items(items, root, lines)]
     changed = 0
+    assigned: set[str] = set()
     for item in subtree:
         if item.state != source:
             continue
@@ -795,11 +833,13 @@ def change_subtree_state(
             lines[item.line_num],
             count=1,
         )
+        ensure_task_id(lines, items, item, assigned)
         changed += 1
 
     if note:
         insert_at = root.line_num + 1 + len(root.body_lines)
         if note not in root.body_lines:
+            ensure_task_id(lines, items, root, assigned)
             lines.insert(insert_at, note)
     return _restore_final_newline(lines, text), changed
 
@@ -1174,10 +1214,7 @@ def archive_tasks(
     items = parse_org(source_text)
     if task_id is not None:
         normalized = normalize_id(task_id)
-        item = find_by_id(items, normalized)
-        if item is None:
-            raise TaskNotFound(normalized)
-        candidates = [item]
+        candidates = [resolve_task(items, normalized)]
     else:
         candidates = [item for item in items if item.state == "DONE"]
 
@@ -1245,7 +1282,7 @@ def archive_tasks(
     return ArchiveResult(
         updated_source,
         updated_archive,
-        tuple(selection.item.id for selection in selections),
+        tuple(display_id(selection.item) for selection in selections),
     )
 
 
@@ -1274,56 +1311,121 @@ def next_state(state: str) -> str:
 def find_repair_problems(text: str) -> list[tuple[int, str, str]]:
     """Return list of (line_num, problem_description, suggested_fix_line).
 
-    Problems detected:
-    - Duplicate IDs
-    - Headings under * Tasks that have TODO/DONE but no valid ID
-    - Subtask IDs that don't match their parent's ID prefix
+    Problems detected, within the task scope (``* Tasks`` when present):
+    - Duplicate IDs, compared canonically (``tw26W45`` equals ``tw2026w45``)
+    - Subtask IDs that don't extend their nearest task ancestor's ID
+
+    A heading without an identifier is not a problem (docs/identifiers.md).
     """
     lines = text.splitlines()
-    start, end = find_tasks_range(lines)
-    if start < 0:
-        return []
-
+    items = parse_org(text)
     problems: list[tuple[int, str, str]] = []
     seen_ids: dict[str, int] = {}
-    parent_stack: list[tuple[int, str]] = []  # (level, id)
+    stack: list[TodoItem] = []
 
-    for i in range(start + 1, end):
-        m = HEADING_RE.match(lines[i])
-        if m:
-            tid = m.group("id")
-            level = len(m.group("stars"))
-
-            # Check duplicates
-            if tid in seen_ids:
-                problems.append((i, f"duplicate ID {tid} (first seen line {seen_ids[tid] + 1})", ""))
-            else:
-                seen_ids[tid] = i
-
-            # Update parent stack
-            while parent_stack and parent_stack[-1][0] >= level:
-                parent_stack.pop()
-
-            # Check subtask ID matches parent
-            if parent_stack and "." in tid:
-                expected_prefix = parent_stack[-1][1] + "."
-                if not tid.startswith(expected_prefix):
-                    problems.append((
-                        i,
-                        f"subtask {tid} doesn't match parent {parent_stack[-1][1]}",
-                        "",
-                    ))
-
-            parent_stack.append((level, tid))
+    for item in items:
+        while stack and (
+            stack[-1].level >= item.level
+            or item.line_num >= subtree_end(lines, stack[-1].line_num, stack[-1].level)
+        ):
+            stack.pop()
+        parent = stack[-1] if stack else None
+        stack.append(item)
+        if item.id is None:
+            continue
+        key = canonical_id(item.id)
+        if key in seen_ids:
+            problems.append((
+                item.line_num,
+                f"duplicate ID {item.id} (first seen line {seen_ids[key] + 1})",
+                "",
+            ))
         else:
-            # Check for headings under * Tasks that lack an ID
-            bm = BARE_HEADING_RE.match(lines[i])
-            if bm:
-                rest = bm.group("rest").strip()
-                if any(rest.startswith(state) for state in TASK_STATES):
-                    problems.append((i, f"heading has task keyword but no valid task ID", ""))
-
+            seen_ids[key] = item.line_num
+        if parent is not None and parent.id is not None and "." in item.id:
+            if not key.startswith(canonical_id(parent.id) + "."):
+                problems.append((
+                    item.line_num,
+                    f"subtask {item.id} doesn't match parent {parent.id}",
+                    "",
+                ))
     return problems
+
+
+@dataclass(frozen=True)
+class IdChange:
+    """One planned heading-identifier replacement made by conflict repair."""
+
+    line_num: int
+    old_id: str
+    new_id: str
+    title: str
+
+
+def plan_id_conflicts(text: str) -> tuple[IdChange, ...]:
+    """Plan ``tc-`` replacements for every clashing heading identifier.
+
+    The first occurrence in source order keeps its identifier; each later one
+    gets a fresh ``tc-`` identifier. Descendants (by Org ancestry) whose
+    identifiers extend the replaced one follow it, so ``t0060.1`` under the
+    renamed ``t0060`` becomes ``tc-RRRRR-0060.1``; other descendants keep theirs.
+    The candidate set is re-checked and any clash that remains is planned the
+    same way. Nothing is written.
+    """
+    planned: dict[int, IdChange] = {}
+    working = text
+    for _ in range(identifiers.TC_REPAIR_PASSES):
+        items = parse_org(working)
+        lines = working.splitlines()
+        existing = [item.id for item in items] + [c.new_id for c in planned.values()]
+        first: dict[str, TodoItem] = {}
+        renamed: set[int] = set()
+        round_changes: list[IdChange] = []
+        for item in items:
+            if item.id is None or item.line_num in renamed:
+                continue
+            key = canonical_id(item.id)
+            if key not in first:
+                first[key] = item
+                continue
+            new_id = identifiers.new_tc_id(item.id, existing)
+            existing.append(new_id)
+            round_changes.append(IdChange(item.line_num, item.id, new_id, item.text))
+            renamed.add(item.line_num)
+            prefix = key + "."
+            for sub in descendant_items(items, item, lines):
+                if sub.id is None or sub.line_num in renamed:
+                    continue
+                sub_key = canonical_id(sub.id)
+                if sub_key.startswith(prefix):
+                    sub_new = new_id + sub.id[len(item.id):]
+                    existing.append(sub_new)
+                    round_changes.append(
+                        IdChange(sub.line_num, sub.id, sub_new, sub.text)
+                    )
+                    renamed.add(sub.line_num)
+        if not round_changes:
+            break
+        working = apply_id_changes(working, round_changes)
+        for change in round_changes:
+            original = planned.get(change.line_num)
+            planned[change.line_num] = (
+                change if original is None
+                else IdChange(change.line_num, original.old_id, change.new_id, change.title)
+            )
+    else:
+        raise identifiers.IdentifierError("identifier clashes did not converge")
+    return tuple(planned[line] for line in sorted(planned))
+
+
+def apply_id_changes(text: str, changes) -> str:
+    """Apply planned identifier replacements, refusing if a heading moved."""
+    lines = text.splitlines()
+    for change in changes:
+        lines[change.line_num] = identifiers.replace_heading_id(
+            lines[change.line_num], change.old_id, change.new_id
+        )
+    return _restore_final_newline(lines, text)
 
 
 # ---------------------------------------------------------------------------
@@ -1459,7 +1561,7 @@ def apply_template(
     week_id = f"tw{iso_year % 100:02d}W{week_num:02d}"
 
     # Duplicate-ID guard, comparing canonically (tw26W26 == tw2026W26).
-    existing = {canonical_id(t.id) for t in parse_org(text)}
+    existing = {canonical_id(t.id) for t in parse_org(text) if t.id}
     generated = [m.group("id") for m in (HEADING_RE.match(line) for line in block) if m]
     dups = sorted({g for g in generated if canonical_id(g) in existing})
     if dups:

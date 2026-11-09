@@ -65,6 +65,10 @@ If no task file is discovered and no `--file` is supplied, `add` creates
 **--parent** *ID*
 :   Create a subtask under the given parent instead of a top-level task.
     The subtask ID is derived from the parent (e.g. `t0003.1`, `t0003.2`).
+    *ID* may be an `lLINE` selector (see TASK ID FORMAT). A parent without an
+    identifier first gets a `tb-` identifier in the same edit, and the child
+    extends it (`tb-20261109-6K2.1`). The child goes at the end of the
+    parent's Org subtree.
 
 ### apply
 
@@ -269,9 +273,10 @@ Change a task's keyword from DONE back to TODO.
 ### repair
 
 **Status: implemented.** Reporting, the exit-code rule, and `--force` came with
-`t0032`; the TTY rule with `t0043`. The keyword declaration (`t0023`) is the
-only automated fix. ID problems are reported for manual editing (`t0004`,
-`t0008`).
+`t0032`; the TTY rule with `t0043`. There are two automated fixes: the keyword
+declaration (`t0023`) and clashing identifiers (`t0008`). A subtask ID that
+does not extend its parent's is reported for manual editing. Bulk numbering of
+tasks without identifiers (`--assign-ids`) is `t0004`.
 
 ```
 ortask.py repair
@@ -279,10 +284,22 @@ ortask.py repair --force
 ortask.py repair --dry-run
 ```
 
-Scan the task tree for problems — duplicate IDs, subtask IDs that do not match
-their parent heading, headings under `* Tasks` missing an ID, and terminal
-states used without being declared — then repair what it safely can, asking
-first.
+Scan the task tree for problems — duplicate IDs (compared with weekly
+normalization, so `tw26W45` and `tw2026w45` clash), subtask IDs that do not
+extend their nearest task ancestor's, and terminal states used without being
+declared — then repair what it safely can, asking first. A heading without an
+identifier is not a problem.
+
+**Clashing identifiers.** The first occurrence in source order keeps its
+identifier. Each later occurrence gets a `tc-` identifier: `tc-`, five random
+base60 digits, and the old identifier without its `t` (`t0060` becomes
+`tc-3Kx9a-0060`). Descendants whose identifiers extend the replaced one follow
+it (`t0060.1` becomes `tc-3Kx9a-0060.1`); other descendants keep theirs. The
+plan lists every heading it changes, with old and new identifiers, before
+anything is written. It is applied only if the file is unchanged since it was
+read. Org `:ID:` properties are never rewritten. A `--dry-run` and a later run
+draw different random digits; the interactive prompt applies exactly what it
+showed.
 
 **Keyword declarations.** The `#+TODO:` line is optional. A file whose headings
 use only `TODO` and `DONE` is clean without one. When a heading uses `MOOT`, or
@@ -402,14 +419,34 @@ editing and enforcement remain `t0056.3`–`t0056.4`.
 
 ## TASK ID FORMAT
 
-IDs are assigned sequentially and never reused:
+The full specification is `docs/identifiers.md`. Numeric IDs are preferred;
+they are assigned sequentially and never reused:
 
 | Level    | Format       | Example  |
 |----------|--------------|----------|
 | Top-level| `t` + 4 digits | `t0001`  |
 | Weekly   | `tw` + week    | `tw26W24` |
+| Unnumbered, first edited | `tb-` + b1060time (UTC) | `tb-20261109-6K2` |
+| Conflict repair | `tc-` + 5 base60 digits + old ID without `t` | `tc-3Kx9a-0060` |
+| Hash (accepted, not generated) | `th-` + lowercase hex | `th-0a1b2c` |
 | Subtask  | parent + `.N`  | `t0001.3`|
 | Nested   | parent + `.N`  | `t0001.3.1` |
+
+A task heading does not need an identifier. `** TODO Buy supplies` is a task,
+listed with its `lLINE` selector (`l42`) in place of an ID. The first ortask
+edit that changes such a task (a state, title, body, or priority change, or
+adding a subtask under it) inserts a `tb-` identifier in the same write.
+Viewing it does not. Two `tb-` identifiers made in the same second differ by
+five random base60 digits (`tb-20261109-6K2-3Kx9a`).
+
+**Line selectors.** Every command that takes an *ID* also accepts `lLINE`,
+the 1-based line of a task heading, as `less` and `vi` count it: `ort show l42`,
+`ort done l42`. It is a transient selector for the file as it is now, never
+written into a heading. A line that is not a task heading is "task not found".
+
+**Clashes.** An identifier shared by two headings is ambiguous. Commands refuse
+it, list the matching lines, and suggest `lLINE` or `ort repair`. Lists mark
+such tasks as `t0060!l42`.
 
 IDs appear immediately after the TODO keyword (and optional priority
 cookie) in the org heading:

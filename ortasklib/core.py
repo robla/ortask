@@ -13,6 +13,7 @@ predate the split.
 
 from __future__ import annotations
 
+import difflib
 import os
 import shlex
 import tempfile
@@ -39,7 +40,11 @@ from orglib.syntax import (  # noqa: F401 — re-exported for existing callers
     TOPLEVEL_HEADING_RE,
     WEEK_ID_PARTS_RE,
     WEEK_ID_RE,
+    LINE_SELECTOR_RE,
+    TASK_ID_RE,
+    canonical_id,
     count_template_sections,
+    line_ref,
     find_tasks_range,
     find_template_range,
     parse_directories,
@@ -196,8 +201,30 @@ def discover_org_file(directory: Path) -> Path | None:
 # Query helpers
 # ---------------------------------------------------------------------------
 
+class AmbiguousTask(LookupError):
+    """Raised when a selector matches more than one task heading.
+
+    ``matches`` holds the candidates in source order, so callers can report
+    their lines. A lookup never silently picks the first one.
+    """
+
+    def __init__(self, selector: str, matches: list[TodoItem]) -> None:
+        self.selector = selector
+        self.matches = matches
+        lines = ", ".join(line_ref(item.line_num) for item in matches)
+        super().__init__(f"{selector} is ambiguous; matching headings: {lines}")
+
+
 def normalize_id(raw: str) -> str:
-    """Expand shorthand numeric IDs while preserving explicit weekly IDs."""
+    """Expand shorthand numeric IDs while preserving explicit forms.
+
+    ``lLINE`` selectors and the hyphenated ``tb-``/``tc-``/``th-`` forms pass
+    through unchanged.
+    """
+    if LINE_SELECTOR_RE.match(raw) or TASK_ID_RE.match(raw):
+        return raw
+    if raw.startswith(("tb-", "tc-", "th-")):
+        return raw
     if BARE_WEEK_ID_RE.match(raw):
         return "tw" + raw
     if WEEK_ID_RE.match(raw):
@@ -214,15 +241,6 @@ def normalize_id(raw: str) -> str:
     # Zero-pad the top-level number to 4 digits
     parts[0] = parts[0].zfill(4)
     return "t" + ".".join(parts)
-
-
-def canonical_id(task_id: str) -> str:
-    """Return a comparison key for IDs; week IDs normalize year and W/w."""
-    match = WEEK_ID_PARTS_RE.match(task_id)
-    if match:
-        year = match.group("year")[-2:]
-        return f"tw{year}w{match.group('week')}{match.group('suffix')}"
-    return task_id
 
 
 def filter_items(
@@ -246,11 +264,129 @@ def filter_items(
 
 
 def find_by_id(items: list[TodoItem], task_id: str) -> TodoItem | None:
+    """Resolve an identifier or ``lLINE`` selector to exactly one task.
+
+    Returns ``None`` when nothing matches. Raises :class:`AmbiguousTask` when an
+    identifier names more than one heading. An ``lLINE`` selector matches only
+    a task heading on that 1-based line.
+    """
+    line_match = LINE_SELECTOR_RE.match(task_id)
+    if line_match:
+        line_num = int(line_match.group("line")) - 1
+        if line_num < 0:
+            return None
+        return next((item for item in items if item.line_num == line_num), None)
     target = canonical_id(task_id)
-    for item in items:
-        if canonical_id(item.id) == target:
-            return item
-    return None
+    matches = [
+        item for item in items
+        if item.id is not None and canonical_id(item.id) == target
+    ]
+    if len(matches) > 1:
+        raise AmbiguousTask(task_id, matches)
+    return matches[0] if matches else None
+
+
+def display_id(item: TodoItem) -> str:
+    """How a task is labeled in lists: never ``None``.
+
+    A task without an identifier shows its ``lLINE`` selector, and a task whose
+    identifier clashes shows the identifier with the selector that does name
+    it uniquely.
+    """
+    if item.id is None:
+        return line_ref(item.line_num)
+    if item.clash:
+        return f"{item.id}!{line_ref(item.line_num)}"
+    return item.id
+
+
+def subtree_end(lines: list[str], line_num: int, level: int) -> int:
+    """Index of the first heading at or above ``level`` after ``line_num``."""
+    for index in range(line_num + 1, len(lines)):
+        match = ORG_HEADING_RE.match(lines[index])
+        if match and len(lines[index]) - len(lines[index].lstrip("*")) <= level:
+            return index
+    return len(lines)
+
+
+def descendant_items(
+    items: list[TodoItem], root: TodoItem, lines: list[str]
+) -> list[TodoItem]:
+    """Tasks inside ``root``'s Org subtree, by heading ancestry, not ID prefix.
+
+    Intervening non-task headings do not end the subtree; only a heading at or
+    above the root's level does.
+    """
+    end = subtree_end(lines, root.line_num, root.level)
+    return [
+        item for item in items
+        if root.line_num < item.line_num < end
+    ]
+
+
+def parent_item(
+    items: list[TodoItem], child: TodoItem, lines: list[str]
+) -> TodoItem | None:
+    """The nearest enclosing task heading of ``child``, or ``None``."""
+    candidates = [
+        item for item in items
+        if item.line_num < child.line_num and item.level < child.level
+        and child.line_num < subtree_end(lines, item.line_num, item.level)
+    ]
+    return max(candidates, key=lambda item: item.line_num) if candidates else None
+
+
+def line_mapping(old_text: str, new_text: str) -> dict[int, int]:
+    """Map zero-based line indices of ``old_text`` to ``new_text``.
+
+    Lines in unchanged runs map exactly; lines in a replaced run map by
+    position within it, which follows a heading through an edit of that same
+    heading. Inserted and deleted lines have no mapping.
+    """
+    mapping: dict[int, int] = {}
+    matcher = difflib.SequenceMatcher(
+        None, old_text.splitlines(), new_text.splitlines(), autojunk=False
+    )
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag in {"equal", "replace"}:
+            for offset in range(min(i2 - i1, j2 - j1)):
+                mapping[i1 + offset] = j1 + offset
+    return mapping
+
+
+def remap_ref(old_text: str, new_text: str, ref: str | None) -> str | None:
+    """Follow one task's ``ref`` from ``old_text`` into ``new_text``.
+
+    This is the session identity for a task the interactive UI is holding:
+    ``ref`` may be an ``lLINE`` selector that a later edit shifts, or an
+    identifier the edit first assigned. A unique identifier is followed
+    wherever it moved; otherwise the texts are aligned. Returns ``None`` when
+    the task cannot be found with confidence, rather than guessing.
+    """
+    if ref is None or old_text == new_text:
+        return ref
+    try:
+        item = find_by_id(parse_org(old_text), ref)
+    except AmbiguousTask:
+        return None
+    if item is None:
+        return None
+    new_items = parse_org(new_text)
+    if item.id is not None:
+        same = [
+            other for other in new_items
+            if other.id is not None
+            and canonical_id(other.id) == canonical_id(item.id)
+        ]
+        if len(same) == 1 and not item.clash:
+            return same[0].ref
+    target = line_mapping(old_text, new_text).get(item.line_num)
+    moved = next((other for other in new_items if other.line_num == target), None)
+    if moved is None:
+        return None
+    if item.id is not None and moved.id != item.id:
+        return None
+    return moved.ref
 
 
 def build_org_heading(item: TodoItem) -> str:
@@ -259,8 +395,10 @@ def build_org_heading(item: TodoItem) -> str:
     parts = [stars, item.state]
     if item.priority:
         parts.append(f"[#{item.priority}]")
-    parts.append(item.id)
-    parts.append(item.text)
+    if item.id is not None:
+        parts.append(item.id)
+    if item.text:
+        parts.append(item.text)
     line = " ".join(parts)
     if item.tags:
         line += f"  :{item.tags}:"

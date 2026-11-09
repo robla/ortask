@@ -252,6 +252,48 @@ def record_task_edits(
         return
 
 
+def _paired_tasks(before: str, after: str) -> list[tuple[Any, Any]]:
+    """Pair each task in ``before`` with the same task in ``after``.
+
+    Tasks whose identifier is unique on both sides pair by identifier. The
+    rest (no identifier, a clashing one, or one first assigned by this edit)
+    pair by aligning the two texts, so an unnumbered task's first edit is still
+    attributed to it. A task with no counterpart is left out rather than
+    guessed at.
+    """
+    old_items = orglib.parse(before).tasks()
+    new_items = orglib.parse(after).tasks()
+    pairs: list[tuple[Any, Any]] = []
+    new_by_ref = {
+        core.canonical_id(item.ref): item
+        for item in new_items if item.id is not None and not item.clash
+    }
+    paired_new: set[int] = set()
+    unpaired = []
+    for old in old_items:
+        new = None
+        if old.id is not None and not old.clash:
+            new = new_by_ref.get(core.canonical_id(old.ref))
+        if new is None:
+            unpaired.append(old)
+            continue
+        pairs.append((old, new))
+        paired_new.add(new.line_num)
+
+    if unpaired:
+        mapping = core.line_mapping(before, after)
+        new_by_line = {item.line_num: item for item in new_items}
+        for old in unpaired:
+            new = new_by_line.get(mapping.get(old.line_num, -1))
+            if new is None or new.line_num in paired_new:
+                continue
+            if old.id is not None and new.id != old.id:
+                continue
+            pairs.append((old, new))
+            paired_new.add(new.line_num)
+    return sorted(pairs, key=lambda pair: pair[1].line_num)
+
+
 def _record_task_edits(
     before: str,
     after: str,
@@ -263,22 +305,13 @@ def _record_task_edits(
     """Log changed task fields after one interactive buffer save."""
     if before == after:
         return
-    previous = {
-        core.canonical_id(item.id): item for item in orglib.parse(before).tasks()
-    }
-    current = {
-        core.canonical_id(item.id): item for item in orglib.parse(after).tasks()
-    }
     session = new_session()
     events: list[dict[str, Any]] = []
-    for task_id in current:
-        if task_id not in previous:
-            continue
-        old = previous[task_id]
-        new = current[task_id]
+    for old, new in _paired_tasks(before, after):
         fields = [
             name
             for name, left, right in (
+                ("id", old.id, new.id),
                 ("title", old.text, new.text),
                 ("body", old.body_lines, new.body_lines),
                 ("state", old.state, new.state),

@@ -2,8 +2,10 @@
 
 ## STATUS
 
-This specifies intended behavior for t0008; it is not a description of the
-current release. Decisions attributed to RobLa come from the identifier
+This specifies t0008's behavior. **Implemented 2026-11-09 (Claude)**, following
+the working defaults below where questions are still open. Departures from the
+text are listed under IMPLEMENTATION NOTES at the end of IMPLEMENTATION AND
+ACCEPTANCE. Decisions attributed to RobLa come from the identifier
 discussion of November 2026, including the 2026-11-08 instructions on
 hyphenated prefixes, the 2026-11-09 instructions on the `tc-` form and on
 `:ID:` values, and the answered questions in OPEN QUESTIONS
@@ -38,7 +40,7 @@ followed by dotted numeric child components, such as `.1.2`.
 | Prefix | Form and meaning |
 |---|---|
 | `t` | `t` + four digits (`t0001`–`t9999`), the current grammar. Existing numeric identifiers remain valid and preferred. Automatic assignment on first edit of an existing unnumbered task uses `tb-`; explicit bulk assignment via `ort repair --assign-ids` (follow-up task `t0004`) assigns monotonically-increasing `tNNNN` integers after the highest `tNNNN` in the file (**Decision, RobLa, 2026-11-08**). |
-| `tb-` | `tb-YYYYMMDD-hms[-uuuu]`: a [b1060time](https://github.com/robla/base10x60timestamp) timestamp, with the microsecond suffix only if needed (**Decision, RobLa, 2026-11-08**). `tb-20261109-6K2` represents 2026-11-09 06:20:02 UTC. |
+| `tb-` | `tb-YYYYMMDD-hms[-RRRRR]`: a [b1060time](https://github.com/robla/base10x60timestamp) timestamp, with a five-character random base60 suffix only if needed (**Decisions, RobLa, 2026-11-08 and 2026-11-09**, open question 11). `tb-20261109-6K2` represents 2026-11-09 06:20:02 UTC. |
 | `tc-` | `tc-RRRRR-OLD`: five random base60 characters, then the clashing identifier without its leading `t`. `t0060` becomes, for example, `tc-3Kx9a-0060`. Assigned only by explicit conflict resolution. **Decision (RobLa, 2026-11-09)**, replacing the 2026-11-08 timestamp form; see Conflict identifiers. |
 | `th-` | `th-` followed by 1–64 lowercase hexadecimal characters: a hash or abbreviated hash. **Decision (RobLa, 2026-11-08):** accept these forms in t0008, but do not generate them yet. An identifier is stored once; editing task contents never recomputes it. No Git repository is required. |
 | `to-` | Reserved proposal (Codex) for an identifier derived from an existing Org `:ID:`. Encoding is deferred; t0008 neither generates nor recognizes this prefix as an identifier. Existing Org IDs work without it. |
@@ -58,19 +60,18 @@ base60 character each for hour, minute, and second. The base60 alphabet is
 separator or timezone offset. An edit at 22:20:02 PST on 2026-11-08 produces
 `tb-20261109-6K2`. ortask accepts only `-` there.
 
-The optional suffix is `-` followed by the microseconds within that second,
-0–999999, in the same base60 alphabet. Working default (Claude): always four
-characters, zero-padded, so identifiers from the same second sort
-chronologically in plain ASCII order. 123456 µs is `0YHa`, giving
-`tb-20261109-6K2-0YHa`.
+The optional suffix is `-` followed by five random base60 characters, drawn
+the same way as the random part of a `tc-` identifier (see Conflict
+identifiers): `tb-20261109-6K2-3Kx9a`. **Decision (RobLa, 2026-11-09,
+answering open question 11)**, replacing the microsecond suffix of the
+2026-11-08 decision.
 
-Generation (**Decision, RobLa, 2026-11-08**, confirming Claude's recommendation;
-it covered `tc-` too until the 2026-11-09 change below, and RobLa has since
-questioned the microsecond suffix, see open question 11): use the plain second-resolution form. If that
-identifier already occurs in the document, or earlier in the same operation, add
-the microsecond suffix from the same clock reading. If that too occurs, take a
-fresh clock reading and retry. This keeps a batch of assignments within one
-second distinct without inventing future timestamps.
+Generation (**Decision, RobLa, 2026-11-08**, as amended 2026-11-09): use the
+plain second-resolution form. If that identifier already occurs in the
+document, or earlier in the same operation, add a random suffix, drawing again
+until the result is unused. This keeps a batch of assignments within one second
+distinct without inventing future timestamps, and needs no further clock
+readings.
 
 Timestamp generation checks local uniqueness only; no form guarantees uniqueness across
 independently edited copies.
@@ -100,7 +101,7 @@ Working defaults (Claude):
   characters and the following `-` always parse unambiguously.
 - **Recognition.** `tc-RRRRR-OLD` is an identifier only when `t` + `OLD` is
   itself a recognized identifier. A `tc-` identifier that clashes again
-  therefore nests (`tc-Ab12z-c-3Kx9a-0060`); that is expected to be rarer
+  therefore nests (`tc-Ab12w-c-3Kx9a-0060`); that is expected to be rarer
   still. `OLD` keeps the clashing token verbatim, and `tc-` identifiers are
   compared exactly, with no weekly normalization inside them.
 - **Uniqueness.** Only `tc-` identifiers made from the same old identifier can
@@ -213,7 +214,11 @@ such files, and the `no parseable tasks found` warning disappears for them.
 ## ASSIGNMENT
 
 Working default (Codex): assign a `tb-` identifier when the user first applies
-a substantive ortask edit to an unnumbered task. Browsing, reports,
+a substantive ortask edit to an unnumbered task. As implemented (working
+default, Claude, open question 9): a substantive edit is any change ortask
+writes to that task's own heading or body, including adding a subtask under
+it; a command that changes nothing assigns nothing; and `ort archive` moves an
+unnumbered task without assigning one. Browsing, reports,
 external-editor launch, canceled edits, and unchanged saves do not assign
 identifiers. Existing numbered-task creation (`ort add`) continues to use its
 current `tNNNN` allocation rules.
@@ -239,7 +244,7 @@ A new child of an unnumbered parent first gives the parent a `tb-`
 identifier, then takes the parent's identifier plus `.N` under the existing
 child rules (working default, Claude).
 
-Locally visible collisions are avoided by the microsecond suffix (see
+Locally visible collisions are avoided by the random suffix (see
 Timestamp identifiers). A collision that arrives from elsewhere — for example
 two copies of the file edited independently and merged — is retained and
 reported; ortask does not silently renumber it or refuse the user's edit.
@@ -263,8 +268,11 @@ committing the bounded, atomic file update.
 
 A clash on a parent identifier also affects its children: `t0060` and
 `t0060.1` under the second `t0060` both need new identifiers. Working default
-(Claude): renumber the later subtree together, so its children become
-`tc-3Kx9a-0060.1` and so on, keeping the subtree's internal structure.
+(Claude, revised 2026-11-09 to Codex's rule from open question 8): only
+descendants, by Org ancestry, whose identifiers extend the replaced one follow
+it, so `t0060.1` becomes `tc-3Kx9a-0060.1`. Other descendants keep their
+identifiers. Clashes that remain after that are planned the same way. (The
+earlier default renumbered the whole later subtree.)
 
 Do not rewrite Org IDs merely because heading identifiers clash. Update a
 structured reference only when its target is unambiguous. Leave ambiguous
@@ -281,8 +289,8 @@ lookups for selected tasks, and edit targets off assumptions of unique heading
 IDs. Commands addressed by ID retain their uniqueness checks. Existing Org-ID
 ambiguity continues to produce unevaluated dependency status.
 
-Known code sites that assume what this spec removes (observed, Claude and
-Gemini, 2026-11-08):
+Known code sites that assumed what this spec removes (observed, Claude and
+Gemini, 2026-11-08; all changed by the 2026-11-09 implementation):
 
 - `orglib/syntax.py`: `HEADING_RE` requires an identifier and a title after it.
 - `ortasklib/core.py:199-216`: `normalize_id()` prepends `t` and zero-pads
@@ -315,7 +323,7 @@ plus non-task-line errors); counts, filters, sorting, JSON, and optional-package
 UI fallbacks; independent selection/editing of clashing tasks; first-edit event
 logging when `tb-` is assigned; canceled edits and stale drafts; several
 assignments within one second, which must produce distinct identifiers; base60
-encoding of the timestamp and microsecond suffix; `tc-` generation, its
+encoding of the timestamp and random suffix; `tc-` generation, its
 fixed width, collision redraw, and recognition of nested and `tb-`-derived
 suffixes; guarded repair, subtree
 renumbering, and unresolved references; and exact preservation of unrelated
@@ -327,6 +335,33 @@ command/format documentation when the implementation ships. `ort repair
 --assign-ids` (`t0004`), `to-` generation, automatic `th-` generation, custom
 task states, and cross-file identity reconciliation are deferred. t0008 remains
 open until implementation and verification are complete.
+
+### Implementation notes (Claude, 2026-11-09)
+
+Where the implementation is narrower than, or differs from, the text above:
+
+- **Session identity.** Each parsed task carries a `ref`: its identifier when
+  that is unique in the document, otherwise its `lLINE` selector. `orti`
+  carries refs forward across buffer changes by following a unique identifier
+  or aligning the old and new text (`core.remap_ref`). A ref that cannot be
+  followed with confidence becomes unresolvable, so an edit reports "no longer
+  exists" rather than touching another heading. This is an alignment, not
+  identities passed through transaction metadata (open question 10).
+- **Logging.** `orti` save events pair tasks by unique identifier, then by the
+  same text alignment, so a first edit is logged with its new `tb-`
+  identifier and an `id` field change. Unpaired tasks are left out.
+- **Timestamp validation.** The grammar checks month 01–12, day 01–31, and hour
+  0–23 (`0-9A-N`), not the full calendar: `tb-20261131-…` is accepted.
+  Generation draws at most 100 random suffixes before failing with an error;
+  it never reads the clock again (open question 7).
+- **Nesting.** `tc-` identifiers nest up to four levels in the grammar.
+- **Repair preview.** A `--dry-run` and a later run draw different random
+  digits. The interactive prompt applies exactly the plan it showed.
+- **Block headings.** Both the task parser and the outline reader treat a
+  column-0 heading as a heading inside a block, and the heading ends the block
+  (open question 6). Drawer-like lines inside a block are still ignored.
+- **Not done.** No structured references to heading identifiers exist yet, so
+  repair has none to update. `ort repair --assign-ids` remains `t0004`.
 
 ## OPEN QUESTIONS
 
@@ -537,7 +572,7 @@ Two questions:
   "file changed" without task detail. Never throw away a person's typing.
 - **Answer (RobLa):**
 
-### 11. Keep the microsecond suffix for `tb-`? (open)
+### 11. Keep the microsecond suffix for `tb-`? (answered)
 
 Under question 1, two `tb-` identifiers made in the same second are told
 apart by a microsecond suffix (`tb-20261109-6K2-0YHa`). On 2026-11-09 RobLa
@@ -550,7 +585,8 @@ approach. Should `tb-` switch to a random suffix too?
   clock-retry problem and the microsecond range check, since a redraw needs no
   clock. The cost is that same-second identifiers no longer sort in creation
   order, which nothing relies on.
-- **Answer (RobLa):**
+- **Answer (RobLa, 2026-11-09):** Random suffix.
+  (`tb-20261109-6K2-3Kx9a` for the second task in the same second.)
 
 ### 12. When is the same value for `:ID:` and the heading identifier obnoxious? (open)
 

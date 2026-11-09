@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import orglib
 from orglib.syntax import HEADING_RE, TASK_STATES
 
-from .core import canonical_id
+from .core import AmbiguousTask, display_id, find_by_id
 
 
 @dataclass(frozen=True)
@@ -181,8 +181,11 @@ def show_dependency_lines(text: str, task_id: str) -> list[str]:
     report = inspect_dependencies(text)
     matches = []
     # Match the same task scope as the existing show command.
-    task_lines = {item.line_num for item in orglib.parse(text).tasks()
-                  if canonical_id(item.id) == canonical_id(task_id)}
+    try:
+        found = find_by_id(orglib.parse(text).tasks(), task_id)
+    except AmbiguousTask:
+        return ["", "Dependencies: unevaluated", "  duplicate task ID"]
+    task_lines = {found.line_num} if found is not None else set()
     for i, entry in enumerate(report.entries):
         if entry.heading_span.start_line in task_lines and HEADING_RE.match(
             text[entry.heading_span.start:entry.heading_span.end].rstrip("\r\n")
@@ -216,7 +219,8 @@ class DependencyLink:
     """One prerequisite or dependent, as the task UI shows it.
 
     ``task_id`` is set only when the heading is an ortask task that the task UI
-    can open; a heading outside ``* Tasks`` or without a task ID has none.
+    can open: the task's ``ref``, which is its identifier when unique and its
+    ``lLINE`` selector otherwise. A heading outside the task scope has none.
     """
 
     line_num: int
@@ -251,7 +255,9 @@ def dependencies_by_line(text: str) -> dict[int, TaskDependencies]:
         line_num = entry.heading_span.start_line
         task = tasks_by_line.get(line_num)
         if task is not None:
-            return DependencyLink(line_num, task.state, f"{task.id} {task.text}", task.id)
+            return DependencyLink(
+                line_num, task.state, f"{display_id(task)} {task.text}", task.ref
+            )
         state = report.states[index]
         title = entry.title
         if state is not None:

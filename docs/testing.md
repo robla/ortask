@@ -97,11 +97,15 @@ lines, tags, and unrelated tasks before and after the edit.
 
 ## 7. Detect Repair Problems
 
-Verify that validation reports duplicate IDs, TODO/DONE headings without valid
-IDs, and dotted subtask IDs that do not match the current parent. This protects
-the future `repair` implementation even while automatic fixes remain limited.
+Verify that validation reports duplicate IDs (compared canonically) and dotted
+subtask IDs that do not match the nearest task ancestor, and that TODO/DONE
+headings without IDs are *not* reported (`t0008`). `tests/test_identifiers.py`
+covers the identifier grammar, `lLINE` selectors, ambiguity refusal, `tb-`
+assignment on first edit, the `tc-` repair plan, and the interactive and
+logging paths for unnumbered and clashing tasks.
 
-Keyword declarations (`t0023`) are the one automated fix. Fixtures cover:
+Keyword declarations (`t0023`) are one automated fix; clashing identifiers
+(`t0008`) are the other. Keyword fixtures cover:
 
 - a clean `TODO`/`DONE` file with no declaration;
 - `MOOT` in prose and inside blocks;

@@ -36,9 +36,13 @@ class OutlineEntry:
 
 
 def parse_outline(text: str) -> tuple[OutlineEntry, ...]:
-    """Read all real headings, ignoring heading-like text in Org blocks.
+    """Read all headings, as Org does.
 
-    Drawers may follow a planning line. Detached or repeated property drawers
+    A column-0 heading line is a heading even between ``#+begin_`` and
+    ``#+end_``; Org escapes a literal one inside a block as ``,*``. The heading
+    ends the block, which matches the task parser (docs/identifiers.md).
+    Drawer-like text inside a block is still ignored. Drawers may follow a
+    planning line. Detached or repeated property drawers
     are errors rather than inherited metadata. Character spans retain CRLFs.
     """
     lines = text.splitlines(keepends=True)
@@ -54,14 +58,15 @@ def parse_outline(text: str) -> tuple[OutlineEntry, ...]:
     in_block = False
     visible: set[int] = set()
     for i, line in enumerate(lines):
-        if in_block:
+        match = ANY_HEADING_RE.match(line.rstrip("\r\n"))
+        if in_block and not match:
             in_block = not bool(BLOCK_END_RE.match(line))
             continue
-        if BLOCK_BEGIN_RE.match(line):
+        in_block = False
+        if not match and BLOCK_BEGIN_RE.match(line):
             in_block = True
             continue
         visible.add(i)
-        match = ANY_HEADING_RE.match(line.rstrip("\r\n"))
         if not match:
             continue
         level = len(match.group("stars"))

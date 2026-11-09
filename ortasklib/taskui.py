@@ -201,16 +201,8 @@ def load_menu_items(
     text = buf.read()
     task_items = core.parse_org(text)
     if task_items:
-        seen: set[str] = set()
-        duplicates: set[str] = set()
-        for task in task_items:
-            key = core.canonical_id(task.id)
-            if key in seen:
-                duplicates.add(task.id)
-            seen.add(key)
-        if duplicates:
-            dupes = ", ".join(sorted(duplicates))
-            raise ValueError(f"duplicate task IDs in {buf.path}: {dupes}")
+        # Clashing or missing identifiers are fine: every task is addressed by
+        # its document-local ref (docs/identifiers.md).
         mode = _task_filter_mode(include_done, filter_mode)
         filtered = [
             task
@@ -219,7 +211,7 @@ def load_menu_items(
         ]
         return [
             MenuItem(
-                label=f"[{task.state}] {task.id} {task.text}",
+                label=f"[{task.state}] {core.display_id(task)} {task.text}",
                 detail="ortask task",
                 task=task,
                 line_num=task.line_num,
@@ -264,7 +256,7 @@ def _task_tree(
         while heading_stack and heading_stack[-1][0] >= level:
             heading_stack.pop()
         task = tasks_by_line.get(line_num)
-        task_id = task.id if task is not None else None
+        task_id = task.ref if task is not None else None
         if task_id is not None:
             parent_id = next(
                 (
@@ -287,7 +279,7 @@ def _task_tree(
 def _include_task_ancestors(
     items: list[MenuItem], parent_ids: dict[str, str]
 ) -> set[str]:
-    included = {item.task.id for item in items if item.task is not None}
+    included = {item.task.ref for item in items if item.task is not None}
     for task_id in tuple(included):
         parent_id = parent_ids.get(task_id)
         while parent_id is not None:
@@ -308,7 +300,7 @@ def _visible_task_items(
         if item.task is None:
             visible.append(item)
             continue
-        task_id = item.task.id
+        task_id = item.task.ref
         if task_id not in included_ids:
             continue
         parent_id = parent_ids.get(task_id)
@@ -426,7 +418,7 @@ def sibling_ordered_items(
         # Read-only headings have no tree to sort within.
         return list(items)
 
-    by_id = {item.task.id: item for item in items}
+    by_id = {item.task.ref: item for item in items}
     order = lambda group: viewstate.order_by(
         group,
         primary=primary,
@@ -437,7 +429,7 @@ def sibling_ordered_items(
     ordered: list[MenuItem] = []
     pending = list(
         reversed(
-            order([item for item in items if parent_ids.get(item.task.id) is None])
+            order([item for item in items if parent_ids.get(item.task.ref) is None])
         )
     )
     while pending:
@@ -445,7 +437,7 @@ def sibling_ordered_items(
         ordered.append(item)
         children = [
             by_id[child_id]
-            for child_id in child_ids.get(item.task.id, [])
+            for child_id in child_ids.get(item.task.ref, [])
             if child_id in by_id
         ]
         pending.extend(reversed(order(children)))
@@ -552,9 +544,9 @@ def _dashboard_row(
     priority = f" [#{item.task.priority}]" if item.task.priority else ""
     if tree_depth is None:
         indent = "  " * max(item.task.level - 2, 0)
-        text = f"{indent}{item.task.id}{priority} {item.task.text}"
+        text = f"{indent}{core.display_id(item.task)}{priority} {item.task.text}"
         return menu.MenuRow(idx, item.task.state, text, note=note)
-    text = f"{item.task.id}{priority} {item.task.text}"
+    text = f"{core.display_id(item.task)}{priority} {item.task.text}"
     return menu.MenuRow(
         idx,
         item.task.state,
@@ -584,14 +576,13 @@ def _context_lines(
     limit: int = DETAIL_LINE_LIMIT,
 ) -> list[str]:
     if item.task:
-        items = core.parse_org(buf.read())
+        text = buf.read()
+        items = core.parse_org(text)
         lines: list[str] = []
-        selected = item.task
-        prefix = selected.id + "."
-        for task in items:
-            if task.id == selected.id or task.id.startswith(prefix):
-                lines.append(core.build_org_heading(task))
-                lines.extend(task.body_lines)
+        selected = core.find_by_id(items, item.task.ref) or item.task
+        for task in [selected, *core.descendant_items(items, selected, text.splitlines())]:
+            lines.append(core.build_org_heading(task))
+            lines.extend(task.body_lines)
         display_lines = lines[:limit]
         if len(lines) > limit:
             display_lines.append(
@@ -625,7 +616,7 @@ def _show_context(buf: OrgBuffer, item: MenuItem) -> None:
         print(line)
     if item.task is not None:
         # The same block as ``ort show``, without navigation (t0056.2).
-        for line in dependencies.show_dependency_lines(buf.read(), item.task.id):
+        for line in dependencies.show_dependency_lines(buf.read(), item.task.ref):
             print(line)
 
 
@@ -663,7 +654,7 @@ def _descendant_subtasks(buf: OrgBuffer, item: MenuItem) -> list[MenuItem]:
     ]
     return [
         MenuItem(
-            label=f"[{task.state}] {task.id} {task.text}",
+            label=f"[{task.state}] {core.display_id(task)} {task.text}",
             detail="ortask task",
             task=task,
             line_num=task.line_num,
@@ -699,7 +690,7 @@ def _workspace_subtask_fragments(
         cursor = "▶ " if selected else "  "
         line = (
             f"{cursor}{subtask.task.state:<6}  {'  ' * depth}"
-            f"{subtask.task.id} {subtask.task.text}\n"
+            f"{core.display_id(subtask.task)} {subtask.task.text}\n"
         )
         if selected:
             fragments.append(("[SetCursorPosition]", ""))
@@ -720,10 +711,34 @@ def _workspace_subtask_fragments(
         fragments.append(
             (
                 "",
-                f"  {'  ' * depth}{subtask.task.id} {subtask.task.text}\n",
+                f"  {'  ' * depth}{core.display_id(subtask.task)} {subtask.task.text}\n",
             )
         )
     return fragments
+
+
+class _TrackedRef:
+    """A task ref that follows its task through buffer changes.
+
+    Calling it returns the ref valid for the buffer's current text. A task that
+    can no longer be found with confidence yields ``"l0"``, which never
+    resolves, so edits report "no longer exists" instead of touching another
+    heading.
+    """
+
+    LOST = "l0"
+
+    def __init__(self, buf: OrgBuffer, ref: str) -> None:
+        self._buf = buf
+        self._ref: str | None = ref
+        self._text = buf.read()
+
+    def __call__(self) -> str:
+        text = self._buf.read()
+        if text != self._text:
+            self._ref = core.remap_ref(self._text, text, self._ref)
+            self._text = text
+        return self._ref if self._ref is not None else self.LOST
 
 
 def _open_editor(buf: OrgBuffer, line_num: int | None) -> None:
@@ -970,13 +985,13 @@ def _toggle_state(buf: OrgBuffer, item: MenuItem) -> None:
         return
     target = tasks.next_state(item.task.state)
     try:
-        new_lines = tasks.change_state(buf.read(), item.task.id, target)
+        new_lines = tasks.change_state(buf.read(), item.task.ref, target)
     except tasks.TaskNotFound:
         new_lines = None
     if new_lines is not None:
         buf.apply(
             new_lines,
-            description=f"Set {item.task.id} state to {target}",
+            description=f"Set {item.task.ref} state to {target}",
         )
 
 
@@ -984,11 +999,11 @@ def _refresh_item(buf: OrgBuffer, item: MenuItem) -> MenuItem:
     """Reload one task-backed menu item after an in-memory edit."""
     if item.task is None:
         return item
-    current = core.find_by_id(core.parse_org(buf.read()), item.task.id)
+    current = core.find_by_id(core.parse_org(buf.read()), item.task.ref)
     if current is None:
         return item
     return MenuItem(
-        label=f"[{current.state}] {current.id} {current.text}",
+        label=f"[{current.state}] {core.display_id(current)} {current.text}",
         detail=item.detail,
         task=current,
         line_num=current.line_num,
@@ -1000,14 +1015,14 @@ def _set_priority(buf: OrgBuffer, item: MenuItem, priority: str | None) -> None:
         print("not an ortask task; cannot change priority")
         return
     try:
-        new_lines = tasks.change_priority(buf.read(), item.task.id, priority)
+        new_lines = tasks.change_priority(buf.read(), item.task.ref, priority)
     except tasks.TaskNotFound:
         new_lines = None
     if new_lines is not None:
         description = (
-            f"Set {item.task.id} priority to {priority}"
+            f"Set {item.task.ref} priority to {priority}"
             if priority is not None
-            else f"Clear {item.task.id} priority"
+            else f"Clear {item.task.ref} priority"
         )
         buf.apply(new_lines, description=description)
 
@@ -1039,7 +1054,7 @@ def _priority_picker(buf: OrgBuffer, item: MenuItem) -> None:
     while True:
         try:
             answer = menu.prompt_text(
-                f"priority for {item.task.id} [A/B/C/none; current {current or 'none'}]"
+                f"priority for {item.task.ref} [A/B/C/none; current {current or 'none'}]"
             ).strip().lower()
         except menu.ContextCancelled:
             return
@@ -1058,22 +1073,22 @@ def _mark_done(buf: OrgBuffer, item: MenuItem) -> None:
     if item.task is None:
         return
     try:
-        confirm = menu.prompt_text(f"mark {item.task.id} DONE? [y/N]").lower()
+        confirm = menu.prompt_text(f"mark {item.task.ref} DONE? [y/N]").lower()
     except menu.ContextCancelled:
         print("cancelled")
         return
     if confirm != "y":
         return
     try:
-        new_lines = tasks.change_state(buf.read(), item.task.id, "DONE")
+        new_lines = tasks.change_state(buf.read(), item.task.ref, "DONE")
     except tasks.TaskNotFound:
         new_lines = None
     if new_lines is not None:
         buf.apply(
             new_lines,
-            description=f"Set {item.task.id} state to DONE",
+            description=f"Set {item.task.ref} state to DONE",
         )
-    print(f"marked {item.task.id} DONE")
+    print(f"marked {item.task.ref} DONE")
 
 
 def _anchor_index(items: list[MenuItem], selected_id: str | None, fallback: int) -> int:
@@ -1084,7 +1099,7 @@ def _anchor_index(items: list[MenuItem], selected_id: str | None, fallback: int)
     """
     if selected_id is not None:
         for i, item in enumerate(items):
-            if item.task is not None and item.task.id == selected_id:
+            if item.task is not None and item.task.ref == selected_id:
                 return i
     if not items:
         return 0
@@ -1106,10 +1121,28 @@ class InteractiveTaskController:
         self.buf = buf
         self.view_state = task_view(include_done, filter_mode)
         self.expanded_task_ids: set[str] = set()
+        # The text the current refs were taken from. Refs may be lLINE
+        # selectors, so when the buffer changes they are carried forward
+        # (core.remap_ref) instead of being reused against shifted lines.
+        self._refs_text: str | None = None
         self.session: menu.InlineMenuSession | None = None
         self._dependency_cache: (
             tuple[str, dict[int, dependencies.TaskDependencies]] | None
         ) = None
+
+    def _carry_refs(self, selected_id: str | None) -> str | None:
+        """Bring held refs up to date with the buffer; return ``selected_id``'s."""
+        text = self.buf.read()
+        previous = self._refs_text
+        self._refs_text = text
+        if previous is None or previous == text:
+            return selected_id
+        self.expanded_task_ids = {
+            new
+            for old in self.expanded_task_ids
+            if (new := core.remap_ref(previous, text, old)) is not None
+        }
+        return core.remap_ref(previous, text, selected_id)
 
     def _dependencies(self) -> dict[int, dependencies.TaskDependencies]:
         """Dependency status for the buffer's current text, cached per text.
@@ -1286,6 +1319,7 @@ class InteractiveTaskController:
         selected_id: str | None = None,
         fallback_index: int = 0,
     ) -> menu.MenuView:
+        selected_id = self._carry_refs(selected_id)
         parent_ids: dict[str, str] = {}
         child_ids: dict[str, list[str]] = {}
         included_ids: set[str] = set()
@@ -1321,7 +1355,7 @@ class InteractiveTaskController:
                 if item.task is None:
                     rows.append(_dashboard_row(index, item))
                     continue
-                task_id = item.task.id
+                task_id = item.task.ref
                 expandable = any(
                     child_id in included_ids
                     for child_id in child_ids.get(task_id, [])
@@ -1344,7 +1378,7 @@ class InteractiveTaskController:
         ]
         todo, done, total = menu.count_statuses(count_rows)
         visible_ids = {
-            item.task.id for item in items if item.task is not None
+            item.task.ref for item in items if item.task is not None
         }
         anchor_id = _nearest_visible_task_id(
             selected_id,
@@ -1440,7 +1474,7 @@ class InteractiveTaskController:
         if index is None or not 0 <= index < len(items):
             return None
         task = items[index].task
-        return task.id if task is not None else None
+        return task.ref if task is not None else None
 
     def _handle_task_result(
         self,
@@ -1547,7 +1581,7 @@ class InteractiveTaskController:
                     "This Org heading has no task subtree"
                 )
                 return
-            task_id = item.task.id
+            task_id = item.task.ref
             children = [
                 child_id
                 for child_id in child_ids.get(task_id, [])
@@ -1649,12 +1683,14 @@ class InteractiveTaskController:
                 Condition,
             )
         )
-        task_id = item.task.id
+        # The open task's session identity: its ref, carried forward whenever the
+        # buffer changes so an lLINE ref never lands on a different heading.
+        task_ref = _TrackedRef(self.buf, item.task.ref)
         workspace: menu.WorkspaceView | None = None
         more_focus_index = 2
         title_focus_index = 3
         body_focus_index = 4
-        metadata = tasks.task_metadata(self.buf.read(), task_id)
+        metadata = tasks.task_metadata(self.buf.read(), task_ref())
 
         def field_is_editing(focus_index: int) -> bool:
             return (
@@ -1715,7 +1751,7 @@ class InteractiveTaskController:
         subtask_focus_index = 5 if descendant_subtasks else None
         editor_focus_index = 6 if descendant_subtasks else 5
         selected_subtask_id = [
-            descendant_subtasks[0].task.id
+            descendant_subtasks[0].task.ref
             if descendant_subtasks and descendant_subtasks[0].task is not None
             else None
         ]
@@ -1732,13 +1768,13 @@ class InteractiveTaskController:
             for index, subtask in enumerate(subtasks):
                 if (
                     subtask.task is not None
-                    and subtask.task.id == selected_subtask_id[0]
+                    and subtask.task.ref == selected_subtask_id[0]
                 ):
                     selected_subtask_fallback[0] = index
                     return index
             index = min(selected_subtask_fallback[0], len(subtasks) - 1)
             assert subtasks[index].task is not None
-            selected_subtask_id[0] = subtasks[index].task.id
+            selected_subtask_id[0] = subtasks[index].task.ref
             selected_subtask_fallback[0] = index
             return index
 
@@ -1747,7 +1783,7 @@ class InteractiveTaskController:
                 return
             index = min(max(index, 0), len(subtasks) - 1)
             assert subtasks[index].task is not None
-            selected_subtask_id[0] = subtasks[index].task.id
+            selected_subtask_id[0] = subtasks[index].task.ref
             selected_subtask_fallback[0] = index
 
         def is_dirty() -> bool:
@@ -1935,11 +1971,11 @@ class InteractiveTaskController:
             source = self.buf.read()
             changed_fields: list[str] = []
             try:
-                new_lines = tasks.change_text(source, task_id, title_area.text)
+                new_lines = tasks.change_text(source, task_ref(), title_area.text)
                 if new_lines is not None:
                     source = core.lines_to_text(new_lines)
                     changed_fields.append("title")
-                new_lines = tasks.change_body(source, task_id, body_area.text)
+                new_lines = tasks.change_body(source, task_ref(), body_area.text)
                 if new_lines is not None:
                     source = core.lines_to_text(new_lines)
                     changed_fields.append("body")
@@ -1947,7 +1983,7 @@ class InteractiveTaskController:
                 assert target_state is not None
                 new_lines = tasks.change_state(
                     source,
-                    task_id,
+                    task_ref(),
                     target_state,
                 )
                 if new_lines is not None:
@@ -1955,7 +1991,7 @@ class InteractiveTaskController:
                     changed_fields.append("state")
                 new_lines = tasks.change_priority(
                     source,
-                    task_id,
+                    task_ref(),
                     draft["priority"],
                 )
                 if new_lines is not None:
@@ -1964,7 +2000,7 @@ class InteractiveTaskController:
             except tasks.TaskNotFound:
                 return menu.ExitActionResult(
                     False,
-                    f"task {task_id} no longer exists",
+                    f"task {task_ref()} no longer exists",
                 )
             except ValueError as exc:
                 return menu.ExitActionResult(False, str(exc))
@@ -1973,7 +2009,7 @@ class InteractiveTaskController:
                 fields = " and ".join(changed_fields)
                 self.buf.apply(
                     source.splitlines(),
-                    description=f"Edit {task_id} {fields}",
+                    description=f"Edit {task_ref()} {fields}",
                 )
             return menu.ExitActionResult(True)
 
@@ -2006,9 +2042,9 @@ class InteractiveTaskController:
         ) -> None:
             # Saving first can move the target, so look it up at the last moment.
             try:
-                line = find_line(tasks.task_metadata(self.buf.read(), task_id))
+                line = find_line(tasks.task_metadata(self.buf.read(), task_ref()))
             except tasks.TaskNotFound:
-                session.set_transient_message(f"task {task_id} no longer exists")
+                session.set_transient_message(f"task {task_ref()} no longer exists")
                 return
             self._suspend_for_editor(
                 session,
@@ -2055,7 +2091,7 @@ class InteractiveTaskController:
             return menu.MenuView(
                 rows=rows,
                 on_result=handle_resolution,
-                title=f"Unsaved task edits: {task_id}",
+                title=f"Unsaved task edits: {task_ref()}",
                 title_right=self._file_context(),
                 summary=summary,
                 instruction=(
@@ -2072,7 +2108,7 @@ class InteractiveTaskController:
 
             def finish_discarded_exit(session: menu.InlineMenuSession) -> None:
                 session.pop_view(
-                    message=f"Discarded unsaved edits to {task_id}"
+                    message=f"Discarded unsaved edits to {task_ref()}"
                 )
 
             return dirty_resolution_view(
@@ -2147,7 +2183,7 @@ class InteractiveTaskController:
                     menu.MenuRow(2, "BACK", "Return to the task workspace"),
                 ],
                 on_result=handle,
-                title=f"Property drawer problem: {task_id}",
+                title=f"Property drawer problem: {task_ref()}",
                 title_right=self._file_context(),
                 summary=f"{found.errors[0]}. Continue?",
                 instruction="↑↓/jk · ↵ choose · C-g help · Esc/b/q back",
@@ -2157,7 +2193,7 @@ class InteractiveTaskController:
 
         def properties_view() -> menu.MenuView:
             def locate(text: str) -> orglib.OutlineEntry:
-                found = tasks.task_metadata(text, task_id)
+                found = tasks.task_metadata(text, task_ref())
                 return next(entry for entry in orglib.parse(text).outline()
                             if entry.heading_span.start_line == found.heading_line)
 
@@ -2173,7 +2209,7 @@ class InteractiveTaskController:
                     current = self.buf.read()
                     latest = locate(current)
                 except tasks.TaskNotFound as exc:
-                    raise ValueError(f"task {task_id} no longer exists") from exc
+                    raise ValueError(f"task {task_ref()} no longer exists") from exc
                 current_signature = current[latest.drawer_span.start:latest.drawer_span.end] if latest.drawer_span else ""
                 if current_signature != signature:
                     raise ValueError("Properties changed while this draft was open; cancel and reopen Properties")
@@ -2182,7 +2218,7 @@ class InteractiveTaskController:
                 revised = replace_properties(current, latest, tuple(
                     PropertyValue(f.key, f.value, f.source) for f in fields
                 ))
-                self.buf.apply_text(revised, description=f"Edit {task_id} properties")
+                self.buf.apply_text(revised, description=f"Edit {task_ref()} properties")
                 updated = locate(revised)
                 signature = revised[updated.drawer_span.start:updated.drawer_span.end] if updated.drawer_span else ""
                 applied = fields
@@ -2197,7 +2233,7 @@ class InteractiveTaskController:
 
             editor = keyvalueui.KeyValueEditor(
                 tuple(keyvalueui.Field(v.key, v.value, v.source) for v in values),
-                title=f"Properties: {task_id}", validate=validate_property,
+                title=f"Properties: {task_ref()}", validate=validate_property,
                 apply=apply, external=external, owner=self,
             )
             editor.view.title_right = self._file_context()
@@ -2205,7 +2241,7 @@ class InteractiveTaskController:
             return editor.view
 
         def more_view() -> menu.MenuView:
-            found = tasks.task_metadata(self.buf.read(), task_id)
+            found = tasks.task_metadata(self.buf.read(), task_ref())
             rows = [
                 menu.MenuRow(
                     1,
@@ -2228,10 +2264,10 @@ class InteractiveTaskController:
                 if result.action != "select" or result.index is None:
                     return
                 try:
-                    current = tasks.task_metadata(self.buf.read(), task_id)
+                    current = tasks.task_metadata(self.buf.read(), task_ref())
                 except tasks.TaskNotFound:
                     session.set_transient_message(
-                        f"task {task_id} no longer exists"
+                        f"task {task_ref()} no longer exists"
                     )
                     return
                 if result.index == 0:
@@ -2252,7 +2288,7 @@ class InteractiveTaskController:
             return menu.MenuView(
                 rows=rows,
                 on_result=handle,
-                title=f"More: {task_id}",
+                title=f"More: {task_ref()}",
                 title_right=self._file_context(),
                 summary="Properties editor; planning opens in the external editor",
                 instruction="↑↓/jk · ↵ open · C-g help · Esc/b/q back",
@@ -2302,14 +2338,14 @@ class InteractiveTaskController:
                     session.push_view(more_view())
                 except tasks.TaskNotFound:
                     session.set_transient_message(
-                        f"task {task_id} no longer exists"
+                        f"task {task_ref()} no longer exists"
                     )
                 return
             if focus_index == subtask_focus_index:
                 subtasks = current_subtasks()
                 if not subtasks:
                     session.set_transient_message(
-                        f"{task_id} has no subtasks to open"
+                        f"{task_ref()} has no subtasks to open"
                     )
                     return
                 selected = selected_subtask_index(subtasks)
@@ -2334,7 +2370,7 @@ class InteractiveTaskController:
         def refresh_subtasks(_session: menu.InlineMenuSession) -> None:
             nonlocal descendant_subtasks, metadata
             try:
-                metadata = tasks.task_metadata(self.buf.read(), task_id)
+                metadata = tasks.task_metadata(self.buf.read(), task_ref())
             except tasks.TaskNotFound:
                 pass
             descendant_subtasks = _descendant_subtasks(
@@ -2364,7 +2400,7 @@ class InteractiveTaskController:
             container=container,
             focus_targets=focus_targets,
             on_save=save_workspace,
-            title=f"Edit {task_id}",
+            title=f"Edit {task_ref()}",
             title_right=self._file_context(),
             summary=summary(subtask_count),
             instruction=(
@@ -2410,7 +2446,7 @@ class InteractiveTaskController:
             activate_focus_indices=frozenset(activate_focus_indices),
             on_activate=activate_control,
             exit_owner=self,
-            exit_label=task_id,
+            exit_label=task_ref(),
             prepare_exit=apply_workspace_edits,
             mark_exit_saved=mark_workspace_saved,
             discard_exit=discard_workspace_edits,
@@ -2452,7 +2488,7 @@ class InteractiveTaskController:
         return menu.MenuView(
             rows=rows,
             on_result=handle,
-            title=f"Set priority for {item.task.id}",
+            title=f"Set priority for {item.task.ref}",
             title_right=self._file_context(),
             summary=f"Current priority: {current or 'none'}",
             instruction="↑↓/jk · ↵ set · C-g help · Esc/b/q cancel",
@@ -2585,7 +2621,7 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
 
 def _numbered_open_properties(buf: OrgBuffer, item: MenuItem) -> None:
     assert item.task is not None
-    metadata = tasks.task_metadata(buf.read(), item.task.id)
+    metadata = tasks.task_metadata(buf.read(), item.task.ref)
     if metadata.errors:
         print(f"Property drawer problem: {metadata.errors[0]}")
         try:

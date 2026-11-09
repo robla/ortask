@@ -439,6 +439,7 @@ def test_parse_standard_task_tree() -> None:
 
 def test_parse_org_without_tasks_section() -> None:
     # t0003: files without * Tasks still expose valid TODO/DONE task headings.
+    # t0008: a TODO heading without an identifier is a task too.
     text = """
     * Overview
     ** TODO t0001 First task
@@ -446,17 +447,19 @@ def test_parse_org_without_tasks_section() -> None:
     *** DONE t0001.1 Child task
     * Notes
     This prose should not become task body.
-    ** TODO Missing ID is ignored
+    ** TODO Missing ID is a task
     * TODO t0002 Top-level fallback task  :tag:
     """
 
     items = ortask.parse_org(textwrap.dedent(text).lstrip())
 
-    assert [item.id for item in items] == ["t0001", "t0001.1", "t0002"]
-    assert [item.level for item in items] == [2, 3, 1]
+    assert [item.id for item in items] == ["t0001", "t0001.1", None, "t0002"]
+    assert [item.level for item in items] == [2, 3, 2, 1]
     assert items[0].body_lines == ["Body line"]
     assert items[1].body_lines == []
-    assert items[2].tags == "tag"
+    assert items[2].text == "Missing ID is a task"
+    assert items[2].ref == "l7"
+    assert items[3].tags == "tag"
 
 
 def test_normalize_and_match_weekly_ids() -> None:
@@ -1067,7 +1070,9 @@ def test_detect_repair_problems() -> None:
     descriptions = [problem[1] for problem in problems]
 
     assert any("doesn't match parent t0001" in desc for desc in descriptions)
-    assert any("heading has task keyword but no valid task ID" in desc for desc in descriptions)
+    # t0008: a missing identifier is never a repair problem.
+    assert not any("no valid task ID" in desc for desc in descriptions)
+    assert len(problems) == 2
     assert any("duplicate ID t0001" in desc for desc in descriptions)
 
 
@@ -1167,11 +1172,11 @@ def test_summarize_projects_for_projmgr(tmp_path: Path, capsys) -> None:
     assert set(by_name) == {"alpha", "beta", "gamma"}
     assert by_name["alpha"]["file"] == str(real_alpha_org.resolve())
     assert by_name["alpha"]["tasks"] == [
-        {"id": "t0001", "state": "TODO", "title": "Alpha parent"},
+        {"id": "t0001", "state": "TODO", "title": "Alpha parent", "line": 2},
     ]
     assert by_name["beta"]["warning"] == "no parseable tasks found"
     assert by_name["gamma"]["tasks"] == [
-        {"id": "t0003", "state": "TODO", "title": "Gamma root"},
+        {"id": "t0003", "state": "TODO", "title": "Gamma root", "line": 1},
     ]
 
 
@@ -2144,7 +2149,7 @@ def test_projadd_creates_symlink_subdir(tmp_path: Path, monkeypatch, capsys) -> 
     assert projects[0]["project"] == "elweek"
     assert projects[0]["file"] == str((project / "TODO.org").resolve())
     assert projects[0]["tasks"] == [
-        {"id": "t0001", "state": "TODO", "title": "Promote episode"},
+        {"id": "t0001", "state": "TODO", "title": "Promote episode", "line": 2},
     ]
 
     # An existing project subdir is a conflict without --force; --force repoints.
@@ -10331,17 +10336,32 @@ def test_repair_exit_code_matrix_and_safety(
     assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=True, force=False)) == 2
     assert "duplicate ID t0001" in capsys.readouterr().err
 
-    # Manual-only findings remain usable without a TTY
+    # t0008: a clash has an automated fix, so it needs a TTY or --force.
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
-    assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=False)) == 2
+    original = broken_org.read_bytes()
+    assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=False)) == 1
+    assert "interactive confirmation requires a TTY" in capsys.readouterr().err
+    assert broken_org.read_bytes() == original
+
+    # Manual-only findings remain usable without a TTY
+    manual_org = write(
+        tmp_path / "manual.org",
+        "* Tasks\n** TODO t0001 Parent\n*** TODO t9999.1 Wrong prefix\n",
+    )
+    assert ortask.cmd_repair(argparse.Namespace(file=manual_org, dry_run=False, force=False)) == 2
     assert "interactive confirmation requires a TTY" not in capsys.readouterr().err
 
-    original = broken_org.read_bytes()
+    original = manual_org.read_bytes()
     # Force reports that no automated fix exists and preserves the source.
-    assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=True)) == 2
+    assert ortask.cmd_repair(argparse.Namespace(file=manual_org, dry_run=False, force=True)) == 2
     assert "no automated fixes available" in capsys.readouterr().out
-    assert broken_org.read_bytes() == original
+    assert manual_org.read_bytes() == original
+
+    # Force applies the identifier fix.
+    assert ortask.cmd_repair(argparse.Namespace(file=broken_org, dry_run=False, force=True)) == 0
+    assert "t0001 -> tc-" in capsys.readouterr().out
+    assert ortask._find_repair_problems(broken_org.read_text(encoding="utf-8")) == []
 
     # 3. Clean projmgr registry
     registry, clean_project = _cdproj_registry(
@@ -10512,7 +10532,7 @@ def test_repair_force_declares_moot_and_reports_what_remains(
     # --force applies the fix without a TTY; manual problems still exit 2.
     org_file = write(
         tmp_path / "tasks.org",
-        "* Tasks\n** MOOT t0001 Dropped\n** TODO t0001 Duplicate\n",
+        "* Tasks\n** MOOT t0001 Dropped\n*** TODO t9999.1 Wrong prefix\n",
     )
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)

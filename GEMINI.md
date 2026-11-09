@@ -18,6 +18,7 @@ This file provides guidance and repository context for Gemini when working in th
    - **Top-level:** `t0001` (numeric) or `tw26W24` / `tw26w24` (ISO-like week recurring work)
    - **Subtasks:** `t0001.1`, `t0001.2`, `tw26W24.1`
    - **Nested:** `t0001.1.1`
+   - **Without an ID:** a plain `** TODO Title` heading is a task too; its first ortask edit inserts a `tb-` timestamp ID, and `ort repair` gives clashing IDs `tc-` IDs. See `docs/identifiers.md`.
 3. **Surgical Line-Level Persistence:** Modifications must preserve surrounding prose, property drawers, blank lines, and non-task content. Never reformat or normalize the whole file.
 4. **LLM-First Design:** Optimized for AI agent consumption and transparent collaboration across models (`docs/llm-assessments.md`, `docs/llm-log.org`).
 5. **Zero-Dependency Runtime:** The core CLI depends strictly on Python's standard library.

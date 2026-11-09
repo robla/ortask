@@ -20,17 +20,59 @@ BARE_WEEK_ID_RE = re.compile(r"^(?:\d{2}|\d{4})[Ww]\d{2}(?:\.\d+)*$")
 WEEK_ID_PARTS_RE = re.compile(
     r"^tw(?P<year>\d{2}|\d{4})[Ww](?P<week>\d{2})(?P<suffix>(?:\.\d+)*)$"
 )
-TASK_ID_PATTERN = r"t(?:\d{4}|w(?:\d{2}|\d{4})[Ww]\d{2})(?:\.\d+)*"
+# Identifier grammar (docs/identifiers.md). Every form is ``t`` plus a core,
+# optionally followed by dotted numeric children. The newer prefixes carry a
+# hyphen (``tb-``, ``tc-``, ``th-``) so that ordinary words never match.
+BASE60_DIGITS = (
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx"
+)
+_B60 = "[0-9A-Za-x]"
+_NUMERIC_CORE = r"\d{4}"
+_WEEK_CORE = r"w(?:\d{2}|\d{4})[Ww]\d{2}"
+# b1060time: UTC date, "-", then base60 hour (0-23, so 0-9A-N), minute, second.
+_TIMESTAMP = (
+    r"\d{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
+    rf"-[0-9A-N]{_B60}{{2}}"
+)
+_TB_CORE = rf"b-{_TIMESTAMP}(?:-{_B60}{{5}})?"
+_TH_CORE = r"h-[0-9a-f]{1,64}"
+_BASE_CORE = f"(?:{_NUMERIC_CORE}|{_WEEK_CORE}|{_TB_CORE}|{_TH_CORE})"
+# A tc- identifier embeds the identifier it disambiguates, minus its "t". A
+# tc- that clashes again nests; the regex allows a few levels, which is far
+# more than conflict repair should ever produce.
+TC_NESTING_LIMIT = 4
+
+
+def _tc_core(depth: int) -> str:
+    inner = _BASE_CORE
+    for _ in range(depth):
+        inner = f"(?:c-{_B60}{{5}}-{inner}|{_BASE_CORE})"
+    return f"c-{_B60}{{5}}-{inner}"
+
+
+_ID_CORE = f"(?:{_BASE_CORE}|{_tc_core(TC_NESTING_LIMIT - 1)})"
+TASK_ID_PATTERN = rf"t{_ID_CORE}(?:\.\d+)*"
+TASK_ID_RE = re.compile(rf"^{TASK_ID_PATTERN}$")
+TB_ID_RE = re.compile(rf"^t{_TB_CORE}(?:\.\d+)*$")
+TC_ID_RE = re.compile(rf"^t{_tc_core(TC_NESTING_LIMIT - 1)}(?:\.\d+)*$")
+TH_ID_RE = re.compile(rf"^t{_TH_CORE}(?:\.\d+)*$")
+# A transient CLI selector naming the task heading on a 1-based source line.
+# Never an identifier: it is not part of TASK_ID_PATTERN.
+LINE_SELECTOR_RE = re.compile(r"^l(?P<line>\d+)$")
+
 TASK_STATES = ("TODO", "DONE", "MOOT", "SUPERSEDED")
 TERMINAL_STATES = frozenset({"DONE", "MOOT", "SUPERSEDED"})
 TASK_STATE_PATTERN = "|".join(TASK_STATES)
 
+# State, optional priority, optional identifier, title, optional tags. The
+# identifier is a whole token right after the state and priority; anything else
+# there is title text. A heading may have an empty title.
 HEADING_RE = re.compile(
     r"^(?P<stars>\*+)\s+"
-    rf"(?P<state>{TASK_STATE_PATTERN})\s+"
-    r"(?:\[#(?P<priority>[A-C])\]\s+)?"
-    rf"(?P<id>{TASK_ID_PATTERN})\s+"
-    r"(?P<text>.*?)(?:\s+:(?P<tags>[\w:]+):)?\s*$"
+    rf"(?P<state>{TASK_STATE_PATTERN})(?=\s|$)\s*"
+    r"(?:\[#(?P<priority>[A-C])\](?=\s|$)\s*)?"
+    rf"(?:(?P<id>{TASK_ID_PATTERN})(?=\s|$)\s*)?"
+    r"(?P<text>.*?)(?:\s*(?<=\s):(?P<tags>[\w:]+):)?\s*$"
 )
 
 # Matches any org heading under * Tasks (with or without a TODO keyword / ID)
@@ -146,16 +188,40 @@ class ProjectSection:
         return self.property_value("TASK_FILE")
 
 
+def canonical_id(task_id: str) -> str:
+    """Return a comparison key for IDs; week IDs normalize year and W/w.
+
+    Every other form compares exactly, including a weekly identifier embedded
+    in a ``tc-`` identifier.
+    """
+    match = WEEK_ID_PARTS_RE.match(task_id)
+    if match:
+        year = match.group("year")[-2:]
+        return f"tw{year}w{match.group('week')}{match.group('suffix')}"
+    return task_id
+
+
 @dataclass
 class TodoItem:
+    """One task heading.
+
+    ``id`` is ``None`` for a heading without an identifier. ``ref`` is a
+    document-local selector that always names exactly this heading in the text
+    it was parsed from: the identifier when it is unique, otherwise ``lLINE``.
+    ``clash`` is true when another task in the same scope shares the
+    identifier.
+    """
+
     level: int
     state: str
-    id: str
+    id: str | None
     text: str
     priority: str | None = None
     tags: str | None = None
     line_num: int = 0
     body_lines: list[str] = field(default_factory=list)
+    ref: str = ""
+    clash: bool = False
 
 
 def find_tasks_range(lines: list[str]) -> tuple[int, int]:
@@ -565,7 +631,28 @@ def _parse_task_headings(lines: list[str], start: int, end: int) -> list[TodoIte
             # Non-heading lines belong to the most recent task's body
             active_item.body_lines.append(lines[i])
 
+    _assign_refs(items)
     return items
+
+
+def line_ref(line_num: int) -> str:
+    """The ``lLINE`` selector for a zero-based source line index."""
+    return f"l{line_num + 1}"
+
+
+def _assign_refs(items: list[TodoItem]) -> None:
+    counts: dict[str, int] = {}
+    for item in items:
+        if item.id is not None:
+            key = canonical_id(item.id)
+            counts[key] = counts.get(key, 0) + 1
+    for item in items:
+        if item.id is not None and counts[canonical_id(item.id)] == 1:
+            item.ref = item.id
+            item.clash = False
+        else:
+            item.ref = line_ref(item.line_num)
+            item.clash = item.id is not None
 
 
 def parse_org(text: str) -> list[TodoItem]:

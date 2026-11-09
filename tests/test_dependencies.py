@@ -33,9 +33,11 @@ def test_outline_retains_spans_ancestors_planning_and_drawer_values() -> None:
     )
     doc = orglib.parse(text)
     entries = doc.outline()
-    assert len(entries) == 3
-    assert entries[2].ancestors == (0, 1)
-    assert entries[2].properties == ()
+    # t0008: as in Org, a column-0 heading inside a block is a heading.
+    assert len(entries) == 4
+    assert entries[2].title == "TODO t9999 Fake"
+    assert entries[3].ancestors == (0, 1)
+    assert entries[3].properties == ()
     parent = entries[1]
     assert parent.property_values("id") == ("one", "two")
     assert text[parent.heading_span.start:parent.heading_span.end] == "** TODO t0001 Café\r\n"
@@ -44,6 +46,10 @@ def test_outline_retains_spans_ancestors_planning_and_drawer_values() -> None:
         ":PROPERTIES:\r\n:ID: one\r\n:ID: two\r\n:END:\r\n"
     )
     assert text[parent.span.start:parent.span.end].endswith("Body\r\n")
+    # An escaped ",*" line in a block is not a heading.
+    escaped = "* Tasks\n** TODO t0001 A\n#+begin_src org\n,** TODO t9999 Escaped\n#+end_src\n"
+    assert [e.title for e in orglib.parse(escaped).outline()] == ["Tasks", "TODO t0001 A"]
+    assert [t.id for t in orglib.parse(escaped).tasks()] == ["t0001"]
     assert doc.render() == text
 
 

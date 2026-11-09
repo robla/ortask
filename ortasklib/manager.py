@@ -2168,10 +2168,12 @@ def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]
 
     Each record has ``project``, ``path`` (the real project directory), ``file``
     (the resolved Org file path, or ``None`` when the project has no task file),
-    and ``tasks`` — top-level tasks, TODO-only unless ``include_all``. Projects
-    that are broken or ambiguous, or whose Org file is unreadable, has no
-    parseable task headings, or has duplicate IDs, carry a ``warning`` and empty
-    ``tasks`` instead of raising.
+    and ``tasks`` — top-level tasks, TODO-only unless ``include_all``; a task's
+    ``id`` is ``None`` when its heading has none, and ``line`` is 1-based.
+    Projects that are broken or ambiguous, or whose Org file is unreadable or
+    has no parseable task headings, carry a ``warning`` and empty ``tasks``
+    instead of raising. Identifiers shared by more than one task are listed in
+    ``clashing_ids``; those tasks are still listed and counted.
     """
     records: list[dict] = []
 
@@ -2210,23 +2212,15 @@ def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]
             records.append(record)
             continue
 
-        seen: set[str] = set()
-        duplicates: set[str] = set()
-        for t in tasks:
-            if t.id:
-                key = core.canonical_id(t.id)
-                if key in seen:
-                    duplicates.add(t.id)
-                seen.add(key)
-        if duplicates:
-            record["warning"] = f"duplicate task IDs: {', '.join(sorted(duplicates))}"
-            record["tasks"] = []
-            records.append(record)
-            continue
+        # Clashing identifiers are reported, not fatal: every heading is still
+        # a task and still counted (docs/identifiers.md).
+        clashes = sorted({t.id for t in tasks if t.clash and t.id})
+        if clashes:
+            record["clashing_ids"] = clashes
 
         root_level = min((t.level for t in tasks), default=2)
         record["tasks"] = [
-            {"id": t.id, "state": t.state, "title": t.text}
+            {"id": t.id, "state": t.state, "title": t.text, "line": t.line_num + 1}
             for t in tasks
             if t.level == root_level and (include_all or t.state == "TODO")
         ]

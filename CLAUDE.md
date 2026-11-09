@@ -82,10 +82,11 @@ like a project root?"
 - **`ortask.py`** implements every subcommand, parses `MOOT` as terminal, and
   still reads the deprecated `SUPERSEDED` as terminal. `repair` detects problems,
   exits 0 if clean, 2 if problems remain, and 1 on unreadable subject or non-TTY
-  refusal (unless `--dry-run` or `--force`). Its one automated fix (`t0023`,
-  done 2026-10-29) declares `MOOT`: the `#+TODO:` line is optional, but a file
-  whose headings use `MOOT` must declare it, and `init` writes
-  `#+TODO: TODO | DONE MOOT` into new files. `info` reports file metadata and
+  refusal (unless `--dry-run` or `--force`). It has two automated fixes. One
+  (`t0023`, done 2026-10-29) declares `MOOT`: the `#+TODO:` line is optional,
+  but a file whose headings use `MOOT` must declare it, and `init` writes
+  `#+TODO: TODO | DONE MOOT` into new files. The other (`t0008`, 2026-11-09)
+  gives clashing heading IDs `tc-` IDs; a missing ID is never a problem. `info` reports file metadata and
   database status (supports `--file` and `--format json`).
 - **`projmgr.py`** implements every specified verb. `repair` checks registry
   health (`doctor` is a deprecated alias for `repair --dry-run`). `info` displays
@@ -183,14 +184,15 @@ subtrees to the archive file, and `set-dirs` rewrites one project's
 ** TODO tw26W24 Week of June 8's tasks for ElectoramaWeekly
 *** TODO tw26W24.1 A subtask of the weekly parent
 ** DONE t0001.2 Completed subtask       :research:
+** TODO [#B] Buy supplies                    :errands:
+** TODO tb-20261109-6K2 Got a tb- ID on its first ortask edit
 ```
 
-The parser's heading regex, `orglib.syntax.HEADING_RE` (priority cookie and
-trailing tags optional):
-
-```
-^(?P<stars>\*+)\s+(?P<state>TODO|DONE|MOOT|SUPERSEDED)\s+(?:\[#(?P<priority>[A-C])\]\s+)?(?P<id>t(?:\d{4}|w(?:\d{2}|\d{4})[Ww]\d{2})(?:\.\d+)*)\s+(?P<text>.*?)(?:\s+:(?P<tags>[\w:]+):)?\s*$
-```
+The parser's heading regex is `orglib.syntax.HEADING_RE`. The priority cookie,
+the identifier, the title, and trailing tags are all optional; the identifier
+grammar is `TASK_ID_PATTERN`, built from pieces in `orglib/syntax.py`. Since
+t0008 (2026-11-09), a TODO heading without an identifier is a task. The full
+specification is `docs/identifiers.md`.
 
 ID rules:
 
@@ -200,6 +202,16 @@ ID rules:
   `tw` prefix (`show 26W24` → `tw26W24`), and two- vs four-digit years compare as
   the same week (`2026w24` → `tw26W24`).
 - Subtasks/nesting: parent ID + `.N` (`t0001.3`, `tw26W24.1`, `t0001.3.1`).
+- `tb-YYYYMMDD-hms[-RRRRR]`: a b1060time UTC timestamp, inserted by the first
+  ortask edit of a task that had no ID; five random base60 digits are added
+  only when that form is taken. `tc-RRRRR-OLD` (e.g. `tc-3Kx9a-0060`) is
+  assigned only by `ort repair` to a clashing ID. `th-<hex>` is accepted, not
+  generated. Prefixes after `t`/`tw` always take a hyphen.
+- `lLINE` (`l42`) is a CLI selector for the task heading on a 1-based line,
+  accepted wherever an ID is; it is never written into a file. Each parsed
+  `TodoItem` has a `ref`: its ID when unique in the document, else `lLINE`. Edit
+  helpers take refs and raise `core.AmbiguousTask` on a shared ID instead of
+  picking the first match.
 - IDs are permanent and never reused, even after deletion.
 - An ID names one task for its whole life. If the work is redefined, close the
   old ID (`DONE`, or `MOOT` when it is no longer worth doing) and open a new
@@ -213,8 +225,9 @@ Task-specific URLs go as plain body lines under the relevant task (not as extra
 ## Testing
 
 `tests/test_ortask_suite.py` is the pytest suite and the refactor gate; run
-`python3 -m pytest tests/` before and after any change (195 tests as of
-2026-08-21). `python3 -m py_compile ortask.py projmgr.py ortasklib/*.py
+`python3 -m pytest tests/` before and after any change (481 tests as of
+2026-11-09, four of them failing because `misc/ortask-completion.bash` was
+renamed). `python3 -m py_compile ortask.py projmgr.py ortasklib/*.py
 orglib/*.py` is a quick syntax check. Coverage includes heading parsing with and
 without priorities and tags, weekly-ID normalization, ID allocation, round-trip
 edits that preserve unrelated lines, XDG-isolated registry behavior, and PTY

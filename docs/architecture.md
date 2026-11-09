@@ -258,8 +258,8 @@ Behavior used by `projmgr.py` and by `taskui`:
   subdirectories and per-project Org-file selection (`choose_org_file()`, which
   transparently follows the project/task symlinks)
 - `summarize_projects()` — JSON-ready, top-level task summaries per project,
-  attaching a `warning` (instead of raising) for unreadable files, files with no
-  parseable task headings, or duplicate IDs
+  attaching a `warning` (instead of raising) for unreadable files or files with
+  no parseable task headings, and listing `clashing_ids` without dropping tasks
 - `plan_project_index_merge()` — a pure Base/Ours/Theirs merge over exact
   source-backed project sections, returning merged text and replay metadata or
   typed conflicts without performing file I/O
