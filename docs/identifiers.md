@@ -5,8 +5,8 @@
 This specifies intended behavior for t0008; it is not a description of the
 current release. Decisions attributed to RobLa come from the identifier
 discussion of November 2026, including his 2026-11-08 instructions on `tc`
-suffixes, hyphenated prefixes, and the resolved questions at the end of this
-document. Other rules below are **working defaults** (attributed to Codex,
+suffixes, hyphenated prefixes, and the answered questions in OPEN QUESTIONS
+at the end of this document. Other rules below are **working defaults** (attributed to Codex,
 Claude, or Gemini) selected to make implementation possible, not recorded
 approvals. They do not block implementation unless RobLa changes them. Where a review
 recommendation below narrows an earlier working default, the review
@@ -277,12 +277,19 @@ command/format documentation when the implementation ships. `ort repair
 task states, and cross-file identity reconciliation are deferred. t0008 remains
 open until implementation and verification are complete.
 
-## RESOLVED QUESTIONS (2026-11-08)
+## OPEN QUESTIONS
 
-RobLa's answers below are incorporated into the specification sections above
-and retained here as decision provenance.
+Questions 1–5 are answered, and the answers are already folded into the
+sections above; they stay here as the record of who decided what. Questions
+6–10 are open. Codex raised them in review; Claude rewrote the questions in
+plain language on 2026-11-09, keeping Codex's recommendations word for word.
+None of them blocks starting the parser work, and the body's working default
+applies until RobLa answers.
 
-### 1. Microsecond suffix for `tb-` too
+To add a recommendation, put a `- **Recommendation (Model):**` line above the
+`Answer (RobLa)` line. Blank answer lines do not mean approval.
+
+### 1. Microsecond suffix for `tb-` too (answered)
 
 RobLa's 2026-11-08 instruction covers `tc-`. The body applies the same
 "suffix only if needed" rule to `tb-`, so that several assignments in one
@@ -294,7 +301,7 @@ second stay distinct. Is that right? *(Affects the `tb-` grammar.)*
 - **Answer (RobLa):** Yes
 - **Recommendation (Codex, review):** Yes; use one timestamp grammar for both. Bound retries so a frozen or coarse clock cannot hang an edit (see review notes below).
 
-### 2. How to request bulk identifier assignment
+### 2. How to request bulk identifier assignment (answered)
 
 The body says plain `ort repair` never numbers headings. Is bulk assignment
 wanted in t0008 at all, and if so, how is it requested? *(Affects the
@@ -306,7 +313,7 @@ wanted in t0008 at all, and if so, how is it requested? *(Affects the
 - **Answer (RobLa):** "ort repair --assign-ids" would be a good task to have if we don't already have it filed.  However, I want that to assign identifiers based on the last tDDDD number in the file, and use monotonically-increasing integers.  "tc-" would only be used in commands that do conflict resolution.
 - **Recommendation (Codex, review):** Agree with the recorded decision: defer `--assign-ids` to t0004 and keep numeric bulk assignment separate from first-edit timestamps and conflict repair.
 
-### 3. Headings inside Org blocks
+### 3. Headings inside Org blocks (answered)
 
 Should a column-0 `* ` line inside `#+begin_`…`#+end_` count as a heading? The
 body says yes, matching Org and the current parser; the earlier draft said to
@@ -317,7 +324,7 @@ ignore it. *(Affects parsing of files with literal examples.)*
 - **Answer (RobLa):** Yes, follow Org.
 - **Recommendation (Codex, review):** Follow RobLa’s recorded decision consistently in both task and outline parsing; changing only the task parser leaves source spans and dependency resolution inconsistent.
 
-### 4. Unnumbered tasks from the command line
+### 4. Unnumbered tasks from the command line (answered)
 
 Without new selector syntax, `ort done`, `ort show`, and other ID-addressed
 commands cannot reach a task until it has an identifier, so such tasks are
@@ -330,7 +337,7 @@ t0008; matters for t0058, whose report will list `"id": null` tasks.)*
 - **Answer (RobLa):** ID-addressed commands should also allow "lDDDD", where "l" is a new prefix, and "DDDD" corresponds to whatever 1-based line numbers (or whatever "less" and "vi" use).
 - **Recommendation (Codex, review):** Use `l` followed by any positive decimal line number, without a width limit or required padding. Keep it a transient selector and resolve it before mutations shift lines.
 
-### 5. Accept `th-` before anything generates it
+### 5. Accept `th-` before anything generates it (answered)
 
 The body keeps Codex's default of recognizing `th-` without generating it.
 Is it worth recognizing now? *(Minor; affects parsing only.)*
@@ -341,31 +348,47 @@ Is it worth recognizing now? *(Minor; affects parsing only.)*
 - **Answer (RobLa):** Yes, let's accept it.
 - **Recommendation (Codex, review):** Accept `th-` now without generation. Use exact token matching; do not introduce implicit hash-prefix lookup, which could silently make a reference ambiguous.
 
-## REVIEW NOTES AND REMAINING CHOICES (Codex)
+### 6. Should both heading readers treat blocks the same way? (open)
 
-These are proposed implementation clarifications, not new decisions by RobLa.
-The earlier resolved questions have Codex answers above. The issues below are
-flagged explicitly because they change behavior or leave implementation gaps.
-
-### 6. One heading model across parsers
-
-**Finding (Codex):** the accepted block-heading decision differs from
-`orglib/outline.py`, which currently skips block contents. Task parsing alone
-cannot implement that decision consistently with properties and dependencies.
+ortask has two pieces of code that find headings. The task reader
+(`orglib/syntax.py`) counts a `* ` line inside a `#+begin_`…`#+end_` block as a
+heading. The outline reader (`orglib/outline.py:39-61`), which properties and
+dependencies use, skips everything inside blocks. In question 3 RobLa decided
+that ortask follows Org, which counts those lines as headings (Org escapes a
+literal one as `,*`). So the outline reader would have to change too.
+Otherwise the task list and the dependency code disagree about where a task
+ends. Should `outline.py` change to match?
 
 - **Recommendation (Codex):** reconcile both parsers around the recorded
   decision and add paired fixtures, including escaped `,*` lines. Preserve the
   decision; do not silently retain contradictory outline behavior.
+- **Recommendation (Claude):** Yes. Have both readers call one shared
+  function for "is this line a heading?", so they cannot drift apart again.
+  Test with a `* ` line inside a source block (a heading) and an escaped `,*`
+  line (not a heading).
 - **Answer (RobLa):**
 
-### 7. Timestamp grammar and retry exhaustion
+### 7. Small rules for timestamp IDs (open)
 
-**Finding (Codex):** four base60 microsecond characters can encode values above
-999999. Zero padding preserves ASCII order for equal-width suffixes, but
-optional suffixes and dotted children do not make all identifiers a global
-chronological sort key. Repeated fresh-clock retries can hang indefinitely.
-The separator's timezone meaning is not established by the local Python code;
-that implementation establishes UTC through `time.gmtime`.
+Four separate small points:
+
+1. **Impossible values.** Four base60 characters can spell numbers up to about
+   13 million, but a second has only one million microseconds. Likewise the
+   hour character could be `x` (59). Should ortask refuse to treat an
+   impossible timestamp, such as hour 30 or a 13-million-microsecond suffix,
+   as an identifier? It would then read as ordinary title text.
+2. **A retry that never ends.** If the clock is stuck, "take a fresh clock
+   reading and retry" could loop forever. Should there be a limit (Codex
+   suggests 100 tries), after which the edit fails with an error and the
+   unsaved text is kept?
+3. **What the `-` means.** The b1060time README describes the `-` as a
+   timezone marker, with `-` meaning UTC and no other value valid yet. Codex
+   rewrote the body (Timestamp identifiers) to call it only a separator,
+   citing the Python code's `time.gmtime`. Which description should the spec
+   use?
+4. **Sort order.** An earlier sentence said identifiers "sort
+   chronologically". That is only true among identifiers from the same second.
+   Should the wording be narrowed?
 
 - **Recommendation (Codex):** validate calendar dates, hours 0–23, minutes and
   seconds 0–59, and decoded microseconds 0–999999. Keep Claude's four-character
@@ -374,13 +397,30 @@ that implementation establishes UTC through `time.gmtime`.
   most 100 clock readings; if no unique candidate results, refuse assignment
   and its associated transaction with a clear retry message, preserving the
   draft. Do not generate a future timestamp or silently choose `tc-`.
+- **Recommendation (Claude):** Yes to 1, 2, and 4. On 2, one retry is
+  almost always enough, so the limit is only a safety net. On 3, use the
+  README's wording: it is the format's own spec, written by its author. The
+  body should go back to "`-` is the timezone marker; ortask accepts only `-`,
+  meaning UTC". Either wording gives the same parser.
 - **Answer (RobLa):**
 
-### 8. Subtree renumbering boundaries
+### 8. When a clashing task has subtasks, which subtask IDs change? (open)
 
-**Finding (Codex):** the current instruction to renumber a later subtree is
-broader than resolving its clashes. A descendant might have an independent,
-unique identifier, and descendants can themselves have duplicate suffixes.
+Example: conflict repair keeps the first `t0060` and gives the second one a new
+`tc-` identifier.
+
+```org
+** TODO t0060 Write docs                ← keeps t0060
+*** TODO t0060.1 Outline
+** TODO t0060 Fix bug                   ← becomes tc-20261109-6K2
+*** TODO t0060.1 Reproduce              ← must change, to tc-20261109-6K2.1
+*** TODO tb-20261108-N3f Ask upstream   ← its own ID; nothing clashes
+```
+
+Claude's earlier working default (CONFLICT RESOLUTION) says to renumber the
+whole later subtree, which would needlessly change `tb-20261108-N3f` too.
+Codex suggests changing only the subtasks whose IDs start with the old parent
+ID. Which rule?
 
 - **Recommendation (Codex):** plan all changes together. Replace the clashing
   parent's identifier and rewrite only descendants whose identifiers extend
@@ -389,36 +429,63 @@ unique identifier, and descendants can themselves have duplicate suffixes.
   under canonical comparison; give any remaining clashing occurrence a fresh
   `tc-` identifier. Show every affected heading in the preview. Do not treat
   source-order retention as proof of which historic task owned the identifier.
+- **Recommendation (Claude):** Codex's rule. My earlier wording was broader
+  than it needed to be. Once answered, the paragraph in CONFLICT RESOLUTION
+  should be narrowed to match.
 - **Answer (RobLa):**
 
-### 9. Archive and no-op assignment
+### 9. Does archiving an unnumbered task give it an ID? What counts as an edit? (open)
 
-**Finding (Codex):** `archive` accepts line selectors but is omitted from the
-first-edit assignment examples. “Substantive edit” also needs an explicit
-no-op rule.
+`ort archive` moves DONE tasks into `tasks.org_archive`. If a moved task has no
+identifier, should ortask give it one on the way out? Codex says yes.
+
+Related: the body says the first "substantive edit" assigns a `tb-`
+identifier, but never defines the term. For example, `ort done` on a task that
+is already DONE changes nothing. Should it still assign an identifier? Codex
+says no.
 
 - **Recommendation (Codex):** assign `tb-` to an unnumbered task moved by
   archive as part of the guarded source/destination operation, checking the
   destination for generated-ID collisions too. Preserve existing identifiers
   on archive. A state command that leaves state unchanged assigns nothing.
   Adding a child to an unnumbered parent assigns the parent as already stated.
+- **Recommendation (Claude):** Do not assign on archive. Archiving moves a
+  finished task; it does not edit it. Org's own archiving moves the subtree as
+  it is, and assigning would add collision checks against a second file. An
+  archived unnumbered task can still be reached as `lLINE` in the archive
+  file. Agree that a no-op assigns nothing. Define a substantive edit as any
+  change ortask writes to that task's own heading or body.
 - **Answer (RobLa):**
 
-### 10. Logging and stale drafts
+### 10. Activity log and unsaved work when IDs are missing or duplicated (open)
 
-**Finding (Codex):** comparing before/after snapshots by heading identifier
-cannot reliably track first assignment or duplicate-ID edits. The instruction
-to “discard stale selections and drafts” could also imply losing user work.
+The activity log works out what changed in an `orti` save by comparing the
+file before and after, matching tasks by ID (`ortasklib/log.py:266-278`). Tasks
+without an ID, or sharing one, get mixed up or skipped. A task's first edit
+gives it a new `tb-` identifier, so it looks like a brand-new task, and that
+edit never reaches the log.
+
+Two questions:
+
+1. Should the log follow ortask's internal per-task identity (the session key
+   in ADDRESSING AND DISPLAY) instead of matching by ID?
+2. When the file changes outside ortask, should unsaved drafts be kept rather
+   than discarded? (The body already says to keep them; this confirms it.)
 
 - **Recommendation (Codex):** carry session identities through transaction
   metadata to logging; never infer correspondence from duplicate titles or
   line numbers after edits. If correspondence is unavailable, record a file
   operation without inventing task-level changes. Invalidate stale selection
   bindings, but retain dirty drafts for recovery and explicit reconciliation.
+- **Recommendation (Claude):** Yes to both. `orti` already knows which task
+  each edit targets, so record that when the edit happens instead of
+  reconstructing it from a before/after diff. When it truly cannot tell, log
+  "file changed" without task detail. Never throw away a person's typing.
 - **Answer (RobLa):**
 
-The recommendations above are Codex working defaults for implementation;
-blank answer fields do not imply human approval. Numeric-ID overflow beyond
-`t9999` remains outside t0008 and must fail clearly rather than wrap or reuse
-an identifier. Existing explicit heading and Org identifiers remain distinct;
-`lLINE` selectors never become either kind of persistent identifier.
+### Note (Codex): numbers past `t9999`
+
+Numeric-ID overflow beyond `t9999` remains outside t0008 and must fail clearly
+rather than wrap or reuse an identifier. Existing explicit heading and Org
+identifiers remain distinct; `lLINE` selectors never become either kind of
+persistent identifier.
