@@ -251,7 +251,7 @@ second stay distinct. Is that right? *(Affects the `tb-` grammar.)*
 - **Recommendation (Claude):** Yes. One grammar for both prefixes is simpler
   to parse and test, and it removes the only case where ortask would knowingly
   create a duplicate.
-- **Answer (RobLa):**
+- **Answer (RobLa):** Yes
 
 ### 2. How to request bulk identifier assignment
 
@@ -262,7 +262,7 @@ wanted in t0008 at all, and if so, how is it requested? *(Affects the
 - **Recommendation (Claude):** `ort repair --assign-ids`, with the usual
   preview, `--dry-run`, and `--force`. It can also wait: assignment on first
   edit covers everyday use.
-- **Answer (RobLa):**
+- **Answer (RobLa):** "ort repair --assign-ids" would be a good task to have if we don't already have it filed.  However, I want that to assign identifiers based on the last tDDDD number in the file, and use monotonically-increasing integers.  "tc-" would only be used in commands that do conflict resolution.
 
 ### 3. Headings inside Org blocks
 
@@ -272,7 +272,7 @@ ignore it. *(Affects parsing of files with literal examples.)*
 
 - **Recommendation (Claude):** Yes, follow Org. A file that Emacs reads
   differently from ortask breaks the "wiki way" promise.
-- **Answer (RobLa):**
+- **Answer (RobLa):** Yes, follow Org.
 
 ### 4. Unnumbered tasks from the command line
 
@@ -284,7 +284,7 @@ t0008; matters for t0058, whose report will list `"id": null` tasks.)*
 - **Recommendation (Claude):** Acceptable for t0008. If it chafes, add
   `ort id LINE` (assign a `tb-` to the task heading at a line) later rather
   than a line-number selector on every command.
-- **Answer (RobLa):**
+- **Answer (RobLa):** ID-addressed commands should also allow "lDDDD", where "l" is a new prefix, and "DDDD" corresponds to whatever 1-based line numbers (or whatever "less" and "vi" use).
 
 ### 5. Accept `th-` before anything generates it
 
@@ -294,4 +294,4 @@ Is it worth recognizing now? *(Minor; affects parsing only.)*
 - **Recommendation (Claude):** Optional either way now that the hyphen keeps
   words like "the" out. Recognizing it early means a hand-written `th-`
   identifier already works when generation lands.
-- **Answer (RobLa):**
+- **Answer (RobLa):** Yes, let's accept it.
