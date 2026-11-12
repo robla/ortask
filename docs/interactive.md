@@ -52,6 +52,14 @@ dirty buffers merge disjoint project-section changes in memory. A same-section
 overlap remains a persistent named conflict with reload, retry, and continue
 controls; no reconciliation writes the real index before `C-s`.
 
+In the highlight task list, `a` prompts for a new top-level TODO title and
+appends it to `* Tasks`, reserving IDs found in the archive too. Enter stages
+the addition; Esc cancels. Empty or multiline titles are refused. Creation
+is one undoable edit (`C-/`, `C-r`), and `C-s` saves it. The new task is
+highlighted; a DONE-only view switches to open tasks to reveal it. This also
+works in an empty task list. Existing prose without `* Tasks` is left intact;
+only empty dedicated task files can bootstrap that section.
+
 The task selector has two modes, chosen automatically by
 `menu.interactive_select_available()`:
 

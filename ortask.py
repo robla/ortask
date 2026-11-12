@@ -26,6 +26,12 @@ if str(_SCRIPT_DIR) not in sys.path:
 
 import orglib
 from ortasklib import core
+from ortasklib.taskcreation import (
+    BOOTSTRAP_TASK_FILE_NAMES,
+    archive_path as _archive_path,
+    can_create_tasks_section as _can_create_tasks_section,
+    is_dedicated_task_file as _is_dedicated_task_file,
+)
 from ortasklib import log as eventlog
 from ortasklib import dependencies, identifiers, manager, tasks
 from ortasklib.core import (  # noqa: F401 — re-exported for tooling/tests
@@ -71,24 +77,6 @@ def _task_at_line(lines: list[str], line_num: int) -> TodoItem | None:
         (item for item in parse_org(core.lines_to_text(lines)) if item.line_num == line_num),
         None,
     )
-BOOTSTRAP_TASK_FILE_NAMES = {"tasks.org", "task.org", "todo.org", "TODO.org"}
-
-
-def _is_dedicated_task_file(path: Path) -> bool:
-    """True for filenames ortask may initialize as task files."""
-    name = path.name
-    return name in BOOTSTRAP_TASK_FILE_NAMES or name.endswith(".task.org")
-
-
-def _can_create_tasks_section(path: Path, text: str) -> bool:
-    """Only bootstrap empty files that are clearly intended to be task files."""
-    return not text.strip() and _is_dedicated_task_file(path)
-
-
-def _archive_path(path: Path) -> Path:
-    """Return the stock Org archive path beside the canonical source file."""
-    source = path.expanduser().resolve()
-    return source.with_name(source.name + "_archive")
 
 
 # ---------------------------------------------------------------------------

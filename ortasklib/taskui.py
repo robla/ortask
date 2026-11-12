@@ -49,6 +49,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
 from . import core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
 import orglib
 from orglib.properties import PropertyValue, property_values, replace_properties, validate_property
+from .taskcreation import archive_path, can_create_tasks_section
 from .manager import Project, canonical_org_file, friendly_path
 
 
@@ -789,7 +790,7 @@ def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
         view = task_view(True, view)
     return (
         f"{_task_view_compact_badge(view)} · ↑↓/jk move · ↵/→ open · "
-        "Tab fold · C-g help · v view · ←/→ tree · S-Tab all · "
+        "Tab fold · C-g help · v view · a add · ←/→ tree · S-Tab all · "
         "C-s save · C-/ undo · C-r redo · Esc/b/q/← back"
     )
 
@@ -830,6 +831,7 @@ _SORT_MENU_DESCRIPTION = (
     "Title (title↑/↓)"
 )
 TASK_MENU_ACTIONS = {
+    "a": menu.MenuAction("add", "a", "Add a top-level TODO task (staged until C-s)"),
     "c-i": _FOLD_MENU_ACTION,
     "s-tab": menu.MenuAction(
         "fold_all", "Shift+Tab", "Expand all tasks or return to the overview"
@@ -1422,6 +1424,49 @@ class InteractiveTaskController:
             status_text=self._buffer_status,
         )
 
+    def _add_task_view(self) -> menu.TextInputView:
+        def accept(session: menu.InlineMenuSession, title: str) -> None:
+            if not title.strip() or any(char in title for char in "\r\n"):
+                session.set_transient_message("Enter a nonempty, single-line task title")
+                return
+            title = title.strip()
+            try:
+                source = archive_path(self.buf.path)
+                archived = source.read_text(encoding="utf-8") if source.exists() else ""
+                text = self.buf.read()
+                lines, new_id = tasks.add_task(
+                    text,
+                    title,
+                    allow_create_section=can_create_tasks_section(self.buf.path, text),
+                    reserved_ids=tasks.task_ids_in_headings(archived),
+                )
+            except tasks.MissingTasksSection:
+                session.set_transient_message("No '* Tasks' section; add one explicitly first")
+                return
+            except (OSError, UnicodeError) as exc:
+                session.set_transient_message(f"Cannot add task: {exc}")
+                return
+            self.buf.apply(lines, description=f"Add {new_id}: {title}")
+            switched = self.filter_mode == TASK_FILTER_DONE
+            if switched:
+                self.filter_mode = TASK_FILTER_TODO
+            session.pop_view()
+            self._carry_refs(None)
+            session.replace_view(self._task_view(new_id))
+            message = f"Added {new_id} (unsaved)"
+            if switched:
+                message += " · showing open tasks"
+            session.set_transient_message(message)
+
+        return menu.TextInputView(
+            "",
+            accept,
+            title="Add task",
+            summary="Append a top-level TODO task to * Tasks; C-s saves it later",
+            prompt="Title> ",
+            accept_help="Stage the new task in the active buffer",
+        )
+
     def _handle_task_back(self, session: menu.InlineMenuSession) -> bool:
         if not self.buf.dirty:
             return True
@@ -1490,6 +1535,9 @@ class InteractiveTaskController:
         selected_id = self._task_id_at(items, index)
         fallback = index or 0
 
+        if result.action == "add":
+            session.push_view(self._add_task_view())
+            return
         if result.action == "save":
             changed = self.buf.dirty
             try:
