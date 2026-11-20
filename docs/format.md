@@ -82,7 +82,10 @@ A file that uses it must declare it, conventionally as its top line:
 New task files start with that line. `ortask.py repair` reports a `MOOT`
 heading in a file that doesn't declare it, and offers to add the line. The
 older `SUPERSEDED` spelling is deprecated: still read as terminal, never
-written, and declared only in files that already use it.
+written, and declared only in files that already use it. A file-level
+declaration can replace Emacs' global keyword list for that file, so
+[`repair`](ortask.md#repair) previews changes and leaves ambiguous declarations
+or potentially displaced keywords for manual editing.
 
 Put task-specific URLs as plain body lines under the task they support, not as
 extra `*` headings. That keeps the links visible in `ortask.py show` and in

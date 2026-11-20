@@ -121,6 +121,11 @@ New archives include an Org mode line and the source file's `#+TODO:` workflow
 declaration. Existing declarations are merged so old and current workflow
 keywords remain parseable. The destination is written first and restored if
 the source write fails. Archived IDs remain reserved by later `add` commands.
+Stock Org does not copy workflow declarations. Ortask does so to preserve
+terminal states such as `MOOT` when Emacs opens the archive. Whether adding a
+declaration to an existing archive should require confirmation is open
+(`t0057`). Interactive archiving and custom archive destinations are also
+open questions.
 
 ### done
 

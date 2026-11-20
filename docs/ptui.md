@@ -18,8 +18,11 @@ changes into the open buffer or presents a named conflict.
 
 The project list retains the bounded highlight-bar UI, location summary,
 open-task count, and task-file navigation. It adds priority and a short
-description without hiding the canonical project and task-file paths. A
-representative row is:
+description without hiding the canonical project and task-file paths.
+Registered projects appear even when they have no task file. `ptui` and
+`cdproj` share the base project rows and selection behavior. Enter opens
+the project's tasks in `ptui` and selects its directory stack in `cdproj`.
+A representative row is:
 
 ```text
 ▶  1  PROJ  [A] ortask        4 open        29m   Org-backed task and project tools

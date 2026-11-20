@@ -772,6 +772,29 @@ changes. Because the menu order is file order, toggling TODO/DONE never moves a
 row out from under the cursor. Collapsing a branch containing the selection
 re-anchors the highlight to the nearest visible ancestor.
 
+## Terminal Failure Cleanup
+
+The remaining `t0009.6.2` work covers signals, unexpected exceptions,
+editor-launch failures, and terminals resized below the minimum. Restore
+terminal modes and erase partial UI output before reporting a session failure.
+Cover these paths with real PTY tests.
+
+## Adaptive Viewport
+
+Planned in `t0018`. Each view reports minimum and preferred body rows.
+Automatic sizing adds the header and footer, caps inline height at 20 rows,
+and leaves at least one terminal row free. Show a clear error if the minimum
+layout cannot fit. Grow or shrink the same region as content changes, with PTY
+coverage for stale rows and scrollback. `--height N` requests a fixed inline
+height subject to terminal clamping. `--full-screen` uses the same views in the
+alternate screen and restores the shell display on exit.
+
+The proposed Handrail bindings use Alt-Up/Down to scroll while keeping the
+selection or cursor visible. Ctrl-^ (Ctrl-6, byte `0x1e`) opens Resize mode.
+Up/Down adjust height, `a` restores auto-fit, and `m` maximizes inline. Ctrl-^,
+Enter, or Back leaves the mode. Add `f` for runtime full-screen switching once
+it can preserve view stack, focus, buffered edits, and terminal state.
+
 ## Task Editor
 
 Selecting a task opens a workspace over the same buffered Org file. State,

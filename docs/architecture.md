@@ -365,7 +365,9 @@ historical private aliases `_find_tasks_range`, `_build_org_heading`,
 ## Future work
 
 - Split `menu.py`: it still holds rendering, session lifecycle, and plain-text
-  dashboards in one module. See the Risks section of `docs/roadmap.md`.
+  dashboards in one module. Separate presentation and terminal lifecycle
+  locally before considering shared Handrail code. A second application with
+  matching behavior should guide any extraction.
 - Consider whether `taskui.py` should divide the remaining task-list and issue
   workspace concerns now that the file buffer has moved to `textbuffer.py`.
 - Consider repointing the test suite to import from `ortasklib` directly and

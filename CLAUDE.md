@@ -255,7 +255,7 @@ fixtures, `--help`, `--dry-run`, or the test suite. Ask before running
   readable Org IDs, `orti` mockups, staging, open decisions
 - `docs/properties.md` — separating the `:PROPERTIES:` drawer from `Body` in
   `orti` (`t0016.5.1`)
-- `docs/roadmap.md` — design context for multi-step work, keyed to task IDs
+- `docs/roadmap.md` — proposed milestones, linked to feature docs and task IDs
 - `docs/interactive.md` — spec for the interactive TUI
 - `docs/format.md` — Org format conventions and file-discovery direction ("wiki way")
 - `docs/architecture.md` — package layout, layer boundaries, script responsibilities

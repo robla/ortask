@@ -11,8 +11,8 @@ withdrawn on 2026-10-30, and its task-list markers remain. The Body split and
 `More…` from `t0016.5.1` have shipped, with Properties opening the external
 editor for now.
 
-Codex proposed the original design on 2026-10-29 (commit `02c479d`, kept in
-summary in `docs/roadmap.md`). Claude revised it the same day after a review
+Codex proposed the original design on 2026-10-29 (commit `02c479d`).
+Claude revised it the same day after a review
 RobLa agreed with. The revisions: readable Org IDs, `t0023` first, structural
 blocking off by default, `ort show` before the interactive UI, and a second look
 at whether Org Edna is too niche. Labels below say whose each point is.

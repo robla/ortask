@@ -4,7 +4,7 @@
 ** TODO t0004 Test the 'ort repair' subcommand, particularly for adding identifiers to task lists without them
 ** TODO t0008 Make ortask.py work with .org files with tasks that don't have ids on them
 ** TODO [#A] t0009 Keep interactive sessions inside one bounded application
-Implement the persistent 20-row inline application described in =docs/roadmap.md=.
+See =docs/interactive.md= for the persistent inline application.
 *** TODO [#B] t0009.6 Define and test controlled final-frame and failure behavior
 Retain at most one factual final frame, erase misleading failure output, and
 restore the terminal after signals, exceptions, and resize failures.
@@ -37,7 +37,7 @@ Keep Shift-arrow aligned with Org while providing discoverable alternatives
 for terminals that do not reliably report those chords.
 ** TODO [#A] t0016 Build the full orti issue-editing workspace
 Turn =ortask.py -i= into the compact Org-backed issue editor described in
-=docs/roadmap.md=, with the external editor retained as a secondary escape
+=docs/interactive.md=, with the external editor retained as a secondary escape
 hatch.
 *** TODO [#A] t0016.4 Add a hierarchical subtask mini-list
 Show all descendants in Org source order with indentation, independent
@@ -86,7 +86,7 @@ Help, cancellation, save/discard/recovery, and PTY lifecycle behavior.
 ** TODO [#A] t0018 Make the orti viewport adaptive and optionally full-screen
 Fit short views to their content, grow richer views to the normal 20-row
 inline ceiling, and support deliberate fixed-height and full-screen modes as
-specified in =docs/roadmap.md=.
+specified in =docs/interactive.md= under Adaptive Viewport.
 *** TODO [#A] t0018.1 Extract and test a view-driven viewport policy
 Separate minimum/preferred body rows, requested auto or numeric height, chrome,
 terminal reserve, and effective height without adding task-specific rules to
@@ -113,8 +113,8 @@ growth, contraction, =C-^= input, Alt-arrow viewport scrolling, stale-line
 cleanup, inline final frames, and full-screen alternate-screen restoration.
 
 ** DONE [#A] t0019 Make the project layer worth opening
-Implement the Project Navigator section of =docs/roadmap.md= against the model
-in =docs/projects.md=: explicit project membership, frictionless registration,
+See =docs/projects.md= and =docs/ptui.md=: explicit project membership,
+frictionless registration,
 and one project list shared by =pmgr=, =ptui=, and =pcd=.
 *** DONE [#A] t0019.1 Mark projects by symlink and make task files optional
 Replace =manager.SKIP_PROJECT_DIRS= with the outward-symlink marker, list
@@ -159,8 +159,7 @@ After =t0028=, compare whole-document parsing with context-enveloped =* Tasks=
 regions so the broker's extraction and context rules are tested too.
 ** DONE t0023 Declare task keywords in-file with #+TODO:
 Let Emacs and other Org readers recognize =MOOT= as a terminal state. Design:
-=docs/roadmap.md=, "Task keyword declarations (t0023)"; planned CLI behavior:
-=docs/ortask.md= under =repair=.
+=docs/format.md= under Task Headings and =docs/ortask.md= under =repair=.
 
 Decisions (RobLa, 2026-10-29 conversation): the declaration is optional but
 highly recommended, and =MOOT= is optional. A heading using =MOOT= without the
