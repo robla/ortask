@@ -60,7 +60,7 @@ External tools that combine ortask with other sources read these two commands.
 
 ## `pmgr report`
 
-Status: specified, not implemented.
+Status: implemented. Command reference: [`report`](projmgr.md#report).
 
 ```sh
 pmgr report               # page the report on a terminal

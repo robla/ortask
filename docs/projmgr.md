@@ -674,6 +674,59 @@ index. Centralized config can outlive the entry it configures, which per-entry
 files could not do; `repair` is what makes that visible. It remains usable
 before migration and exits 2 rather than refusing to run.
 
+## `report`
+
+**Status: implemented (`t0058`).** Design and decisions: `docs/report.md`.
+
+`projmgr.py report` prints every open task in every registered project: first a
+high-priority section with each open `[#A]` task (at any depth) grouped by
+project, then one section per project with its open tasks in source order and
+subtasks indented under their parents. Projects come in registry order: project
+priority, then name.
+
+```sh
+projmgr.py report
+projmgr.py report --no-pager
+projmgr.py report --layout standard
+```
+
+```text
+TODO report
+Registry: ~/Projects
+Generated: 2026-11-22 12:34 PST
+
+== High priority ==
+newsletter
+  t0003.1 [#A] Send the draft to reviewers  ~/src/newsletter/tasks.org:5
+
+== newsletter [#A] — Monthly newsletter ==
+t0002 Pick a theme for December  ~/src/newsletter/tasks.org:2
+DONE t0003 Write the November issue  ~/src/newsletter/tasks.org:4
+  t0003.1 [#A] Send the draft to reviewers  ~/src/newsletter/tasks.org:5
+l9 Renew the mailing-list domain :admin:  ~/src/newsletter/tasks.org:9
+
+== notes ==
+(no task file)
+```
+
+- Open means `TODO`. A closed heading is shown, with its state, only when it
+  has open subtasks.
+- A task with no ID, or with a clashing one, is shown by its `lLINE` selector.
+- Each line ends with `path:line`, the resolved task file and the heading's
+  1-based line.
+- A project with no open tasks says `(no open tasks)`. A project whose task
+  source is not `ok` (see [JSON report](#json-report)) names its status and
+  warning; for `duplicate_ids` the tasks are still listed.
+- On a terminal, output goes through `$PAGER`, falling back to `less -FRX`, and
+  is printed directly if neither starts. `--no-pager` skips the pager; output
+  that is not going to a terminal is never paged.
+- `--layout` picks a named layout. `standard` is the only one so far.
+- `report` writes nothing, including the activity log. It exits 0 when the
+  registry can be read, even if some projects have problems, and 1 otherwise.
+
+There is no `--json` form yet; machine-friendly report output is `t0059`. For
+data, use `list --json` and `ortask.py --file FILE list --json`.
+
 ## `rm`
 
 `projmgr.py rm NAME` removes one project's registry entry. The real project
@@ -785,7 +838,7 @@ puts the location back in its rows, with the count in parentheses:
 
 `misc/ortask-completion.bash` registers completion for `projmgr.py`,
 `./projmgr.py`, `pmgr`, `ptui`, and the `cdproj` shell function. Subcommands and
-options complete from static lists; the arguments that name a project —
+options complete from static lists (`report --layout` completes its layout names); the arguments that name a project —
 `cdproj PROJECT`, `rm NAME`, `set-dirs --project PROJECT`, and the shell's
 `cdproj -s PROJECT` — complete from `list --format names`, so a TAB sees
 exactly the projects the registry holds.

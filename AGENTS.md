@@ -47,7 +47,9 @@ unrelated registry sections.
 Never mutate real repository files or the configured registry for
 verification. Use temporary fixtures, `--help`, syntax checks, tests, or dry
 runs. Ask before commands such as
-`ortask.py add`, `archive`, `done`, or `repair` on real data.
+`ortask.py add`, `archive`, `done`, or `repair` on real data, except that
+a task you have finished is marked `DONE` without asking (see
+`~/docs/llmguidelines/README.md`, "Task files").
 
 ## Agent Logs, Commits, and Reviews
 For every user-requested repository change, append one concise, timestamped

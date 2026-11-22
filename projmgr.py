@@ -51,6 +51,7 @@ from ortasklib import (
     viewstate,
     viewui,
 )
+from projmgr_cmds import report as report_cmd  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -3465,6 +3466,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="apply all available fixes without prompting")
     p_repair.set_defaults(dry_run=False, force=False)
 
+    report_cmd.register(sub)
+
     p_rm = sub.add_parser(
         "rm",
         help="remove one project's registry entry (never the project itself)",
@@ -3533,6 +3536,7 @@ def main() -> int:
         "migrate": cmd_migrate,
         "projadd": cmd_add,         # deprecated alias
         "repair": cmd_repair,
+        "report": report_cmd.run_report,
         "rm": cmd_rm,
         "set-dirs": cmd_set_dirs,
     }

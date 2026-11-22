@@ -32,11 +32,15 @@ ortasklib/
   tasks.py
   manager.py
   menu.py
+  report.py
   taskui.py
   viewstate.py
   viewui.py
 ortask.py
 projmgr.py
+projmgr_cmds/
+  __init__.py
+  report.py
 ```
 
 `textbuffer.py` is deliberately a peer module rather than another
@@ -116,8 +120,10 @@ modules never call `sys.exit()` or parse CLI arguments.
   uses the shared atomic writers for replacements; `init` creates a missing
   path exclusively so it cannot overwrite a concurrent file.
 - `projmgr.py` — project-layer commands (`add`, `cdproj`, `info`, `init`,
-  `list`, `log`, `migrate`, `repair`, `rm`, `set-dirs`) plus `-i`; `projadd`
-  is a deprecated alias and `doctor` is obsolete. `cmd_list` calls
+  `list`, `log`, `migrate`, `repair`, `report`, `rm`, `set-dirs`) plus `-i`;
+  `projadd` is a deprecated alias and `doctor` is obsolete. `report` is the
+  first verb in its own module, `projmgr_cmds/report.py` (options, pager, exit
+  status); the others are still `cmd_*` functions in `projmgr.py`. `cmd_list` calls
   `manager.summarize_projects()` and formats the records. It owns the project
   list itself: `_project_rows`,
   `_project_location`, `_anchor_index`, and `_project_view` are shared by the
@@ -257,6 +263,9 @@ Behavior used by `projmgr.py` and by `taskui`:
 - project discovery (`discover_projects()`) over the registry's per-project
   subdirectories and per-project Org-file selection (`choose_org_file()`, which
   transparently follows the project/task symlinks)
+- `read_project_sources()` — reads each registered project's task file once and
+  classifies it (`ok`, `empty`, `unreadable`, ...), returning the project
+  record and every parsed heading; `summarize_projects()` and `report` share it
 - `summarize_projects()` — JSON-ready, top-level task summaries per project,
   attaching a `warning` (instead of raising) for unreadable files or files with
   no parseable task headings, and listing `clashing_ids` without dropping tasks
@@ -276,6 +285,15 @@ paths agree on the same project list.
 project when it points outward (a symlink to a directory, or failing that to an
 Org file). A task file is optional, and broken or ambiguous entries carry a
 `warning` rather than disappearing.
+
+## `report.py`
+
+The `pmgr report` model and layouts (`t0058`, `docs/report.md`).
+`build_report()` turns `manager.read_project_sources()` into a `Report`:
+projects in registry priority order, each with its tree of open tasks (closed
+headings kept only as parents of open ones), built from `tasks.task_record()`.
+`LAYOUTS` maps a layout name to a renderer from `Report` to text;
+`render_standard()` is the only one so far. It reads files and writes nothing.
 
 ## `log.py`
 

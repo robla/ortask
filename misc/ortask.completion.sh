@@ -152,7 +152,7 @@ _projmgr_complete()
     fi
 
     # projadd remains a deprecated alias.
-    local subcommands="add cdproj help info init list log migrate projadd repair rm set-dirs"
+    local subcommands="add cdproj help info init list log migrate projadd repair report rm set-dirs"
     local global_opts="-i --interactive --registry --todo-only --help"
     local add_opts="--name --file --registry --force --yes --dry-run --help"
     local info_opts="--name --path --file --format --json --registry --help"
@@ -162,6 +162,7 @@ _projmgr_complete()
     local log_opts="--since --until --project --limit --day-start --format --json --registry --help"
     local migrate_opts="--registry --dry-run --help"
     local cdproj_opts="--out --registry --help"
+    local report_opts="--layout --no-pager --registry --help"
     local rm_opts="--registry --force --dry-run --help"
     local set_dirs_opts="--project --stdin --missing --registry --dry-run --help"
 
@@ -190,13 +191,17 @@ _projmgr_complete()
         --since|--until|--limit|--day-start)
             return 0
             ;;
+        --layout)
+            COMPREPLY=( $(compgen -W "standard" -- "$cur") )
+            return 0
+            ;;
     esac
 
     command=""
     local i
     for ((i = 1; i < cword; i++)); do
         case "${words[i]}" in
-            --registry|--file|--name|--format|--project|--missing|--since|--until|--limit|--day-start)
+            --registry|--file|--name|--format|--project|--missing|--since|--until|--limit|--day-start|--layout)
                 ((i++))
                 ;;
             -i|--interactive|--todo-only|--help|--all|--force|--dry-run|--stdin|-n|-p|-f)
@@ -244,6 +249,9 @@ _projmgr_complete()
                 ;;
             migrate)
                 COMPREPLY=( $(compgen -W "$migrate_opts" -- "$cur") )
+                ;;
+            report)
+                COMPREPLY=( $(compgen -W "$report_opts" -- "$cur") )
                 ;;
             rm)
                 COMPREPLY=( $(compgen -W "$rm_opts" -- "$cur") )

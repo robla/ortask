@@ -91,6 +91,7 @@ Keep registered subcommands, dispatch tables, and help documentation alphabetize
 | `list` | Implemented | Overview of registered projects and open tasks. |
 | `migrate` | Implemented | Migrate per-entry `directories-private.org` to central `projects.org`. |
 | `repair` | Implemented | Check registry health, report broken symlinks or missing task files. |
+| `report` | Implemented | Every open task: high priority first, then by project (`t0058`). |
 | `rm <project>` | Implemented | Remove a project entry from the registry. |
 | `set-dirs [PROJ]`| Implemented | Persist directory stack to `projects.org` (`cdproj -s` backend). |
 

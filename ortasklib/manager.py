@@ -2176,14 +2176,28 @@ def resolve_directories(entries: list[str], root: Path) -> list[Path]:
 # Multi-project summaries (projmgr list)
 # ---------------------------------------------------------------------------
 
-def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]:
-    """Return JSON-ready records for each project in a workspace.
+@dataclass
+class ProjectSource:
+    """One registered project's task source, read once.
 
-    Paths are absolute. Task-file status describes the entire source, while
-    tasks contains the selected top-level headings. Clashing IDs retain their
-    task rows and source lines.
+    ``record`` is the ``pmgr list --json`` project record with ``tasks`` still
+    empty; ``tasks`` holds every parsed heading in source order, and is empty
+    unless ``record["status"]`` is ``ok`` or ``duplicate_ids``.
     """
-    records: list[dict] = []
+
+    project: Project
+    metadata: ProjectMetadata
+    record: dict
+    tasks: list
+
+
+def read_project_sources(workspace: Path) -> list[ProjectSource]:
+    """Read every registered project's task file and classify its status.
+
+    Paths are absolute. Task-file status describes the entire source. Clashing
+    IDs retain their task rows and source lines. Nothing is written.
+    """
+    sources: list[ProjectSource] = []
 
     projects = discover_projects(workspace)
     metadata = read_project_metadata(workspace, projects)
@@ -2199,7 +2213,8 @@ def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]
         }
         if info.warning is not None:
             record["metadata_warning"] = info.warning
-        records.append(record)
+        source = ProjectSource(project, info, record, [])
+        sources.append(source)
         try:
             if project.link is not None or not project.warning:
                 record["path"] = str(real_project_path(project).resolve())
@@ -2247,12 +2262,25 @@ def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]
         record["status"] = "duplicate_ids" if clashes else "ok"
         if clashes:
             record["clashing_ids"] = clashes
+        source.tasks = tasks
 
+    return sources
+
+
+def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]:
+    """Return JSON-ready records for each project in a workspace.
+
+    ``tasks`` contains the selected top-level headings; see
+    ``read_project_sources`` for everything else.
+    """
+    records: list[dict] = []
+    for source in read_project_sources(workspace):
+        tasks = source.tasks
         root_level = min((t.level for t in tasks), default=2)
-        record["tasks"] = [
+        source.record["tasks"] = [
             task_record(t)
             for t in tasks
             if t.level == root_level and (include_all or t.state == "TODO")
         ]
-
+        records.append(source.record)
     return records

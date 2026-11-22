@@ -128,6 +128,12 @@ task summaries. Include one project with task headings but no `* Tasks` section,
 and one project with no parseable tasks that produces a warning rather than
 crashing.
 
+`tests/test_report.py` covers `pmgr report` (`t0058`) over a fixture registry:
+registry priority order, `[#A]` tasks at any depth in the high-priority
+section, closed parents kept for open subtasks, tasks without IDs and with
+clashing IDs, every problem status, an empty registry, the exact `standard`
+layout, the pager only on a terminal, and that the command writes nothing.
+
 ## 9. CLI Smoke Tests
 
 Run the scripts against temporary fixtures with subprocess:

@@ -1045,7 +1045,7 @@ without asking (=_merged_todo_line=). t0023 requires a prompt or =--force=
 before adding a declaration to an existing file. Working default (Claude):
 exempt =archive=, because the line is part of a write the user already asked
 for. Decide, then document the answer in =docs/ortask.md= under =archive=.
-** TODO t0058 Create a report that can effectively replace TODO.sh
+** DONE t0058 Create a report that can effectively replace TODO.sh
 See docs/report.md for more
 ** TODO t0059 Add a machine-friendly output format to pmgr report
 See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.

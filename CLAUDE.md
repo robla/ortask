@@ -35,7 +35,9 @@ working fallback when absent. `pytest` is needed only to run the tests.
   `init` (record the registry in `~/.config/ortask/ortask.ini`), `list`
   (read-only task overview), `migrate` (move legacy per-entry private directory
   files into the registry index), `repair` (diagnose/fix registry problems;
-  `doctor` survives as a deprecated alias), `rm` (remove one registry entry),
+  `doctor` survives as a deprecated alias), `report` (every open task, high
+  priority first, then by project; see `docs/report.md`), `rm` (remove one
+  registry entry),
   `set-dirs` (write a directory stack into one `projects.org` section). `projadd`
   remains a deprecated alias for `add`. `-i` opens the project navigator. Project-level writes are limited to
   config, the registry (including its index), and explicit output files;
@@ -133,13 +135,16 @@ like a project root?"
 - `ortasklib/` — shared package: `core.py` (IDs/discovery/atomic writes, and
   re-exports of `orglib.syntax`), `tasks.py` (local formatting/show/edit/
   validation), `manager.py` (registry discovery/config/index/summaries),
-  `menu.py` (bounded inline application), `viewstate.py` (stdlib-only filter/
+  `menu.py` (bounded inline application), `report.py` (`pmgr report` model
+  and layouts), `viewstate.py` (stdlib-only filter/
   sort/direction model shared by `orti` and `ptui`), `viewui.py` (the `v` view
   options screen), `taskui.py` (task list and issue workspace, shared by `orti`
   and `ptui`)
 - `ortask.py` — local task CLI (the core tool)
 - `projmgr.py` — the project layer: registry, index, project list, directory
   stacks
+- `projmgr_cmds/` — `projmgr.py` subcommands in their own modules (so far
+  only `report.py`)
 - `misc/` — shell integration: the `cdproj` function, completion, aliases
 - `tests/test_ortask_suite.py` — pytest suite; doubles as the refactor gate
 - `README.org` — project docs (no longer the default task data file)
@@ -225,10 +230,9 @@ Task-specific URLs go as plain body lines under the relevant task (not as extra
 ## Testing
 
 `tests/test_ortask_suite.py` is the pytest suite and the refactor gate; run
-`python3 -m pytest tests/` before and after any change (481 tests as of
-2026-11-09, four of them failing because `misc/ortask-completion.bash` was
-renamed). `python3 -m py_compile ortask.py projmgr.py ortasklib/*.py
-orglib/*.py` is a quick syntax check. Coverage includes heading parsing with and
+`python3 -m pytest tests/` before and after any change (513 tests as of
+2026-11-22, all passing). `python3 -m py_compile ortask.py projmgr.py
+projmgr_cmds/*.py ortasklib/*.py orglib/*.py` is a quick syntax check. Coverage includes heading parsing with and
 without priorities and tags, weekly-ID normalization, ID allocation, round-trip
 edits that preserve unrelated lines, XDG-isolated registry behavior, and PTY
 coverage of the bounded inline session. See `docs/testing.md`. New tests follow
@@ -240,7 +244,9 @@ to disk.
 configured registry just to see whether an implementation works. Use temporary
 fixtures, `--help`, `--dry-run`, or the test suite. Ask before running
 `ortask.py add`/`archive`/`done`/`repair` or `projmgr.py add`/`migrate`/`rm`/
-`set-dirs` on real data.
+`set-dirs` on real data. The exception is closing a task you have finished:
+mark it `DONE` without asking (see `~/docs/llmguidelines/README.md`, "Task
+files").
 
 ## Design docs
 
