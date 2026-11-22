@@ -129,8 +129,8 @@ and one project with no parseable tasks that produces a warning rather than
 crashing.
 
 `tests/test_report.py` covers `pmgr report` (`t0058`) over a fixture registry:
-registry priority order, `[#A]` tasks at any depth in the high-priority
-section, closed parents kept for open subtasks, tasks without IDs and with
+registry priority order, a high-priority section weighted by project priority,
+closed parents kept for open subtasks, tasks without IDs and with
 clashing IDs, every problem status, an empty registry, the exact `standard`
 layout, the pager only on a terminal, and that the command writes nothing.
 

@@ -6,6 +6,7 @@ See ``docs/report.md``. Every test builds its own registry under ``tmp_path``.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import textwrap
 from datetime import datetime, timezone
@@ -45,6 +46,9 @@ def snapshot(root: Path) -> dict[Path, bytes]:
             if p.is_file() and not p.is_symlink()}
 
 
+AGE_NS = int((NOW.timestamp() - 3 * 86400) * 1_000_000_000)
+
+
 @pytest.fixture
 def registry(tmp_path: Path) -> Path:
     reg = tmp_path / "registry"
@@ -57,24 +61,37 @@ def registry(tmp_path: Path) -> Path:
         ** DONE t0002 Closed parent
         *** TODO t0002.1 Still open under closed parent
         ** DONE t0003 Fully closed
-        ** TODO Unnumbered heading
+        ** TODO [#B] Unnumbered heading
         """)
-    register(reg, "alpha", alpha.parent)
     zeta = write(tmp_path / "src" / "zeta" / "tasks.org", """\
         * Tasks
         ** TODO [#A] t0001 Zeta urgent
+        :PROPERTIES:
+        :ID: zeta-1
+        :END:
         ** TODO [#B] t0002 Zeta normal
+        ** TODO [#C] t0003 Zeta low
+        ** TODO t0004 Zeta waiting
+        :PROPERTIES:
+        :BLOCKER: ids(zeta-1)
+        :END:
         """)
-    register(reg, "zeta", zeta.parent)
+    beta = write(tmp_path / "src" / "beta" / "tasks.org", """\
+        * Tasks
+        ** TODO [#A] t0001 Beta urgent
+        *** TODO [#A] t0001.1 Beta urgent child
+        ** TODO [#B] t0002 Beta normal
+        """)
     done = write(tmp_path / "src" / "done" / "tasks.org",
                  "* Tasks\n** DONE t0001 All finished\n")
-    register(reg, "done", done.parent)
     clash = write(tmp_path / "src" / "clash" / "tasks.org", """\
         * Tasks
         ** TODO t0001 First
         ** TODO t0001 Second
         """)
-    register(reg, "clash", clash.parent)
+    for org in (alpha, zeta, beta, done, clash):
+        os.utime(org, ns=(AGE_NS, AGE_NS))
+        register(reg, org.parent.name, org.parent)
     empty_dir = tmp_path / "src" / "notasks"
     empty_dir.mkdir()
     register(reg, "notasks", empty_dir)
@@ -84,7 +101,8 @@ def registry(tmp_path: Path) -> Path:
         :PROPERTIES:
         :DESCRIPTION: The urgent one
         :END:
-        * alpha
+        * [#C] alpha
+        * [#C] clash
         """)
     return reg
 
@@ -95,15 +113,25 @@ def build(reg: Path) -> report.Report:
 
 def test_projects_follow_registry_priority_then_name(registry: Path) -> None:
     names = [s.name for s in build(registry).projects]
-    assert names == ["zeta", "alpha", "clash", "done", "notasks"]
+    assert names == ["zeta", "alpha", "clash", "beta", "done", "notasks"]
 
 
-def test_high_priority_collects_open_a_tasks_at_any_depth(registry: Path) -> None:
+def test_high_priority_weighs_project_priority(registry: Path) -> None:
+    # An [A] project contributes [#A] and [#B]; another prioritized project
+    # only [#A]; an unprioritized project is only counted.
     groups = build(registry).high_priority()
-    assert [(s.name, [t.ref for t in tasks]) for s, tasks in groups] == [
-        ("zeta", ["t0001"]),
-        ("alpha", ["t0001.1"]),
+    assert [(g.section.name, [t.ref for t in g.tasks], g.summary_count)
+            for g in groups] == [
+        ("zeta", ["t0001", "t0002"], 0),
+        ("alpha", ["t0001.1"], 0),
+        ("beta", [], 2),
     ]
+
+
+def test_high_priority_levels() -> None:
+    assert report.high_priority_levels("A") == ("A", "B")
+    assert report.high_priority_levels("B") == ("A",)
+    assert report.high_priority_levels("C") == ("A",)
 
 
 def test_open_tree_keeps_closed_parents_of_open_work(registry: Path) -> None:
@@ -117,48 +145,56 @@ def test_open_tree_keeps_closed_parents_of_open_work(registry: Path) -> None:
         ("t0002", "DONE", [("t0002.1", "TODO", [])]),
         ("l9", "TODO", []),
     ]
-    assert alpha.tasks[0].location.endswith("alpha/tasks.org:2")
 
 
 def test_standard_layout(registry: Path, tmp_path: Path) -> None:
     text = report.render_standard(build(registry))
-    alpha = manager.friendly_path(tmp_path / "src" / "alpha" / "tasks.org")
-    zeta = manager.friendly_path(tmp_path / "src" / "zeta" / "tasks.org")
-    clash = manager.friendly_path(tmp_path / "src" / "clash" / "tasks.org")
-    assert text == textwrap.dedent(f"""\
-        TODO report
-        Registry: ~/registry
-        Generated: 2026-11-22 12:00 UTC
+    src = manager.friendly_path(tmp_path / "src")
+    expected = textwrap.dedent(f"""\
+        Project report                                              Registry: ~/registry
+        2026-11-22 12:00 UTC · open only · priority order
 
-        == High priority ==
-        zeta
-          t0001 [#A] Zeta urgent  {zeta}:2
-        alpha
-          t0001.1 [#A] Urgent nested :work:  {alpha}:3
+        Projects
+          [A] zeta            4 open        3d    The urgent one
+          [C] alpha           2 open        3d
+          [C] clash           2 open        3d
+          [ ] beta            2 open        3d
+          [ ] done            0 open        3d
+          [ ] notasks         (no task file)  -
 
-        == zeta [#A] — The urgent one ==
-        t0001 [#A] Zeta urgent  {zeta}:2
-        t0002 [#B] Zeta normal  {zeta}:3
+        High priority
+        [A] zeta
+          TODO    t0001 [#A] Zeta urgent                                              :2
+          TODO    t0002 [#B] Zeta normal                                              :6
+        [C] alpha
+          TODO    t0001.1 [#A] Urgent nested :work:                                   :3
+        [ ] beta  ·  2 [#A] tasks, listed below
 
-        == alpha ==
-        t0001 Alpha root  {alpha}:2
-          t0001.1 [#A] Urgent nested :work:  {alpha}:3
-            t0001.1.1 Deeper  {alpha}:4
-        DONE t0002 Closed parent  {alpha}:6
-          t0002.1 Still open under closed parent  {alpha}:7
-        l9 Unnumbered heading  {alpha}:9
+        [A] zeta  ·  {src}/zeta  ·  tasks.org  ·  4 open  ·  3d
+          The urgent one
+          TODO    t0001 [#A] Zeta urgent                                              :2
+          TODO    t0002 [#B] Zeta normal                                              :6
+          TODO    t0003 [#C] Zeta low                                                 :7
+          TODO    t0004 Zeta waiting [blocked]                                        :8
 
-        == clash ==
-        (duplicate_ids: clashing IDs: t0001)
-        l2 First  {clash}:2
-        l3 Second  {clash}:3
+        [C] alpha  ·  {src}/alpha  ·  tasks.org  ·  2 open  ·  3d
+          TODO    t0001 Alpha root                                                    :2
+          TODO      t0001.1 [#A] Urgent nested :work:                                 :3
+          TODO        t0001.1.1 Deeper                                                :4
+          DONE    t0002 Closed parent                                                 :6
+          TODO      t0002.1 Still open under closed parent                            :7
+          TODO    l9 [#B] Unnumbered heading                                          :9
 
-        == done ==
-        (no open tasks)
+        [C] clash  ·  {src}/clash  ·  tasks.org  ·  2 open  ·  3d
+          TODO    l2 First                                                            :2
+          TODO    l3 Second                                                           :3
 
-        == notasks ==
-        (no task file)
+        [ ] beta  ·  {src}/beta  ·  tasks.org  ·  2 open  ·  3d
+          TODO    t0001 [#A] Beta urgent                                              :2
+          TODO      t0001.1 [#A] Beta urgent child                                    :3
+          TODO    t0002 [#B] Beta normal                                              :4
         """)
+    assert text == expected
 
 
 def test_problem_sources_are_named(tmp_path: Path) -> None:
@@ -173,17 +209,25 @@ def test_problem_sources_are_named(tmp_path: Path) -> None:
     broken.mkdir()
     (broken / "gone").symlink_to(tmp_path / "src" / "gone")
 
+    by_name = {s.name: s for s in build(reg).projects}
+    assert by_name["bad"].status == "unreadable"
+    assert by_name["broken"].status == "broken"
+    assert by_name["plain"].status == "empty"
+    # Problems appear in the project table, as in pmgr -i, and get no section.
     text = report.render_standard(build(reg))
-    assert "== bad ==\n(unreadable: " in text
-    assert "== broken ==\n(broken" in text
-    assert "== plain ==\n(empty: no parseable tasks found)\n" in text
+    rows = {line.split()[2]: line for line in text.splitlines()
+            if line.startswith("  [ ] ")}
+    assert "(unreadable)" in rows["bad"]
+    assert "(broken" in rows["broken"]
+    assert "(no tasks)" in rows["plain"]
+    assert "\n[ ] bad  ·" not in text and "\n[ ] plain  ·" not in text
 
 
 def test_empty_registry(tmp_path: Path) -> None:
     reg = tmp_path / "registry"
     reg.mkdir()
     text = report.render_standard(build(reg))
-    assert "== High priority ==\n(none)\n\n(no registered projects)\n" in text
+    assert text.endswith("Projects\n  (no registered projects)\n\nHigh priority\n  (none)\n")
 
 
 def test_report_never_writes(registry: Path, tmp_path: Path, monkeypatch, capsys) -> None:
@@ -191,7 +235,7 @@ def test_report_never_writes(registry: Path, tmp_path: Path, monkeypatch, capsys
     before = snapshot(tmp_path)
     args = argparse.Namespace(registry=str(registry), layout="standard", no_pager=False)
     assert report_cmd.run_report(args) == 0
-    assert "== High priority ==" in capsys.readouterr().out
+    assert "\nHigh priority\n" in capsys.readouterr().out
     assert snapshot(tmp_path) == before
 
 
@@ -205,11 +249,11 @@ def test_pager_only_on_a_terminal(registry: Path, monkeypatch, capsys) -> None:
 
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
     assert report_cmd.run_report(_args(registry, no_pager=False)) == 0
-    assert paged == [] and "TODO report" in capsys.readouterr().out
+    assert paged == [] and "Project report" in capsys.readouterr().out
 
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     assert report_cmd.run_report(_args(registry, no_pager=True)) == 0
-    assert paged == [] and "TODO report" in capsys.readouterr().out
+    assert paged == [] and "Project report" in capsys.readouterr().out
 
     assert report_cmd.run_report(_args(registry, no_pager=False)) == 0
     assert len(paged) == 1 and capsys.readouterr().out == ""
@@ -220,7 +264,7 @@ def test_unstartable_pager_falls_back_to_stdout(registry: Path, monkeypatch, cap
     monkeypatch.setattr(report_cmd, "DEFAULT_PAGER", "/nonexistent/less")
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     assert report_cmd.run_report(_args(registry, no_pager=False)) == 0
-    assert "TODO report" in capsys.readouterr().out
+    assert "Project report" in capsys.readouterr().out
 
 
 def test_missing_registry_exits_1(tmp_path: Path, capsys) -> None:

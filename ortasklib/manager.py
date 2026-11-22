@@ -2189,6 +2189,7 @@ class ProjectSource:
     metadata: ProjectMetadata
     record: dict
     tasks: list
+    text: str = ""
 
 
 def read_project_sources(workspace: Path) -> list[ProjectSource]:
@@ -2263,6 +2264,7 @@ def read_project_sources(workspace: Path) -> list[ProjectSource]:
         if clashes:
             record["clashing_ids"] = clashes
         source.tasks = tasks
+        source.text = text
 
     return sources
 

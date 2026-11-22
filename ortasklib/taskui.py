@@ -55,7 +55,7 @@ from .manager import Project, canonical_org_file, friendly_path
 
 DETAIL_LINE_LIMIT = 20
 WORKSPACE_SUBTASK_HEIGHT = 5
-DEPENDENCY_NOTES = {"blocked": "[blocked]", "unevaluated": "[?]"}
+DEPENDENCY_NOTES = dependencies.DEPENDENCY_NOTES
 DEPENDENCY_HELP_NOTES = [
     ("[blocked]", "Waits for an unfinished prerequisite"),
     ("[?]", "Dependencies cannot be evaluated; open the task for why"),

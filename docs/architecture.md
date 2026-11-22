@@ -32,6 +32,7 @@ ortasklib/
   tasks.py
   manager.py
   menu.py
+  projectview.py
   report.py
   taskui.py
   viewstate.py
@@ -290,10 +291,19 @@ Org file). A task file is optional, and broken or ambiguous entries carry a
 
 The `pmgr report` model and layouts (`t0058`, `docs/report.md`).
 `build_report()` turns `manager.read_project_sources()` into a `Report`:
-projects in registry priority order, each with its tree of open tasks (closed
-headings kept only as parents of open ones), built from `tasks.task_record()`.
-`LAYOUTS` maps a layout name to a renderer from `Report` to text;
-`render_standard()` is the only one so far. It reads files and writes nothing.
+projects in registry priority order, each with its navigator inputs and its
+tree of open tasks (closed headings kept only as parents of open ones), built
+from `tasks.task_record()`. `Report.high_priority()` weighs task priority by
+project priority. `LAYOUTS` maps a layout name to a renderer from `Report` to
+text; `render_standard()` is the only one so far, and draws projects through
+`projectview`. It reads files and writes nothing.
+
+## `projectview.py`
+
+One-line project views shared by the navigator (`pmgr -i`) and `pmgr report`:
+`navigator_row()`, `project_summary()`, and the workload, age, and priority
+columns they are built from. `projmgr.py` aliases them under their old
+underscore names.
 
 ## `log.py`
 

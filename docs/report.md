@@ -73,37 +73,60 @@ global `--registry` option applies as it does to `list`.
 
 ### Contents
 
-1. **Header:** the registry path and the date and time the report was
-   generated.
-2. **High priority:** every open `[#A]` task in every project, grouped under
-   its project name. Projects come in registry order: project priority, then
-   name (`manager.project_priority_sort_key`). Tasks keep their source order
-   within each project.
-3. **One section per project**, in the same order. Each section shows all
-   open tasks in source order, with subtasks indented under their parent at
-   every depth.
+The `standard` layout is a static version of the `pmgr -i` navigator, not a
+copy of it (RobLa, 2026-11-22: "a hybrid of your proposal and the current
+'standard' layout (actually, mostly your version)"). It has four parts:
+
+1. **Header:** "Project report" with the registry on the right, as on the
+   navigator's title line. Under it, the generation time and a view badge
+   (`open only · priority order`), like the view-options "Showing:" line.
+2. **Projects:** one navigator row per registered project (priority,
+   name, open top-level tasks, age of the task file, description), from the
+   same `projectview.navigator_row()` that `pmgr -i` uses. Problems such as a
+   broken link or a missing task file appear here and nowhere else.
+3. **High priority:** grouped by project, each group headed by the project's
+   priority and name (`[A] household`). Project priority counts as much as
+   task priority, because a high-priority task in a high-priority project,
+   or even a medium-priority one, outranks a high-priority task in a `[C]`
+   or unprioritized project (RobLa, 2026-11-22). So:
+   - an `[A]` project lists its open `[#A]` and `[#B]` tasks;
+   - a `[B]` or `[C]` project lists its open `[#A]` tasks;
+   - an unprioritized project gets one summary line counting its open `[#A]`
+     tasks, which are listed in its own section ("we only get a summary of
+     the high priority tasks in the unprioritized projects", RobLa).
+4. **One section per project with open tasks**, in the same order. The
+   heading is the navigator's summary line for that project
+   (`projectview.project_summary()`: directory and task file) with its
+   priority, workload, and age. The description follows, then the task rows.
+
+Projects come in registry order: project priority, then name
+(`manager.project_priority_sort_key`), as in the navigator's default sort.
+Tasks keep their source order.
+
+Task rows follow the task list: a state column, indentation for depth, then
+the ID (or `lLINE` when a task has none or its ID clashes), the priority
+cookie, title, tags, and the dependency marker (`[blocked]`, `[?]`). Each row
+ends with its 1-based `:line` in the task file named in the section heading.
+Row numbers, the cursor, and ▸/▾ markers are left out: they exist for
+navigating, and the report is fully expanded.
 
 Working defaults (Claude), not decided by RobLa:
 
 - "Open" means `TODO`. `DONE`, `MOOT`, and the deprecated `SUPERSEDED` are
   closed.
-- "High priority" means an explicit `[#A]` cookie, at any depth. Org's
-  default priority for a heading without a cookie is `B`, so unmarked tasks
-  never count.
-- An `[#A]` task appears in both the high-priority section and its project
-  section. Each project section is then the complete open list for that
-  project.
+- Only explicit priority cookies count. Org reads an unmarked heading as
+  `B`, which would put every task of an `[A]` project in the high-priority
+  section.
+- A project priority other than `A`, `B`, or `C` is treated like `C`.
+- A task listed under high priority also appears in its project's section, so
+  each section is the complete open list for that project.
 - A closed task whose subtasks are still open is shown with its state, so the
-  open subtasks stay attached to their parent.
-- A subtask in the high-priority section is shown on its own line, without
-  its parent. Its `path:line` leads to the parent.
-- Each task line shows its ID (or `lLINE` when it has none, or when its ID
-  clashes), its priority cookie if any, title, tags, and `path:line`, where
-  `path` is the resolved task file with the home directory shortened to `~`.
-- A project with no open tasks gets a one-line section saying so. A project
-  whose `status` (see `pmgr list --json`) is anything but `ok` gets a
-  one-line section naming the status and its warning, so a gap in the data
-  is visible. For `duplicate_ids`, the tasks are still listed, by line.
+  open subtasks stay attached to their parent. A subtask under high priority
+  is shown on its own, without its parent.
+- Rows show `:line` rather than a full `path:line`, which makes them easier to
+  scan but not clickable. The path is in the section heading.
+- Rows pad to 80 columns to align `:line`. Longer rows are not cut; the pager
+  wraps them.
 - The exit status is 0 whenever the registry itself can be read, even if
   some projects have problems. An unreadable registry exits 1.
 
@@ -117,8 +140,8 @@ Working defaults (Claude):
   never paged.
 - Plain text, no color, in the first version.
 - Because RobLa expects to try several layouts, the report is built in two
-  steps: a report model (header, high-priority entries, per-project sections,
-  each task with its record and source location), then a renderer. Renderers
+  steps: a report model (projects with their navigator inputs, open-task
+  trees, and high-priority groups), then a renderer. Renderers
   are named, and `--layout NAME` picks one. The first version ships one
   layout, `standard`, which is also the default. A new layout is one more
   renderer over the same model, and `t0059` adds a machine-friendly one.
@@ -136,6 +159,10 @@ Working default (Claude), following `~/docs/llmguidelines/docs/py-subcommand-pat
   `pmgr list --json`, and the task record behind `ort list --json`, in the
   same process, with no subprocesses. New reads go through
   `orglib.parse(text).tasks()` (see `t0020`).
+- `ortasklib/projectview.py`: the navigator's project row, summary line, and
+  workload and age columns, moved out of `projmgr.py` so `pmgr -i` and
+  `pmgr report` draw projects with the same code. `projmgr.py` keeps its old
+  underscore names as aliases.
 - `report` is registered in alphabetical order in `projmgr.py`, its help, the
   shell completion (`misc/`), and `docs/projmgr.md`. `CLAUDE.md`, `AGENTS.md`,
   and `GEMINI.md` list the new verb.
@@ -144,11 +171,14 @@ Working default (Claude), following `~/docs/llmguidelines/docs/py-subcommand-pat
 
 Fixture registries, following `docs/testing.md`:
 
-- `[#A]` tasks from several projects, at several depths, appear in the
-  high-priority section in registry order.
+- The high-priority section weighs project priority: `[#A]` and `[#B]` from
+  an `[A]` project, `[#A]` from a `[C]` one, and only a count from an
+  unprioritized one, in registry order.
+- The exact `standard` layout, with a dependency marker.
 - Nested open subtasks, an open subtask under a closed parent, a task without
   an ID, and clashing IDs.
-- A project with no open tasks, and one for each problem `status`.
+- A project with no open tasks, and problem statuses shown only in the
+  project table.
 - An empty registry.
 - The report never writes to disk.
 - The pager is skipped when stdout is not a terminal and with `--no-pager`.

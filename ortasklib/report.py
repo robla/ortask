@@ -2,8 +2,10 @@
 
 A report is built in two steps: ``build_report`` reads the registry into a
 ``Report``, and a named layout in ``LAYOUTS`` renders it as text. A new layout
-is one more renderer over the same model. Nothing here writes to disk, parses
-command-line arguments, or exits.
+is one more renderer over the same model. The project rows and summary lines
+come from ``projectview``, the same code ``pmgr -i`` draws with, so the report
+reads as a static version of the navigator. Nothing here writes to disk,
+parses command-line arguments, or exits.
 """
 
 from __future__ import annotations
@@ -13,48 +15,89 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import manager
+from . import dependencies, manager, projectview
 from .tasks import task_record
 
 OPEN_STATE = "TODO"
-HIGH_PRIORITY = "A"
-# Statuses whose tasks were read and can be listed.
+#: Statuses whose tasks were read and can be listed.
 _READABLE_STATUSES = ("ok", "duplicate_ids")
+#: Report width: titles pad to it, and task rows align their ``:line`` to it.
+WIDTH = 80
 
 
 @dataclass
 class ReportTask:
-    """One heading in a report: its ``ort list --json`` record and location.
+    """One heading in a report: its ``ort list --json`` record and context.
 
     ``ref`` is the heading's document-local selector (its ID, or ``lLINE``).
-    ``children`` holds only subtrees that contain open work.
+    ``note`` is the task list's dependency marker, if any. ``children`` holds
+    only subtrees that contain open work.
     """
 
     record: dict
     ref: str
-    location: str
+    note: str = ""
     children: list[ReportTask] = field(default_factory=list)
 
     @property
     def is_open(self) -> bool:
         return self.record["state"] == OPEN_STATE
 
+    @property
+    def priority(self) -> str | None:
+        return self.record["priority"]
+
 
 @dataclass
 class ProjectSection:
-    """One registered project: its metadata, status, and open-task tree."""
+    """One registered project: navigator inputs, status, and open-task tree."""
 
-    name: str
-    priority: str | None
-    description: str | None
+    project: manager.Project
+    metadata: manager.ProjectMetadata
+    snapshot: manager.ProjectSnapshot
     status: str
-    warning: str | None
-    file: str | None
     tasks: list[ReportTask]
+
+    @property
+    def name(self) -> str:
+        return self.project.name
+
+    @property
+    def priority(self) -> str | None:
+        return self.metadata.priority.upper() if self.metadata.priority else None
 
     @property
     def readable(self) -> bool:
         return self.status in _READABLE_STATUSES
+
+    def open_tasks(self):
+        return (t for t in walk(self.tasks) if t.is_open)
+
+
+@dataclass
+class HighPriorityGroup:
+    """One project's entry in the high-priority section.
+
+    A prioritized project lists its tasks. An unprioritized one gets only a
+    count of its open ``[#A]`` tasks, in ``summary_count``.
+    """
+
+    section: ProjectSection
+    tasks: list[ReportTask]
+    summary_count: int = 0
+
+
+def high_priority_levels(project_priority: str | None) -> tuple[str, ...]:
+    """Task priorities that count as high priority in a project.
+
+    A task's importance depends on its project's: a ``[#B]`` task in an
+    ``[A]`` project outranks an ``[#A]`` task in a ``[C]`` one. So an ``[A]``
+    project contributes ``[#A]`` and ``[#B]`` tasks, any other prioritized
+    project its ``[#A]`` tasks. Unprioritized projects are summarized instead
+    (see ``Report.high_priority``). Only explicit cookies count: Org reads an
+    unmarked heading as ``B``, which would list every task.
+    """
+    return ("A", "B") if project_priority == "A" else ("A",)
 
 
 @dataclass
@@ -63,24 +106,29 @@ class Report:
     generated: datetime
     projects: list[ProjectSection]
 
-    def high_priority(self) -> list[tuple[ProjectSection, list[ReportTask]]]:
-        """Open ``[#A]`` tasks at any depth, grouped by project in order."""
+    def high_priority(self) -> list[HighPriorityGroup]:
+        """High-priority work grouped by project, in registry order."""
         groups = []
         for section in self.projects:
-            found = [t for t in _walk(section.tasks)
-                     if t.is_open and t.record["priority"] == HIGH_PRIORITY]
+            if section.priority is None:
+                count = sum(1 for t in section.open_tasks() if t.priority == "A")
+                if count:
+                    groups.append(HighPriorityGroup(section, [], count))
+                continue
+            levels = high_priority_levels(section.priority)
+            found = [t for t in section.open_tasks() if t.priority in levels]
             if found:
-                groups.append((section, found))
+                groups.append(HighPriorityGroup(section, found))
         return groups
 
 
-def _walk(tasks: list[ReportTask]):
+def walk(tasks: list[ReportTask]):
     for task in tasks:
         yield task
-        yield from _walk(task.children)
+        yield from walk(task.children)
 
 
-def _open_tree(items: list, file_display: str) -> list[ReportTask]:
+def _open_tree(items: list, notes: dict[int, str]) -> list[ReportTask]:
     """Nest headings by level, keeping only subtrees with open tasks.
 
     A closed heading stays when it has open descendants, so they remain
@@ -92,7 +140,7 @@ def _open_tree(items: list, file_display: str) -> list[ReportTask]:
         node = ReportTask(
             record=task_record(item),
             ref=item.ref or (item.id or f"l{item.line_num + 1}"),
-            location=f"{file_display}:{item.line_num + 1}",
+            note=notes.get(item.line_num, "") if item.state == OPEN_STATE else "",
         )
         while stack and stack[-1][0] >= item.level:
             stack.pop()
@@ -110,6 +158,20 @@ def _prune(tasks: list[ReportTask]) -> list[ReportTask]:
     return kept
 
 
+def _dependency_notes(text: str) -> dict[int, str]:
+    if not text:
+        return {}
+    try:
+        by_line = dependencies.dependencies_by_line(text)
+    except ValueError:
+        return {}
+    return {
+        line: dependencies.DEPENDENCY_NOTES[info.status]
+        for line, info in by_line.items()
+        if info.status in dependencies.DEPENDENCY_NOTES
+    }
+
+
 def build_report(
     workspace: Path, registry_display: str, now: datetime | None = None
 ) -> Report:
@@ -118,24 +180,16 @@ def build_report(
         manager.read_project_sources(workspace),
         key=lambda s: manager.project_priority_sort_key(s.project, s.metadata),
     )
-    sections = []
-    for source in sources:
-        record = source.record
-        file_display = (
-            manager.friendly_path(Path(record["file"])) if record["file"] else ""
+    sections = [
+        ProjectSection(
+            project=source.project,
+            metadata=source.metadata,
+            snapshot=manager.read_project_snapshot(source.project),
+            status=source.record["status"],
+            tasks=_open_tree(source.tasks, _dependency_notes(source.text)),
         )
-        sections.append(ProjectSection(
-            name=record["project"],
-            priority=record["priority"],
-            description=record["description"],
-            status=record["status"],
-            warning=record.get("warning") or (
-                "clashing IDs: " + ", ".join(record["clashing_ids"])
-                if record.get("clashing_ids") else None
-            ),
-            file=record["file"],
-            tasks=_open_tree(source.tasks, file_display),
-        ))
+        for source in sources
+    ]
     return Report(
         registry=registry_display,
         generated=now or datetime.now().astimezone(),
@@ -147,78 +201,91 @@ def build_report(
 # Layouts
 
 
-def _task_line(task: ReportTask, indent: int) -> str:
+def _title(left: str, right: str) -> str:
+    gap = WIDTH - len(left) - len(right)
+    return f"{left}{' ' * max(gap, 2)}{right}"
+
+
+def _task_row(task: ReportTask, depth: int) -> str:
+    """The task list's row, without its number, cursor, or disclosure mark."""
     record = task.record
-    parts = []
-    if not task.is_open:
-        parts.append(record["state"])
-    parts.append(task.ref)
-    if record["priority"]:
-        parts.append(f"[#{record['priority']}]")
+    parts = [task.ref]
+    if task.priority:
+        parts.append(f"[#{task.priority}]")
     parts.append(record["title"])
     if record["tags"]:
         parts.append(":" + ":".join(record["tags"]) + ":")
-    return "  " * indent + " ".join(parts) + "  " + task.location
+    if task.note:
+        parts.append(task.note)
+    left = f"  {record['state']:<6}  {'  ' * depth}{' '.join(parts)}"
+    location = f":{record['line']}"
+    return f"{left:<{WIDTH - len(location) - 2}}  {location}"
 
 
-def _tree_lines(tasks: list[ReportTask], indent: int) -> list[str]:
-    lines = []
+def _tree_rows(tasks: list[ReportTask], depth: int = 0) -> list[str]:
+    rows = []
     for task in tasks:
-        lines.append(_task_line(task, indent))
-        lines.extend(_tree_lines(task.children, indent + 1))
-    return lines
+        rows.append(_task_row(task, depth))
+        rows.extend(_tree_rows(task.children, depth + 1))
+    return rows
 
 
-def _project_heading(section: ProjectSection) -> str:
-    heading = section.name
-    if section.priority:
-        heading += f" [#{section.priority}]"
-    if section.description:
-        heading += f" — {section.description}"
-    return heading
+def _project_label(section: ProjectSection) -> str:
+    return f"[{projectview.project_priority(section.metadata)}] {section.name}"
 
 
-def _project_problem(section: ProjectSection) -> str | None:
-    """One line for a source that could not be listed (or, for clashing IDs,
-    a note above the tasks that still are)."""
-    if section.status == "no_task_file":
-        return "(no task file)"
-    if section.status == "ok":
-        return None
-    note = f"({section.status}"
-    if section.warning:
-        note += f": {section.warning}"
-    return note + ")"
+def _section_heading(section: ProjectSection, now_ns: int) -> str:
+    """The navigator's summary line for this project, plus workload and age."""
+    parts = [
+        _project_label(section),
+        projectview.project_summary(section.project, section.metadata),
+        projectview.project_tasks(section.project, section.snapshot),
+    ]
+    age = projectview.project_modified(section.snapshot, now_ns=now_ns)
+    if age != projectview.UNKNOWN_AGE:
+        parts.append(age)
+    return "  ·  ".join(parts)
 
 
 def render_standard(report: Report) -> str:
-    """High-priority tasks by project, then each project's open tasks."""
+    """Projects at a glance, high-priority work, then each project's tasks."""
+    now_ns = int(report.generated.timestamp() * 1_000_000_000)
     lines = [
-        "TODO report",
-        f"Registry: {report.registry}",
-        f"Generated: {report.generated:%Y-%m-%d %H:%M %Z}".rstrip(),
+        _title("Project report", f"Registry: {report.registry}"),
+        f"{report.generated:%Y-%m-%d %H:%M %Z}".rstrip()
+        + " · open only · priority order",
         "",
-        "== High priority ==",
+        "Projects",
     ]
+    if not report.projects:
+        lines.append("  (no registered projects)")
+    lines.extend(
+        "  " + projectview.navigator_row(
+            s.project, s.metadata, s.snapshot, now_ns=now_ns
+        )
+        for s in report.projects
+    )
+
+    lines += ["", "High priority"]
     groups = report.high_priority()
     if not groups:
-        lines.append("(none)")
-    for section, tasks in groups:
-        lines.append(section.name)
-        lines.extend(_task_line(task, 1) for task in tasks)
+        lines.append("  (none)")
+    for group in groups:
+        label = _project_label(group.section)
+        if group.summary_count:
+            noun = "task" if group.summary_count == 1 else "tasks"
+            lines.append(f"{label}  ·  {group.summary_count} [#A] {noun}, listed below")
+            continue
+        lines.append(label)
+        lines.extend(_task_row(task, 0) for task in group.tasks)
 
-    if not report.projects:
-        lines += ["", "(no registered projects)"]
     for section in report.projects:
-        lines += ["", f"== {_project_heading(section)} =="]
-        problem = _project_problem(section)
-        if problem:
-            lines.append(problem)
-        if section.readable:
-            if section.tasks:
-                lines.extend(_tree_lines(section.tasks, 0))
-            else:
-                lines.append("(no open tasks)")
+        if not (section.readable and section.tasks):
+            continue
+        lines += ["", _section_heading(section, now_ns)]
+        if section.metadata.description:
+            lines.append(f"  {section.metadata.description}")
+        lines.extend(_tree_rows(section.tasks))
     return "\n".join(lines) + "\n"
 
 

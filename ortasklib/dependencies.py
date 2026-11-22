@@ -10,6 +10,10 @@ from orglib.syntax import HEADING_RE, TASK_STATES
 
 from .core import AmbiguousTask, display_id, find_by_id
 
+#: The task-list marker for an open task that is not ready, shared by
+#: ``orti``/``ptui`` and ``pmgr report``.
+DEPENDENCY_NOTES = {"blocked": "[blocked]", "unevaluated": "[?]"}
+
 
 @dataclass(frozen=True)
 class DependencyStatus:

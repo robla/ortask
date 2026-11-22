@@ -678,11 +678,10 @@ before migration and exits 2 rather than refusing to run.
 
 **Status: implemented (`t0058`).** Design and decisions: `docs/report.md`.
 
-`projmgr.py report` prints every open task in every registered project: first a
-high-priority section with each open `[#A]` task (at any depth) grouped by
-project, then one section per project with its open tasks in source order and
-subtasks indented under their parents. Projects come in registry order: project
-priority, then name.
+`projmgr.py report` is a static version of the `pmgr -i` navigator. It prints
+a table of every registered project, then the high-priority work grouped by
+project, then a section of open tasks for each project that has any. Projects
+come in registry order: project priority, then name.
 
 ```sh
 projmgr.py report
@@ -691,32 +690,45 @@ projmgr.py report --layout standard
 ```
 
 ```text
-TODO report
-Registry: ~/Projects
-Generated: 2026-11-22 12:34 PST
+Project report                                              Registry: ~/Projects
+2026-11-22 14:20 PST · open only · priority order
 
-== High priority ==
-newsletter
-  t0003.1 [#A] Send the draft to reviewers  ~/src/newsletter/tasks.org:5
+Projects
+  [A] newsletter      2 open        3d    Monthly newsletter
+  [B] notes           (no task file)  -
+  [ ] website         5 open        2w
 
-== newsletter [#A] — Monthly newsletter ==
-t0002 Pick a theme for December  ~/src/newsletter/tasks.org:2
-DONE t0003 Write the November issue  ~/src/newsletter/tasks.org:4
-  t0003.1 [#A] Send the draft to reviewers  ~/src/newsletter/tasks.org:5
-l9 Renew the mailing-list domain :admin:  ~/src/newsletter/tasks.org:9
+High priority
+[A] newsletter
+  TODO    t0002 [#B] Pick a theme for December                                :2
+  TODO    t0003.1 [#A] Send the draft to reviewers                            :5
+[ ] website  ·  2 [#A] tasks, listed below
 
-== notes ==
-(no task file)
+[A] newsletter  ·  ~/src/newsletter  ·  tasks.org  ·  2 open  ·  3d
+  Monthly newsletter
+  TODO    t0002 [#B] Pick a theme for December                                :2
+  DONE    t0003 Write the November issue                                      :4
+  TODO      t0003.1 [#A] Send the draft to reviewers                          :5
+  TODO    l9 Renew the mailing-list domain :admin: [blocked]                  :9
+
+[ ] website  ·  ~/src/website  ·  tasks.org  ·  5 open  ·  2w
+  ...
 ```
 
+- **Projects** uses the navigator's rows, so problems such as a broken link or
+  a missing task file show here, and such projects get no section.
+- **High priority** is weighted by project priority: an `[A]` project lists
+  its open `[#A]` and `[#B]` tasks, a `[B]` or `[C]` project its `[#A]` tasks,
+  and an unprioritized project gets only a count of its `[#A]` tasks. Only
+  explicit priority cookies count.
+- **Project sections** start with the navigator's summary line (directory and
+  task file), workload, and age, then the description and the open tasks in
+  source order, indented by depth.
 - Open means `TODO`. A closed heading is shown, with its state, only when it
   has open subtasks.
 - A task with no ID, or with a clashing one, is shown by its `lLINE` selector.
-- Each line ends with `path:line`, the resolved task file and the heading's
-  1-based line.
-- A project with no open tasks says `(no open tasks)`. A project whose task
-  source is not `ok` (see [JSON report](#json-report)) names its status and
-  warning; for `duplicate_ids` the tasks are still listed.
+  Dependency markers (`[blocked]`, `[?]`) are the task list's.
+- Each row ends with the heading's 1-based `:line` in the section's task file.
 - On a terminal, output goes through `$PAGER`, falling back to `less -FRX`, and
   is printed directly if neither starts. `--no-pager` skips the pager; output
   that is not going to a terminal is never paged.

@@ -35,8 +35,9 @@ working fallback when absent. `pytest` is needed only to run the tests.
   `init` (record the registry in `~/.config/ortask/ortask.ini`), `list`
   (read-only task overview), `migrate` (move legacy per-entry private directory
   files into the registry index), `repair` (diagnose/fix registry problems;
-  `doctor` survives as a deprecated alias), `report` (every open task, high
-  priority first, then by project; see `docs/report.md`), `rm` (remove one
+  `doctor` survives as a deprecated alias), `report` (a static version of
+  the navigator: project table, high priority weighted by project priority,
+  then open tasks by project; see `docs/report.md`), `rm` (remove one
   registry entry),
   `set-dirs` (write a directory stack into one `projects.org` section). `projadd`
   remains a deprecated alias for `add`. `-i` opens the project navigator. Project-level writes are limited to
@@ -136,7 +137,8 @@ like a project root?"
   re-exports of `orglib.syntax`), `tasks.py` (local formatting/show/edit/
   validation), `manager.py` (registry discovery/config/index/summaries),
   `menu.py` (bounded inline application), `report.py` (`pmgr report` model
-  and layouts), `viewstate.py` (stdlib-only filter/
+  and layouts), `projectview.py` (project rows shared by `ptui` and the
+  report), `viewstate.py` (stdlib-only filter/
   sort/direction model shared by `orti` and `ptui`), `viewui.py` (the `v` view
   options screen), `taskui.py` (task list and issue workspace, shared by `orti`
   and `ptui`)
@@ -230,7 +232,7 @@ Task-specific URLs go as plain body lines under the relevant task (not as extra
 ## Testing
 
 `tests/test_ortask_suite.py` is the pytest suite and the refactor gate; run
-`python3 -m pytest tests/` before and after any change (513 tests as of
+`python3 -m pytest tests/` before and after any change (514 tests as of
 2026-11-22, all passing). `python3 -m py_compile ortask.py projmgr.py
 projmgr_cmds/*.py ortasklib/*.py orglib/*.py` is a quick syntax check. Coverage includes heading parsing with and
 without priorities and tags, weekly-ID normalization, ID allocation, round-trip
