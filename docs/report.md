@@ -254,7 +254,10 @@ not depend on it.)*
 - **Recommendation (Claude):** Parity first. It is the smallest report that
   can actually retire TODO.sh, and it needs only fields t0058.1 adds.
   Grouping by project is easy to add later from the same JSON.
-- **Recommendation (Gemini):**
+- **Recommendation (Gemini):** Go straight to a full Org-first open-work report
+  rather than mirroring `TODO.sh`'s Zim-only slice. Put `[#A]` tasks and the
+  current `tw` week at the top, then list open work across registered projects
+  so nothing is missed once Zim tracking stops.
 - **Recommendation (Codex):**
 - **Answer (RobLa):** I'm not even asking for parity.  Proceed as if I'm going to stop doing task tracking anywhere else immediately.
 
@@ -272,7 +275,13 @@ repository, or an external script that reads `pmgr list --json` and
   it belongs beside the code that defines that data. It builds on the same task
   records as `--json`, which keeps the JSON contract honest. Multi-source
   aggregation, if it ever exists, consumes `--json` from outside.
-- **Recommendation (Gemini):**
+- **Recommendation (Gemini):** Agree with Claude: build `pmgr report` in this
+  repository in its own subcommand module (following `py-subcommand-pattern.md`
+  and alphabetical registration across `projmgr.py`, help, docs, and shell
+  completion). It can share `manager` project discovery, `projects.org`
+  metadata, and `orglib` / `tasks` parsing in-process, while `ort list --json`
+  and `pmgr list --json` remain the boundary for any external multi-tool
+  consumer.
 - **Recommendation (Codex):**
 - **Answer (RobLa):** As "pmgr report"
 
@@ -300,6 +309,36 @@ high-priority list. What remains is its shape. *(Blocks the report.)*
   5. Plain text, paged with `less -F` when stdout is a terminal. No separate
      `--json`; `pmgr list --json` and `ort list --json` already cover it.
 - **Recommendation (Gemini):**
+  1. Both: a `High Priority` (`[#A]`) section at the top subsorted by project
+     (registry priority then name), followed by per-project sections in
+     registry priority order, with unreadable/broken/empty projects explicitly
+     reported so missing data cannot hide.
+  2. Yes: surface the current ISO week's `tw` tasks and their open subtasks at
+     the top (either in a dedicated `This Week` section beside `High Priority`
+     or as a pinned subsection) so weekly recurring checklists stay prominent.
+  3. In per-project sections, show all open subtasks indented under their
+     parent at full depth; in the top `High Priority` section, show `[#A]` items
+     with their immediate parent context (or open `[#A]` descendants) so
+     nested urgent items aren't detached from what they belong to.
+  4. Yes: `path:line` (with `~` contraction for readability) on each item or
+     project header + `:line` on rows so editors and terminal click-to-open
+     handlers land on the exact heading.
+  5. Keep plain text as the default (paging with `less -FRX` only when stdout
+     is a TTY and unless `--no-pager` is passed), and structure the renderer
+     around an in-memory report model so multiple `--layout` / `--format` views
+     can be tested easily. For the follow-up machine-friendly yet
+     user-reviewable format (per RobLa's note), three candidates are worth
+     comparing in `docs/report.md`:
+     - **Org (`--format org`):** Directly reviewable in Emacs or `less`,
+       preserving `TODO` keywords, `[#A]` priorities, and `[[file:path::line]]`
+       links, at the cost of requiring an Org reader for downstream scripts.
+     - **YAML (stdlib-emitted subset):** Very clean for humans to scan in a
+       pager while remaining directly parseable by `yq`, Python, and other tools,
+       with zero runtime dependencies if restricted to a safe emitted subset.
+     - **Structured JSON (`--format json`):** Easiest for `jq` and external
+       scripts (one report object with `generated_at`, `high_priority`,
+       `this_week`, `projects`), though denser for humans to eyeball without
+       pretty-printing or filtering.
 - **Recommendation (Codex):**
 - **Answer (RobLa):** Let's have a section at the top with the high priority
     stuff (subsorted by project) and then each project.  Let's assume that there
