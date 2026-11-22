@@ -18,6 +18,8 @@ The former `doctor` alias is obsolete and is not accepted; use `repair
 Current verb set: `add`, `cdproj`, `info`, `init`, `list`, `log`, `migrate`,
 `repair`, `rm`, `set-dirs`.
 
+On `info`, `list`, and `log`, `--json` is shorthand for `--format json`.
+
 ## Registry Model
 
 `docs/projects.md` is the source of truth for the registry model: what marks a

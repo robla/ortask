@@ -324,3 +324,4 @@ repo evolution rather than trying to capture every prompt or revision.
 
 ** GPT-6 [2026-11-12 Thu 01:36 PST]: implemented =t0055= task-list =a= creation through the active OrgBuffer, sharing CLI bootstrap/archive-path policy, reserving archived IDs, selecting the staged task, and revealing it from DONE-only views; added help, documentation, and focused creation/undo/save/conflict/keyboard tests.
 ** Codex (GPT-6) [2026-11-20 Fri 14:29 PST]: Replace the design omnibus with a short proposed roadmap, consolidate durable decisions in feature docs, and redirect task references.
+** Codex (GPT-6) [2026-11-21 Sat 20:25 PST]: implemented the first t0058 report milestone with =--json= on both CLIs' info/list/log commands and consistent =ort list= arrays carrying priority, tags, and source lines; documented the contract and covered empty results and shell completion.

@@ -134,10 +134,16 @@ def format_org(items: list[TodoItem]) -> str:
 
 
 def _item_to_dict(item: TodoItem, children: list[dict]) -> dict:
-    d: dict = {"id": item.id, "state": item.state, "title": item.text, "level": item.level}
-    if children:
-        d["subtasks"] = children
-    return d
+    return {
+        "id": item.id,
+        "state": item.state,
+        "title": item.text,
+        "level": item.level,
+        "priority": item.priority,
+        "tags": [tag for tag in (item.tags or "").split(":") if tag],
+        "line": item.line_num + 1,
+        "subtasks": children,
+    }
 
 
 def format_json(items: list[TodoItem]) -> str:

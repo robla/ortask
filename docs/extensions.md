@@ -60,8 +60,9 @@ Three promises come with that:
 - **Unknown fields are ignored, `schema` says when that stops being safe.**
   Fields get added without ceremony. `schema` increments only when an existing
   field changes meaning or disappears, which is the extension's cue to check.
-- **Empty is not an error.** No events for a day exits 0 with no output. An
-  extension should treat "nothing happened" as an ordinary Tuesday.
+- **Empty results exit 0.** With no matching events, `ort log --json` emits
+  zero JSON lines. With no matching tasks in a readable file, `ort list --json`
+  emits an empty array (`[]`).
 
 ### State and idempotency
 

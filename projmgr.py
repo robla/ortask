@@ -3366,6 +3366,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="plain",
         help="output format (plain or json)",
     )
+    group.add_argument("--json", dest="format", action="store_const", const="json",
+                       help="shorthand for --format json")
     p_info.add_argument(
         "--registry",
         default=argparse.SUPPRESS,
@@ -3396,12 +3398,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="include completed (DONE) tasks as well as open ones",
     )
-    p_list.add_argument(
+    list_output = p_list.add_mutually_exclusive_group()
+    list_output.add_argument(
         "--format",
         choices=["plain", "json", "names"],
         default="plain",
         help="output format: plain, json, or bare project names for completion",
     )
+    list_output.add_argument("--json", dest="format", action="store_const", const="json",
+                             help="shorthand for --format json")
 
     p_log = sub.add_parser("log", help="read the append-only activity log")
     p_log.add_argument("--since", metavar="WHEN", default=None)
@@ -3411,7 +3416,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_log.add_argument("--limit", type=int, default=None,
                        help="show only the newest N matching events")
     p_log.add_argument("--day-start", default="00:00", metavar="HH:MM")
-    p_log.add_argument("--format", choices=["plain", "json", "org"], default="plain")
+    log_output = p_log.add_mutually_exclusive_group()
+    log_output.add_argument("--format", choices=["plain", "json", "org"], default="plain")
+    log_output.add_argument("--json", dest="format", action="store_const", const="json",
+                            help="shorthand for --format json")
     p_log.add_argument("--registry", default=argparse.SUPPRESS,
                        help="registry whose log should be read")
 

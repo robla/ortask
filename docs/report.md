@@ -20,7 +20,14 @@ should be a "--json" switch, at least at first.  Later, it may be
 handy for this to be a library with stable interfaces, but ortask.py
 isn't at that level of maturity yet.
 
-## Observed current state (Gemini)
+## Implementation status
+
+The parser supports headings without IDs as of `f65e6f5` (t0008).
+`ort list --json` reports their `id` as `null` and includes a 1-based source
+line for every task. The first producer milestone (t0058.1 below) is implemented.
+See [the list command reference](ortask.md#list) for the task record.
+
+## Original gap audit (Gemini)
 
 `ortask.py` and `projmgr.py` already expose JSON output via `--format json`
 (documented in `docs/extensions.md` as the pull contract), but several gaps

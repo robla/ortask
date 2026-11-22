@@ -13,10 +13,10 @@ ortask.py apply [--template NAME] [--week WEEK] [--date YYYY-MM-DD] [--dry-run] 
 ortask.py archive [<id>] [--file FILE]
 ortask.py done <id> [--file FILE]
 ortask.py help
-ortask.py [--file FILE] info [--file | --format FORMAT]
+ortask.py [--file FILE] info [--file | --format FORMAT | --json]
 ortask.py [--file FILE] init
-ortask.py list [--todo | --done | --all] [--root-only] [--items N] [--format FORMAT] [--file FILE]
-ortask.py [--file FILE] log [--since WHEN] [--until WHEN] [--all] [--limit N] [--day-start HH:MM] [--format FORMAT]
+ortask.py [--file FILE] list [--todo | --done | --all] [--root-only] [--items N] [--format FORMAT | --json]
+ortask.py [--file FILE] log [--since WHEN] [--until WHEN] [--all] [--limit N] [--day-start HH:MM] [--format FORMAT | --json]
 ortask.py open <id> [--file FILE]
 ortask.py repair [--dry-run | --fix] [--file FILE]
 ortask.py show <id> [--file FILE]
@@ -38,7 +38,8 @@ The CLI creates and toggles `TODO`/`DONE`; shared workflow tools may also use
 terminal `MOOT`, which list/show parsing treats as completed work. The former
 `SUPERSEDED` spelling is deprecated: still parsed as terminal, never written.
 
-When invoked with no subcommand, **list** is assumed.
+When invoked with no subcommand, **list** is assumed. On `info`, `list`, and
+`log`, `--json` is shorthand for `--format json`.
 
 ## SUBCOMMANDS
 
@@ -214,7 +215,7 @@ already known.
 
 ### list
 
-Print tasks. With no flags, prints all tasks in indented plain text.
+Print tasks. With no flags, prints open tasks in indented plain text.
 
 **--todo**
 :   Show only open tasks (default).
@@ -235,6 +236,13 @@ Print tasks. With no flags, prints all tasks in indented plain text.
 
 **--format** *FORMAT*
 :   Output format: `plain` (default), `json`, or `org`.
+
+With `--json`, stdout contains an array of matching tasks in source order.
+Each task includes `id` (null for a heading without an ID), `state`, `title`,
+Org heading `level`, `priority` (A, B, C, or null), `tags` in source order,
+the 1-based heading `line`, and nested `subtasks`. Both `tags` and `subtasks`
+are arrays, including when empty. A readable file with no matching tasks
+produces `[]` and exits successfully.
 
 ### log
 

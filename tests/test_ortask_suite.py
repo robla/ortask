@@ -1191,7 +1191,7 @@ def test_list_json_nesting_and_org_roundtrip() -> None:
     text = textwrap.dedent(
         """
         * Tasks
-        ** TODO [#A] t0001 Parent  :work:
+        ** TODO [#A] t0001 Parent  :work:home:
         *** DONE t0001.1 Child one
         *** TODO t0001.2 Child two
         ** TODO t0002 Lonely parent
@@ -1203,11 +1203,41 @@ def test_list_json_nesting_and_org_roundtrip() -> None:
     assert [node["id"] for node in payload] == ["t0001", "t0002"]
     assert [child["id"] for child in payload[0]["subtasks"]] == ["t0001.1", "t0001.2"]
     assert payload[0]["subtasks"][0]["state"] == "DONE"
-    assert "subtasks" not in payload[1]  # a childless root omits the key
+    assert payload[0]["priority"] == "A"
+    assert payload[0]["tags"] == ["work", "home"]
+    assert payload[0]["line"] == 2
+    child = payload[0]["subtasks"][0]
+    assert child["line"] == 3
+    assert child["priority"] is None
+    assert child["tags"] == child["subtasks"] == []
+    assert payload[1]["subtasks"] == []
 
     fields = lambda i: (i.level, i.state, i.id, i.text, i.priority, i.tags)
     reparsed = ortask.parse_org("* Tasks\n" + ortask.format_org(items) + "\n")
     assert [fields(i) for i in reparsed] == [fields(i) for i in items]
+
+
+@pytest.mark.parametrize("cli", [ortask, projmgr])
+@pytest.mark.parametrize("command", ["info", "list", "log"])
+def test_json_shorthand(cli, command: str) -> None:
+    # Both spellings dispatch with the same arguments on all six commands.
+    parser = cli.build_parser()
+    assert parser.parse_args([command, "--json"]) == parser.parse_args(
+        [command, "--format", "json"]
+    )
+
+
+@pytest.mark.parametrize("content", ["* Notes\nJust prose.\n", "* DONE Finished\n"])
+def test_list_empty_json(tmp_path: Path, monkeypatch, capsys, content: str) -> None:
+    # A readable file with no matches produces a parseable empty array quietly.
+    path = tmp_path / "tasks.org"
+    path.write_text(content, encoding="utf-8")
+    for options in (["--json"], ["--format", "json"]):
+        monkeypatch.setattr(sys, "argv", ["ort", "--file", str(path), "list", *options])
+        assert ortask.main() == 0
+        output = capsys.readouterr()
+        assert json.loads(output.out) == []
+        assert output.err == ""
 
 
 def test_show_expands_descendants_and_resolves_shorthand(tmp_path: Path, capsys) -> None:
@@ -1484,7 +1514,7 @@ def test_projmgr_interactive_uses_registry_project_menu(
 def test_bash_completion_for_ortask_and_alias() -> None:
     # This test verifies bash completion for scripts and common aliases without
     # depending on an interactive shell.
-    script = ROOT / "misc" / "ortask-completion.bash"
+    script = ROOT / "misc" / "ortask.completion.sh"
     cases = [
         ("_ortask_complete", "COMP_WORDS=(ortask.py ad); COMP_CWORD=1", "add"),
         ("_ortask_complete", "COMP_WORDS=(ort ad); COMP_CWORD=1", "add"),
@@ -1496,6 +1526,7 @@ def test_bash_completion_for_ortask_and_alias() -> None:
         ("_ortask_complete", "COMP_WORDS=(ort lo); COMP_CWORD=1", "log"),
         ("_ortask_complete", "COMP_WORDS=(ort log --si); COMP_CWORD=2", "--since"),
         ("_ortask_complete", "COMP_WORDS=(ortask.py list --fo); COMP_CWORD=2", "--format"),
+        ("_ortask_complete", "COMP_WORDS=(ortask.py list --js); COMP_CWORD=2", "--json"),
         ("_ortask_complete", "COMP_WORDS=(ortask.py apply --te); COMP_CWORD=2", "--template"),
         ("_ortask_complete", "COMP_WORDS=(ortask.py apply --template w); COMP_CWORD=3", "weekly"),
         ("_projmgr_complete", "COMP_WORDS=(pmgr --in); COMP_CWORD=1", "--interactive"),
@@ -1504,6 +1535,7 @@ def test_bash_completion_for_ortask_and_alias() -> None:
         ("_projmgr_complete", "COMP_WORDS=(pmgr log --pr); COMP_CWORD=2", "--project"),
         ("_projmgr_complete", "COMP_WORDS=(pmgr log --format o); COMP_CWORD=3", "org"),
         ("_projmgr_complete", "COMP_WORDS=(projmgr.py list --fo); COMP_CWORD=2", "--format"),
+        ("_projmgr_complete", "COMP_WORDS=(projmgr.py list --js); COMP_CWORD=2", "--json"),
         ("_projmgr_complete", "COMP_WORDS=(pmgr migrate --dr); COMP_CWORD=2", "--dry-run"),
         ("_projmgr_complete", "COMP_WORDS=(pmgr set-dirs --mi); COMP_CWORD=2", "--missing"),
         ("_projmgr_complete", "COMP_WORDS=(pmgr set-dirs --missing r); COMP_CWORD=3", "remove"),
@@ -1671,7 +1703,7 @@ cdproj || exit 21
 
 def test_bash_completion_lists_subcommands_alphabetically() -> None:
     # Empty-prefix completion presents each command inventory in policy order.
-    script = ROOT / "misc" / "ortask-completion.bash"
+    script = ROOT / "misc" / "ortask.completion.sh"
     cases = [
         (
             "_ortask_complete",
@@ -2683,7 +2715,7 @@ def test_projmgr_list_format_names_applies_the_marker_rule(
 def test_bash_completion_offers_project_names(tmp_path: Path, monkeypatch) -> None:
     # cdproj, and the arguments of pmgr that name a project, complete from the
     # registry. The names come from projmgr.py itself rather than from a glob.
-    script = ROOT / "misc" / "ortask-completion.bash"
+    script = ROOT / "misc" / "ortask.completion.sh"
     registry = tmp_path / "projects"
     registry.mkdir(parents=True)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
@@ -2735,7 +2767,7 @@ def test_bash_completion_offers_project_names(tmp_path: Path, monkeypatch) -> No
 
 def test_bash_completion_survives_an_unreadable_registry(tmp_path: Path) -> None:
     # A TAB must never spill an error into the prompt, however broken the setup.
-    script = ROOT / "misc" / "ortask-completion.bash"
+    script = ROOT / "misc" / "ortask.completion.sh"
     result = subprocess.run(
         [
             "bash",

@@ -87,20 +87,22 @@ def cmd_list(args: argparse.Namespace) -> int:
     text = args.file.read_text(encoding="utf-8")
     all_items = parse_org(text)
 
+    items = filter_items(all_items, state=args.state, root_only=args.root_only,
+                         max_items=args.items)
+    if args.format == "json":
+        print(format_json(items))
+        return 0
+
     if not all_items:
         print(f"no tasks found in {args.file}", file=sys.stderr)
         return 1
 
-    items = filter_items(all_items, state=args.state, root_only=args.root_only,
-                         max_items=args.items)
     if not items:
         print(f"no matching tasks", file=sys.stderr)
         return 0
 
     if args.format == "plain":
         out = format_plain(items)
-    elif args.format == "json":
-        out = format_json(items)
     elif args.format == "org":
         out = format_org(items)
     else:
@@ -781,6 +783,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="plain",
         help="output format (plain or json)",
     )
+    group.add_argument("--json", dest="format", action="store_const", const="json",
+                       help="shorthand for --format json")
 
     sub.add_parser("init", help="create an empty dedicated task file")
 
@@ -796,7 +800,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_list.set_defaults(state="todo")
     p_list.add_argument("--root-only", action="store_true")
     p_list.add_argument("--items", type=int, default=None)
-    p_list.add_argument("--format", choices=["plain", "json", "org"], default="plain")
 
     p_log = sub.add_parser("log", help="read the append-only activity log")
     p_log.add_argument("--since", metavar="WHEN", default=None)
@@ -806,7 +809,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_log.add_argument("--limit", type=int, default=None,
                        help="show only the newest N matching events")
     p_log.add_argument("--day-start", default="00:00", metavar="HH:MM")
-    p_log.add_argument("--format", choices=["plain", "json", "org"], default="plain")
+    for command in (p_list, p_log):
+        output = command.add_mutually_exclusive_group()
+        output.add_argument("--format", choices=["plain", "json", "org"], default="plain")
+        output.add_argument("--json", dest="format", action="store_const", const="json",
+                            help="shorthand for --format json")
 
     p_open = sub.add_parser("open", help="reopen a task (DONE -> TODO)")
     p_open.add_argument("id", metavar="ID")

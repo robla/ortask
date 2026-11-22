@@ -2,7 +2,7 @@
 # the "cdproj" shell function from misc/cdproj.func.sh.
 #
 # Source-tree usage:
-#   source /path/to/ortask/misc/ortask-completion.bash
+#   source /path/to/ortask/misc/ortask.completion.sh
 #
 # Debian packages can install this to:
 #   /usr/share/bash-completion/completions/ortask.py
@@ -26,10 +26,10 @@ _ortask_complete()
 
     local subcommands="add apply archive done help info init list log open repair show"
     local global_opts="-i --interactive --file --help"
-    local list_opts="--todo --done --all --root-only --items --format --file --help"
-    local log_opts="--since --until --all --limit --day-start --format --file --help"
+    local list_opts="--todo --done --all --root-only --items --format --json --file --help"
+    local log_opts="--since --until --all --limit --day-start --format --json --file --help"
     local add_opts="--parent --file --help"
-    local info_opts="--file --format --help"
+    local info_opts="--file --format --json --help"
     local repair_opts="--dry-run --force --file --help"
     local apply_opts="--template --week --date --dry-run --file --help"
     local id_opts="--file --help"
@@ -155,11 +155,11 @@ _projmgr_complete()
     local subcommands="add cdproj help info init list log migrate projadd repair rm set-dirs"
     local global_opts="-i --interactive --registry --todo-only --help"
     local add_opts="--name --file --registry --force --yes --dry-run --help"
-    local info_opts="--name --path --file --format --registry --help"
+    local info_opts="--name --path --file --format --json --registry --help"
     local repair_opts="--registry --dry-run --force --help"
     local init_opts="--registry --force --dry-run --help"
-    local list_opts="--verbose --all --format --help"
-    local log_opts="--since --until --project --limit --day-start --format --registry --help"
+    local list_opts="--verbose --all --format --json --help"
+    local log_opts="--since --until --project --limit --day-start --format --json --registry --help"
     local migrate_opts="--registry --dry-run --help"
     local cdproj_opts="--out --registry --help"
     local rm_opts="--registry --force --dry-run --help"
