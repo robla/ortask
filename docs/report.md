@@ -274,7 +274,7 @@ repository, or an external script that reads `pmgr list --json` and
   aggregation, if it ever exists, consumes `--json` from outside.
 - **Recommendation (Gemini):**
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):** As "pmgr report"
 
 ### 7. What the report contains
 
@@ -301,4 +301,10 @@ high-priority list. What remains is its shape. *(Blocks the report.)*
      `--json`; `pmgr list --json` and `ort list --json` already cover it.
 - **Recommendation (Gemini):**
 - **Recommendation (Codex):**
-- **Answer (RobLa):**
+- **Answer (RobLa):** Let's have a section at the top with the high priority
+    stuff (subsorted by project) and then each project.  Let's assume that there
+    will be different report formats as I try out different ways of displaying
+    the data.  No "--json" yet, but that some sort of machine-friendly output
+    will be a requirement in the near term, so add a task for creating it, and
+    different proposals for the data format in this document.  I want a data
+    format that is easy for tools to consume and for users to review.
