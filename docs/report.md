@@ -240,6 +240,8 @@ without `ortask` IDs)? *(Blocks replacing `TODO.sh` if target files lack IDs.)*
   sensible, as Gemini says.
 - **Recommendation (Codex):**
 - **Answer (RobLa):** let's block on t0008.
+  *(t0008 shipped in `f65e6f5` and was marked DONE on 2026-11-22, so this no
+  longer blocks.)*
 
 ### 5. What the first report shows
 
@@ -255,3 +257,48 @@ not depend on it.)*
 - **Recommendation (Gemini):**
 - **Recommendation (Codex):**
 - **Answer (RobLa):** I'm not even asking for parity.  Proceed as if I'm going to stop doing task tracking anywhere else immediately.
+
+### 6. Where the report lives
+
+The answer to question 1 says that aggregation across sources happens
+elsewhere, and that this report covers only what ortask manages. The working
+default in "Implementation status" (Codex) instead treats the report as a
+consumer maintained outside this repository. Which is it: a report in this
+repository, or an external script that reads `pmgr list --json` and
+`ort list --json`? *(Blocks the report; the `--json` producers are done.)*
+
+- **Recommendation (Claude):** In this repository, as a `pmgr report` verb in
+  its own file (one file per subcommand). The report reads only ortask data, so
+  it belongs beside the code that defines that data. It builds on the same task
+  records as `--json`, which keeps the JSON contract honest. Multi-source
+  aggregation, if it ever exists, consumes `--json` from outside.
+- **Recommendation (Gemini):**
+- **Recommendation (Codex):**
+- **Answer (RobLa):**
+
+### 7. What the report contains
+
+The answer to question 5 says to proceed as if ortask is the only task
+tracker, which means the report shows all open work, not just TODO.sh's
+high-priority list. What remains is its shape. *(Blocks the report.)*
+
+1. Grouped by project, or one list sorted by priority across projects?
+2. Does the current `tw` week appear as its own section at the top?
+3. Are open subtasks shown, and how deep?
+4. Does each task carry a `file:line` reference back to its source?
+5. Plain text paged through `less -F` like TODO.sh, or also a `--json` form?
+
+- **Recommendation (Claude):**
+  1. Grouped by project, projects in registry priority order, `[#A]` tasks
+     first within each project.
+  2. Yes: the current week's `tw` task and its open subtasks first, since
+     that is what TODO.sh's `THISWEEK` line pointed at.
+  3. Open subtasks indented under their parent, at every depth. Projects
+     with no open tasks collapse to one line; unreadable sources are listed
+     as such so an incomplete report cannot look complete.
+  4. Yes, `path:line`, which most terminals and editors can open.
+  5. Plain text, paged with `less -F` when stdout is a terminal. No separate
+     `--json`; `pmgr list --json` and `ort list --json` already cover it.
+- **Recommendation (Gemini):**
+- **Recommendation (Codex):**
+- **Answer (RobLa):**

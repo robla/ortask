@@ -2,7 +2,7 @@
 ** file:.
 * Tasks
 ** TODO t0004 Test the 'ort repair' subcommand, particularly for adding identifiers to task lists without them
-** TODO t0008 Make ortask.py work with .org files with tasks that don't have ids on them
+** DONE t0008 Make ortask.py work with .org files with tasks that don't have ids on them
 ** TODO [#A] t0009 Keep interactive sessions inside one bounded application
 See =docs/interactive.md= for the persistent inline application.
 *** TODO [#B] t0009.6 Define and test controlled final-frame and failure behavior
