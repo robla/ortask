@@ -391,7 +391,7 @@ projmgr.py list
 projmgr.py list --verbose                  # -v; the top-level tasks as well
 projmgr.py --registry ~/Projects list
 projmgr.py list --all
-projmgr.py list --format json
+projmgr.py list --json
 projmgr.py list --format names
 ```
 
@@ -448,8 +448,9 @@ Discovery rules:
 - Skip hidden directories, and any subdirectory that is not a project entry —
   see the marker rule in `docs/projects.md`.
 - Prefer a `.org` symlink/file inside the project registry subdirectory.
-- If no task-file link exists, follow the project directory symlink and run the
-  local `ortask.py` task-file discovery there.
+- If no task-file link resolves, run task-file discovery in the linked project
+  directory. A candidate qualifies if it has a `* Tasks` section or contains
+  parseable task headings.
 
 Task selection rules:
 
@@ -461,6 +462,35 @@ Task selection rules:
 - With `--all`, include top-level `DONE` tasks too.
 - Warn per project, rather than crashing, for unreadable files, files with no
   parseable task headings, or duplicate task IDs.
+
+### JSON report
+
+`projmgr.py list --json` and `projmgr.py list --format json` emit an array with
+one record per registered project. Each record has the registry name in
+`project`, an absolute `path` (the project directory when known, otherwise the
+registry entry), and an absolute, resolved `file` when the task-file path is
+known. Otherwise `file` is `null`. Project `priority` and `description` come
+from `projects.org` and are `null` when absent. An optional `metadata_warning`
+reports issues reading that metadata.
+
+`tasks` uses the [`ort list --json` task record](ortask.md#list). The registry
+lists top-level tasks with `subtasks: []`. Pass a record's `file` to
+`ortask.py --file FILE list --json` for nested tasks and their source lines.
+
+Each project has a `status`:
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | The source has parseable tasks and unique IDs where present. Filters can leave `tasks` empty. |
+| `no_task_file` | The registered project has no task file. |
+| `empty` | The selected file is readable and has no parseable task headings. |
+| `unreadable` | The selected file could not be read or decoded as UTF-8. |
+| `broken` | A broken or ambiguous registry entry prevents selecting a usable source. |
+| `duplicate_ids` | The source contains clashing IDs, listed in `clashing_ids`. Matching tasks remain available by source line. |
+
+`warning`, when present, is a human-readable task-source diagnostic. The
+command exits successfully after reporting per-project statuses, so consumers
+can use the available sources and identify gaps in the report.
 
 ## `log`
 

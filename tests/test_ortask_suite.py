@@ -1126,15 +1126,16 @@ def test_registry_entry_private_org_file_is_not_a_task_file(tmp_path: Path) -> N
     assert discovered.warning is None
 
 
-def test_summarize_projects_for_projmgr(tmp_path: Path, capsys) -> None:
+def test_summarize_projects_for_projmgr(tmp_path: Path, monkeypatch, capsys) -> None:
     # This test covers global project summaries without touching real config.
     workspace = tmp_path / "workspace"
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     real_project = tmp_path / "real-alpha"
     real_alpha_org = write(
         real_project / "TODO.org",
         """
         * Tasks
-        ** TODO t0001 Alpha parent
+        ** TODO [#A] t0001 Alpha parent :release:work:
         *** TODO t0001.1 Alpha child
         ** DONE t0002 Alpha done
         """,
@@ -1152,13 +1153,28 @@ def test_summarize_projects_for_projmgr(tmp_path: Path, capsys) -> None:
     write(
         tmp_path / "real-gamma" / "README.org",
         """
-        * TODO t0003 Gamma root
+        * TODO Gamma root
         ** TODO t0003.1 Gamma child
         * Notes
         No dedicated task section.
         """,
     )
-    register(workspace, "gamma", tmp_path / "real-gamma")
+    gamma_entry = workspace / "gamma"
+    gamma_entry.mkdir()
+    (gamma_entry / "gamma").symlink_to(tmp_path / "real-gamma")
+    index = write(workspace / "projects.org", """\
+        #+TITLE: Projects
+        * [#B] ALPHA
+        :PROPERTIES:
+        :DESCRIPTION: Alpha releases
+        :TASK_FILE: ~/stale.org
+        :END:
+        * beta
+        * beta
+        * Unregistered
+        """)
+    index_before = index.read_bytes()
+    source_before = real_alpha_org.read_bytes()
     # Neither of these is a project: the hidden entry is skipped by name, and
     # the registry's own notes directory points nowhere outside the registry.
     write(workspace / ".hidden" / "TODO.org", "* Tasks\n** TODO t0003 Hidden\n")
@@ -1170,14 +1186,71 @@ def test_summarize_projects_for_projmgr(tmp_path: Path, capsys) -> None:
 
     by_name = {project["project"]: project for project in projects}
     assert set(by_name) == {"alpha", "beta", "gamma"}
-    assert by_name["alpha"]["file"] == str(real_alpha_org.resolve())
-    assert by_name["alpha"]["tasks"] == [
-        {"id": "t0001", "state": "TODO", "title": "Alpha parent", "line": 2},
+    alpha = by_name["alpha"]
+    assert alpha["path"] == str(real_project.resolve())
+    assert alpha["file"] == str(real_alpha_org.resolve())
+    assert alpha["status"] == "ok"
+    assert alpha["priority"] == "B"
+    assert alpha["description"] == "Alpha releases"
+    local = json.loads(ortask.format_json(ortask.parse_org(real_alpha_org.read_text())))
+    assert local[0]["subtasks"][0]["id"] == "t0001.1"
+    assert alpha["tasks"] == [local[0] | {"subtasks": []}]
+    beta = by_name["beta"]
+    assert beta["status"] == "empty"
+    assert beta["warning"] == "no parseable tasks found"
+    assert "duplicate project heading" in beta["metadata_warning"]
+    gamma = by_name["gamma"]
+    assert gamma["priority"] is gamma["description"] is None
+    assert gamma["file"] == str(tmp_path / "real-gamma" / "README.org")
+    assert gamma["tasks"] == [
+        {"id": None, "state": "TODO", "title": "Gamma root", "line": 1,
+         "level": 1, "priority": None, "tags": [], "subtasks": []},
     ]
-    assert by_name["beta"]["warning"] == "no parseable tasks found"
-    assert by_name["gamma"]["tasks"] == [
-        {"id": "t0003", "state": "TODO", "title": "Gamma root", "line": 1},
-    ]
+    assert index.read_bytes() == index_before
+    assert real_alpha_org.read_bytes() == source_before
+
+
+def test_report_classifies_project_task_sources(tmp_path: Path) -> None:
+    # Per-project source status distinguishes filtering from missing and unreadable files.
+    registry = tmp_path / "registry"
+    project = tmp_path / "src" / "none"
+    project.mkdir(parents=True)
+    register(registry, "none", project)
+    stale_dir = tmp_path / "src" / "stale"
+    stale_dir.mkdir()
+    stale = register(registry, "stale", stale_dir)
+    (stale / "tasks.org").symlink_to(stale_dir / "tasks.org")
+    broken = registry / "broken"
+    broken.mkdir()
+    (broken / "gone").symlink_to(tmp_path / "src" / "gone")
+    done = write(tmp_path / "src" / "done" / "tasks.org", "* DONE Finished\n")
+    register(registry, "done", done.parent)
+    bad = tmp_path / "src" / "bad" / "tasks.org"
+    bad.parent.mkdir()
+    bad.write_bytes(b"\xff")
+    bad_entry = registry / "bad"
+    bad_entry.mkdir()
+    (bad_entry / "bad").symlink_to(bad.parent)
+    explicit = registry / "explicit"
+    explicit.mkdir()
+    (explicit / "tasks.org").symlink_to(bad)
+
+    by_name = {r["project"]: r for r in manager.summarize_projects(registry)}
+    assert by_name["none"]["status"] == "no_task_file"
+    assert by_name["none"]["file"] is None
+    assert "warning" not in by_name["none"]
+    assert by_name["done"]["status"] == "ok" and by_name["done"]["tasks"] == []
+    assert by_name["broken"]["status"] == by_name["stale"]["status"] == "broken"
+    assert "dangling task-file link" in by_name["stale"]["warning"]
+    findings, _, _ = projmgr._diagnose_registry(registry)
+    stale_findings = [f for f in findings if f.message.startswith("stale:")]
+    assert [f.kind for f in stale_findings] == ["dangling-registry-link"]
+    for name in ("bad", "explicit"):
+        assert by_name[name]["status"] == "unreadable"
+        assert by_name[name]["file"] == str(bad)
+        assert "warning" in by_name[name]
+    with_done = manager.summarize_projects(registry, include_all=True)
+    assert next(r for r in with_done if r["project"] == "done")["tasks"][0]["state"] == "DONE"
 
 
 # --- Tests beyond the original nine in docs/testing.md -----------------------
@@ -1238,6 +1311,17 @@ def test_list_empty_json(tmp_path: Path, monkeypatch, capsys, content: str) -> N
         output = capsys.readouterr()
         assert json.loads(output.out) == []
         assert output.err == ""
+
+
+def test_json_list_unreadable_file(tmp_path: Path, monkeypatch, capsys) -> None:
+    # A decoding failure gives the report consumer a failed read and no JSON.
+    path = tmp_path / "tasks.org"
+    path.write_bytes(b"\xff")
+    monkeypatch.setattr(sys, "argv", ["ort", "--file", str(path), "list", "--json"])
+    assert ortask.main() == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "cannot read" in output.err
 
 
 def test_show_expands_descendants_and_resolves_shorthand(tmp_path: Path, capsys) -> None:
@@ -2181,7 +2265,8 @@ def test_projadd_creates_symlink_subdir(tmp_path: Path, monkeypatch, capsys) -> 
     assert projects[0]["project"] == "elweek"
     assert projects[0]["file"] == str((project / "TODO.org").resolve())
     assert projects[0]["tasks"] == [
-        {"id": "t0001", "state": "TODO", "title": "Promote episode", "line": 2},
+        {"id": "t0001", "state": "TODO", "title": "Promote episode", "line": 2,
+         "level": 2, "priority": None, "tags": [], "subtasks": []},
     ]
 
     # An existing project subdir is a conflict without --force; --force repoints.

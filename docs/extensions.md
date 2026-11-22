@@ -48,8 +48,8 @@ An extension is any program. It gets its data from ortask's CLI:
 ```sh
 ort log --format json --since today          # events, one JSON object per line
 ort log --format json --since 2026-08-21 --until 2026-08-22
-pmgr list --format json                      # projects and their open tasks
-ort list --format json                       # tasks in one file
+pmgr list --json                             # registered projects and open tasks
+ort --file FILE list --json                  # task tree in a selected file
 ```
 
 Three promises come with that:
@@ -63,6 +63,11 @@ Three promises come with that:
 - **Empty results exit 0.** With no matching events, `ort log --json` emits
   zero JSON lines. With no matching tasks in a readable file, `ort list --json`
   emits an empty array (`[]`).
+
+For cross-project reports, read the resolved task-file paths and the per-project
+`status` from `pmgr list --json`. The project listing includes top-level tasks.
+Read a file with `ort --file FILE list --json` for its nested task list. See the
+[`pmgr list` JSON contract](projmgr.md#json-report).
 
 ### State and idempotency
 

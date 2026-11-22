@@ -1901,7 +1901,11 @@ def _list_rows(records: list[dict]) -> list[str]:
     sits in about the same place whichever surface you are reading.
     """
     cells = [
-        (record["project"], _list_workload(record), record["file"] or record["path"])
+        (
+            record["project"],
+            _list_workload(record),
+            manager.friendly_path(Path(record["file"] or record["path"])),
+        )
         for record in records
     ]
     name_width = max(
@@ -1951,7 +1955,8 @@ def cmd_list(args: argparse.Namespace) -> int:
         print(f"Registry: {display_path}")
         for p in projects_data:
             print()
-            print(f"{p['project']}  {p['file'] or p['path']}")
+            location = manager.friendly_path(Path(p["file"] or p["path"]))
+            print(f"{p['project']}  {location}")
             note = _list_note(p)
             if note:
                 print(f"  {note}")
@@ -2762,6 +2767,8 @@ def _project_warning_finding(
     project = str(record["project"])
     warning = str(record["warning"])
     org_file = record.get("file")
+    if org_file:
+        org_file = manager.friendly_path(Path(org_file))
     if warning.startswith("duplicate task IDs") and org_file:
         kind = "duplicate-task-ids"
         suggestion = (
@@ -2773,7 +2780,7 @@ def _project_warning_finding(
             f"add a parseable Org task heading to {org_file}, then rerun "
             "pmgr repair"
         )
-    elif warning.startswith("Could not read file") and org_file:
+    elif record.get("status") == "unreadable" and org_file:
         kind = "task-file-unreadable"
         suggestion = f"make {org_file} readable, then rerun pmgr repair"
     else:
@@ -2797,8 +2804,11 @@ def _diagnose_registry(
     findings: list[manager.RepairFinding] = []
     notes: list[str] = []
     projects = manager.discover_projects(registry)
+    stale_links = {p.name for p in projects if p.stale_task_link is not None}
 
     for record in manager.summarize_projects(registry, include_all=True):
+        if record["project"] in stale_links:
+            continue  # The link scan below gives its target and repair suggestion.
         if "warning" in record:
             findings.append(_project_warning_finding(registry, record))
         elif record["file"] is None:

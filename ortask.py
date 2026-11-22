@@ -84,7 +84,11 @@ def _task_at_line(lines: list[str], line_num: int) -> TodoItem | None:
 # ---------------------------------------------------------------------------
 
 def cmd_list(args: argparse.Namespace) -> int:
-    text = args.file.read_text(encoding="utf-8")
+    try:
+        text = args.file.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        print(f"cannot read {args.file}: {exc}", file=sys.stderr)
+        return 1
     all_items = parse_org(text)
 
     items = filter_items(all_items, state=args.state, root_only=args.root_only,

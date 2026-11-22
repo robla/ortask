@@ -242,7 +242,8 @@ Each task includes `id` (null for a heading without an ID), `state`, `title`,
 Org heading `level`, `priority` (A, B, C, or null), `tags` in source order,
 the 1-based heading `line`, and nested `subtasks`. Both `tags` and `subtasks`
 are arrays, including when empty. A readable file with no matching tasks
-produces `[]` and exits successfully.
+produces `[]` and exits successfully. An unresolved or unreadable file reports
+an error on stderr and exits nonzero with empty stdout.
 
 ### log
 

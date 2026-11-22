@@ -133,7 +133,8 @@ def format_org(items: list[TodoItem]) -> str:
     return "\n".join(build_org_heading(item) for item in items)
 
 
-def _item_to_dict(item: TodoItem, children: list[dict]) -> dict:
+def task_record(item: TodoItem, children: list[dict] | None = None) -> dict:
+    """A JSON-ready task with any children selected by the caller."""
     return {
         "id": item.id,
         "state": item.state,
@@ -142,7 +143,7 @@ def _item_to_dict(item: TodoItem, children: list[dict]) -> dict:
         "priority": item.priority,
         "tags": [tag for tag in (item.tags or "").split(":") if tag],
         "line": item.line_num + 1,
-        "subtasks": children,
+        "subtasks": children if children is not None else [],
     }
 
 
@@ -160,7 +161,7 @@ def format_json(items: list[TodoItem]) -> str:
         # Pop items from the stack that are not ancestors of this item
         while stack and stack[-1][0].level >= item.level:
             finished_item, finished_children = stack.pop()
-            d = _item_to_dict(finished_item, finished_children)
+            d = task_record(finished_item, finished_children)
             if stack:
                 stack[-1][1].append(d)
             else:
@@ -171,7 +172,7 @@ def format_json(items: list[TodoItem]) -> str:
     # Flush remaining stack
     while stack:
         finished_item, finished_children = stack.pop()
-        d = _item_to_dict(finished_item, finished_children)
+        d = task_record(finished_item, finished_children)
         if stack:
             stack[-1][1].append(d)
         else:

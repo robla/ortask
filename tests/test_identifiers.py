@@ -320,6 +320,7 @@ def test_info_reports_missing_and_clashing(tmp_path: Path, capsys) -> None:
 
 
 def test_pmgr_summary_counts_clashing_tasks(tmp_path: Path) -> None:
+    # Duplicate IDs produce a source status while every matching task remains visible.
     registry = tmp_path / "registry"
     project = tmp_path / "proj"
     project.mkdir()
@@ -330,6 +331,7 @@ def test_pmgr_summary_counts_clashing_tasks(tmp_path: Path) -> None:
     (entry / "tasks.org").symlink_to(org)
     [record] = manager.summarize_projects(registry)
     assert "warning" not in record
+    assert record["status"] == "duplicate_ids"
     assert record["clashing_ids"] == ["t0060", "t0060.1"]
     assert [t["id"] for t in record["tasks"]] == [None, "t0060", "t0060", None]
     assert record["tasks"][0]["line"] == 2

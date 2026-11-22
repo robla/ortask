@@ -10,11 +10,6 @@ show priority and state, and retain a source link or file/task reference for
 every item so edits happen at the source. Identify missing or unreadable sources
 so an incomplete report cannot look complete.
 
-The first useful version should summarize explicitly selected Org files across
-projects; broader aggregation belongs outside ortask. Source selection, output
-format, and adapters remain to be designed; this note does not specify an
-implemented command.
-
 Answer (RobLa): the future interface to my broader desktop ecosystem
 should be a "--json" switch, at least at first.  Later, it may be
 handy for this to be a library with stable interfaces, but ortask.py
@@ -24,8 +19,19 @@ isn't at that level of maturity yet.
 
 The parser supports headings without IDs as of `f65e6f5` (t0008).
 `ort list --json` reports their `id` as `null` and includes a 1-based source
-line for every task. The first producer milestone (t0058.1 below) is implemented.
-See [the list command reference](ortask.md#list) for the task record.
+line for every task. Both producer milestones below are implemented.
+
+Use `pmgr list --json` to enumerate registered projects, locate resolved task
+files, and read top-level tasks with project metadata and source status. Use
+`ort --file FILE list --json` to read the nested task list for a registered or
+standalone file. See the [project report contract](projmgr.md#json-report) and
+[task record](ortask.md#list).
+
+Working default (Codex): the project summary uses top-level tasks and keeps
+`subtasks` as an empty array in each summary record. These two commands supply
+the Org data for a report consumer maintained outside this repository, as RobLa
+specified in question 1. His answer to question 5 also removes the need for
+parity with the old Zim report.
 
 ## Original gap audit (Gemini)
 

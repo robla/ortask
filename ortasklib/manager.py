@@ -20,6 +20,7 @@ import orglib
 
 from . import core
 from . import viewstate
+from .tasks import task_record
 
 DEFAULT_REGISTRY = "~/Projects"
 
@@ -50,7 +51,8 @@ class Project:
     that marks the entry as a project. ``org_file`` is ``None`` for a project
     that has no task file yet, which is a normal state rather than an error.
     ``warning`` describes a broken or ambiguous entry that should still be
-    listed so it can be fixed.
+    listed so it can be fixed. The diagnostic paths retain an unreadable
+    candidate or a stale link for reporting.
     """
 
     name: str
@@ -58,6 +60,8 @@ class Project:
     org_file: Path | None = None
     link: Path | None = None
     warning: str | None = None
+    unreadable_org_file: Path | None = None
+    stale_task_link: Path | None = None
 
 
 class RegistryMigrationError(Exception):
@@ -150,7 +154,7 @@ def real_project_path(project: Project) -> Path:
             pass
     try:
         for item in project.path.iterdir():
-            if item.is_symlink() and item.resolve().is_dir():
+            if item.is_symlink() and item.is_dir():
                 return item.resolve()
     except OSError:
         pass
@@ -349,7 +353,7 @@ def read_project_entry(entry: Path) -> Project | None:
         if (
             not p.exists()
             and not core.is_private_org_file(p)
-            and Path(os.readlink(p)).suffix in ("", ".org")
+            and (p.suffix == ".org" or Path(os.readlink(p)).suffix in ("", ".org"))
         )
     ]
 
@@ -370,6 +374,7 @@ def read_project_entry(entry: Path) -> Project | None:
         return None
 
     org_file: Path | None = None
+    unreadable_org_file: Path | None = None
     if len(entry_org_files) == 1:
         org_file = entry_org_files[0]
     elif len(entry_org_files) > 1:
@@ -384,16 +389,24 @@ def read_project_entry(entry: Path) -> Project | None:
                 try:
                     text = candidate.read_text(encoding="utf-8")
                 except (OSError, UnicodeError) as exc:
+                    unreadable_org_file = candidate
                     detail = f"cannot read task file {friendly_path(candidate)}: {exc}"
                     warning = f"{warning}; {detail}" if warning else detail
                 else:
-                    if has_task_section(text):
+                    if has_task_section(text) or orglib.parse(text).tasks():
                         org_file = candidate
         except core.OrgFileDiscoveryError as exc:
             detail = str(exc)
             warning = f"{warning}; {detail}" if warning else detail
 
-    return Project(entry.name, entry, org_file, link, warning)
+    stale_task_link = None
+    if org_file is None and warning is None:
+        stale_task_link = next((path for path in broken if path.suffix == ".org"), None)
+
+    return Project(
+        entry.name, entry, org_file, link, warning,
+        unreadable_org_file=unreadable_org_file, stale_task_link=stale_task_link,
+    )
 
 
 def discover_projects(workspace: Path) -> list[Project]:
@@ -2166,64 +2179,80 @@ def resolve_directories(entries: list[str], root: Path) -> list[Path]:
 def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]:
     """Return JSON-ready records for each project in a workspace.
 
-    Each record has ``project``, ``path`` (the real project directory), ``file``
-    (the resolved Org file path, or ``None`` when the project has no task file),
-    and ``tasks`` — top-level tasks, TODO-only unless ``include_all``; a task's
-    ``id`` is ``None`` when its heading has none, and ``line`` is 1-based.
-    Projects that are broken or ambiguous, or whose Org file is unreadable or
-    has no parseable task headings, carry a ``warning`` and empty ``tasks``
-    instead of raising. Identifiers shared by more than one task are listed in
-    ``clashing_ids``; those tasks are still listed and counted.
+    Paths are absolute. Task-file status describes the entire source, while
+    tasks contains the selected top-level headings. Clashing IDs retain their
+    task rows and source lines.
     """
     records: list[dict] = []
 
-    for project in discover_projects(workspace):
-        real_org_file = canonical_org_file(project)
+    projects = discover_projects(workspace)
+    metadata = read_project_metadata(workspace, projects)
+    for project in projects:
+        info = metadata[project.name]
         record: dict = {
             "project": project.name,
-            "path": friendly_path(real_project_path(project)),
-            "file": friendly_path(real_org_file) if real_org_file else None,
+            "path": str(project.path.absolute()),
+            "file": None,
             "tasks": [],
+            "priority": info.priority,
+            "description": info.description,
         }
+        if info.warning is not None:
+            record["metadata_warning"] = info.warning
+        records.append(record)
+        try:
+            if project.link is not None or not project.warning:
+                record["path"] = str(real_project_path(project).resolve())
+            real_org_file = (
+                project.unreadable_org_file.resolve()
+                if project.unreadable_org_file is not None
+                else canonical_org_file(project)
+            )
+        except (OSError, RuntimeError) as exc:
+            record.update(status="broken", warning=f"Could not resolve project paths: {exc}")
+            continue
+        if real_org_file is not None:
+            record["file"] = str(real_org_file)
 
         if project.warning:
-            record["warning"] = project.warning
-            records.append(record)
+            status = "unreadable" if project.unreadable_org_file is not None else "broken"
+            record.update(status=status, warning=project.warning)
             continue
 
         if real_org_file is None:
-            # Normal state, not a warning: a project can be registered before it
-            # has any tasks, and directory-stack navigation never needs one.
-            records.append(record)
+            stale_link = project.stale_task_link
+            if stale_link is not None:
+                record.update(
+                    status="broken",
+                    warning=f"dangling task-file link: {stale_link.name}",
+                )
+            else:
+                record["status"] = "no_task_file"
             continue
 
         try:
             text = real_org_file.read_text(encoding="utf-8")
-        except Exception as e:  # noqa: BLE001 — surface any read failure as a warning
-            record["warning"] = f"Could not read file: {e}"
-            record["tasks"] = []
-            records.append(record)
+        except (OSError, UnicodeError) as exc:
+            record.update(status="unreadable", warning=f"Could not read file: {exc}")
             continue
 
         tasks = orglib.parse(text).tasks()
         if not tasks:
-            record["warning"] = "no parseable tasks found"
-            record["tasks"] = []
-            records.append(record)
+            record.update(status="empty", warning="no parseable tasks found")
             continue
 
         # Clashing identifiers are reported, not fatal: every heading is still
         # a task and still counted (docs/identifiers.md).
         clashes = sorted({t.id for t in tasks if t.clash and t.id})
+        record["status"] = "duplicate_ids" if clashes else "ok"
         if clashes:
             record["clashing_ids"] = clashes
 
         root_level = min((t.level for t in tasks), default=2)
         record["tasks"] = [
-            {"id": t.id, "state": t.state, "title": t.text, "line": t.line_num + 1}
+            task_record(t)
             for t in tasks
             if t.level == root_level and (include_all or t.state == "TODO")
         ]
-        records.append(record)
 
     return records
