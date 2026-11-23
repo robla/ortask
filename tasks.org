@@ -1049,3 +1049,6 @@ for. Decide, then document the answer in =docs/ortask.md= under =archive=.
 See docs/report.md for more
 ** TODO t0059 Add a machine-friendly output format to pmgr report
 See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
+** TODO t0060 Implement git-like two-way sync with GitHub Issues
+See =docs/github-issues.md= for the design analysis, proposed follow-up subtasks, and open questions.
+*** TODO t0060.1 Finalize specification for basic GitHub Issues interoperability
