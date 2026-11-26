@@ -1071,3 +1071,14 @@ cycles and unresolved references so an incomplete graph is visible.
 Consider deskmgr t0013 (search open Firefox tab titles in dimug) and its
 prospective ffmgr prerequisites as a cross-project use case. Decide how to
 resolve cross-file references before claiming coverage across projects.
+
+See [[file:docs/roadmap.md][docs/roadmap.md]] ("Trace a roadmap from a goal")
+for staged plans and open questions.
+
+Recommendation (Gemini): pull t0056.2, t0056.3, and t0061 ahead of unrelated
+TUI work and t0056.4 enforcement. Build pure blocker-edit and 3-color DFS
+post-order trace helpers in ortasklib.dependencies first; expose blocker
+editing and ready-task filtering in both ort and orti (reusing t0016.5.1's
+direct OrgBuffer model without reintroducing More…); then ship single-goal
+"ort trace <id>" and an orti trace view before project-wide :goal: markers or
+cross-file resolution.
