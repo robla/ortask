@@ -861,24 +861,27 @@ rewrites the file's line structure. Title does not wrap, an Org heading being
 one line by nature.
 
 Body shows prose only: a leading planning line and a healthy property drawer
-stay out of it, and Body refuses text that would become either. `[ More… ]`, on
-the State/Priority row, opens a child menu with `PROPERTIES` and, when present,
-`PLANNING`. Properties opens the compact key/value editor: Enter edits a value,
-`a` adds, `r` renames, `d` removes, Ctrl-S applies to the buffer, and Esc
-cancels the draft. Its `e` shortcut opens the external editor at the selected
-property, resolving pending drafts first. Planning opens the external editor
-at its source line. A drawer problem
-shows `[ More… ! ]` and `[!]`, leaves the drawer text in Body, and asks
-"Continue?" before opening the editor at the problem. See `docs/properties.md`.
+stay out of it, and Body refuses text that would become either. Any leading
+planning line (`DEADLINE:`, `SCHEDULED:`, `CLOSED:`) appears read-only in the
+workspace summary. `[ Properties (N) ]`, on the State/Priority row, shows the
+property count at a glance and opens a flat 1-level key/value list: Enter edits
+a value, `a` adds, `r` renames, and `d` removes, each staging immediately into
+`OrgBuffer` (`C-/` / `C-r` undo/redo in place). `Esc` returns to the workspace
+with staged changes intact, and `Ctrl-S` saves the `.org` file to disk just as
+it does everywhere else. Pressing `e` inside `Properties` opens the external
+editor at the selected property line. A drawer problem shows
+`[ Properties ! ]`, leaves the drawer text in Body, and asks "Continue?" before
+opening the external editor at the problem line. See `docs/properties.md`.
 
-The bottom `[ Open in external editor ]` button uses the same terminal handoff
-and source-line targeting as `e` in the task list. Navigate to it and press
-Enter. If workspace fields are dirty, opening it first
-requires Save, Continue Editing, or Discard; Continue Editing is the safe
-default. State and priority remain directly editable from the task list, and
-printable letters type normally only while a text field is in edit mode. The
-numbered fallback retains its older detail/action workflow, plus `m` to open
-properties in the editor.
+In workspace navigation mode, pressing `e` opens the task in the external
+editor at its heading (or at the drawer/planning line when `[ Properties (N) ]`
+is focused), using the same terminal handoff and source-line targeting as `e`
+in the task list and the bottom `[ Open in external editor ]` button. If
+workspace fields are dirty, opening it first requires Save, Continue Editing,
+or Discard; Continue Editing is the safe default. State and priority remain
+directly editable from the task list, and printable letters (including `e`)
+type normally while a text field is in edit mode. The numbered fallback retains
+its older detail/action workflow, plus `m` to open properties in the editor.
 
 Workflow-specific tools such as castabout may add domain actions such as "copy
 draft", "open destination", or "record result". Those actions should still use

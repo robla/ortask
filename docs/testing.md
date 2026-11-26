@@ -29,9 +29,9 @@ change with the redesign in `docs/dependencies.md`. The tests cover:
 - the dim note in rendered rows;
 - `task_metadata()` for healthy, planning-only, absent, malformed, misplaced,
   repeated, and CRLF drawers; `change_body()` preserving that prefix and refusing
-  text that would become metadata; `More…` reaching the editor at the drawer or
-  the problem line, including through a real session, the dirty-field choice,
-  and the numbered `m` action;
+  text that would become metadata; `[ Properties (N) ]` and workspace `e`
+  reaching the editor at the heading, drawer, or problem line, including through
+  a real session, the dirty-field choice, and the numbered `m` action;
 - no dependency viewport in the workspace, for blocked and plain tasks alike
   (the prototype viewport was withdrawn);
 - the numbered fallback's markers and `ort show` block.
@@ -42,10 +42,12 @@ Every case asserts that the file on disk is unchanged.
 
 `tests/test_properties_editor.py` covers bounded drawer patches, repeated field
 occurrences, empty/missing drawers, validation, CRLF source preservation in the
-pure adapter, draft cancellation, external-editor confirmation, global-exit
-draft tracking, stale drawer refusal, save retries, Body draft preservation,
-and real keyboard Apply/Save. Existing workspace tests cover the `e` handoff at
-the selected field and malformed-drawer repair. Test data and saves are temporary.
+pure adapter, immediate `OrgBuffer` staging without `APPLY`/`CANCEL` rows,
+in-place `C-/`/`C-r` undo/redo, global-exit protection for unfinished text
+prompts, stale drawer refusal, occurrence rebasing across edits, Body draft
+preservation, and real keyboard edit/Back/Ctrl-S save flows. Existing workspace
+tests cover the `e` handoff at the heading or selected field and
+malformed-drawer repair. Test data and saves are temporary.
 
 ## 1. Parse Standard Task Tree
 

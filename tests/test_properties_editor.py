@@ -78,43 +78,56 @@ class Session:
 
     def pop_view(self, message=None) -> None:
         self.views.pop()
+        if message is not None:
+            self.messages.append(message)
 
     def replace_view(self, view) -> None:
         self.views[-1] = view
+
+    def set_message(self, text) -> None:
+        if text is not None:
+            self.messages.append(text)
+
+    def set_outcome(self, text) -> None:
+        if text is not None:
+            self.messages.append(text)
 
     def set_transient_message(self, text) -> None:
         self.messages.append(text)
 
 
-def test_generic_draft_edit_cancel_and_external_confirmation() -> None:
-    # Drafts do not reach the host until Apply; e offers apply/discard/continue.
+def test_generic_editor_stages_immediately_without_apply_or_cancel_rows() -> None:
+    # Enter stages straight through apply; Esc back keeps staged changes; e opens directly.
     applied = []
     opened = []
     editor = keyvalueui.KeyValueEditor(
-        (keyvalueui.Field("ID", "one", 0),), title="Fields",
-        validate=validate_property, apply=applied.append,
-        external=lambda _s, index: opened.append(index), owner=object(),
+        (keyvalueui.Field("ID", "one", 0),),
+        title="Fields",
+        validate=validate_property,
+        apply=applied.append,
+        external=lambda _s, index: opened.append(index),
+        owner=object(),
     )
+    assert [row.status for row in editor.view.rows] == ["ID"]
     session = Session(editor.view)
     editor.handle(session, menu.MenuResult("select", 0))
     field = session.views[-1]
     field.on_accept(session, "two")
-    assert not applied and editor.dirty()
+    assert len(applied) == 1 and applied[0][0].value == "two"
+    assert not editor.dirty()
     editor.handle(session, menu.MenuResult("external", 0))
-    warning = session.views[-1]
-    warning.on_result(session, menu.MenuResult("select", 2))
-    assert not applied and not opened
-    editor.handle(session, menu.MenuResult("external", 0))
-    session.views[-1].on_result(session, menu.MenuResult("select", 0))
-    assert applied[0][0].value == "two" and opened == [0]
+    assert opened == [0]
 
 
 def test_generic_editor_tracks_unaccepted_text_for_global_exit() -> None:
     # Ctrl-X cannot silently drop a field still being typed before Enter.
     editor = keyvalueui.KeyValueEditor(
-        (keyvalueui.Field("ID", "one", 0),), title="Fields", validate=validate_property,
+        (keyvalueui.Field("ID", "one", 0),),
+        title="Fields",
+        validate=validate_property,
         apply=lambda _f: pytest.fail("unfinished input applied"),
-        external=lambda _s, _i: None, owner=object(),
+        external=lambda _s, _i: None,
+        owner=object(),
     )
     session = Session(editor.view)
     editor.input(session, 0, rename=False)
@@ -126,8 +139,8 @@ def test_generic_editor_tracks_unaccepted_text_for_global_exit() -> None:
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_workspace_properties_apply_save_undo_and_stale_draft(tmp_path: Path) -> None:
-    # Applying fields preserves a Body draft; stale drawers cannot be overwritten.
+def test_workspace_properties_stage_save_undo_and_stale_guard(tmp_path: Path) -> None:
+    # Immediate property staging preserves a Body draft, supports C-/ undo, and refuses stale overwrites.
     text = "* Tasks\n** TODO t0001 Work\n:PROPERTIES:\n:ID: one\n:END:\nProse\n"
     path = tmp_path / "tasks.org"
     path.write_text(text)
@@ -138,56 +151,64 @@ def test_workspace_properties_apply_save_undo_and_stale_draft(tmp_path: Path) ->
     workspace.focus_targets[4].buffer.set_document(taskui.Document("Draft prose"), bypass_readonly=True)
     session = Session(workspace)
     workspace.on_activate(session, 2)
-    more = session.views[-1]
-    more.on_result(session, menu.MenuResult("select", 0))
     fields = session.views[-1]
+    assert fields.title == "Properties: t0001"
     fields.on_result(session, menu.MenuResult("select", 0))
     session.views[-1].on_accept(session, "two")
     controller.session = session
-    assert controller.exit_concern().dirty
-    fields.on_result(session, menu.MenuResult("apply", None))
     assert ":ID: two" in buf.read() and path.read_text() == text
     assert workspace.focus_targets[4].text == "Draft prose"
-    assert workspace.prepare_exit().success
-    assert ":ID: two" in buf.read() and "Draft prose" in buf.read()
-    buf.save()
-    assert ":ID: two" in path.read_text()
+    # Undo and redo work directly inside Properties.
+    fields.on_result(session, menu.MenuResult("undo", None))
+    assert ":ID: one" in buf.read() and fields.rows[0].text == "one"
+    fields.on_result(session, menu.MenuResult("redo", None))
+    assert ":ID: two" in buf.read() and fields.rows[0].text == "two"
+    # Ctrl-S inside Properties saves both the staged property and the workspace Body draft to disk.
+    fields.on_result(session, menu.MenuResult("save", None))
+    saved = path.read_text()
+    assert ":ID: two" in saved and "Draft prose" in saved
 
-    more.on_result(session, menu.MenuResult("select", 0))
-    stale = session.views[-1]
-    stale.on_result(session, menu.MenuResult("select", 0))
-    session.views[-1].on_accept(session, "three")
+    # If the buffer drawer changes externally while Properties is open, editing refuses overwrite.
+    fields.on_result(session, menu.MenuResult("select", 0))
     buf.apply_text(buf.read().replace(":ID: two", ":ID: elsewhere"))
-    stale.on_result(session, menu.MenuResult("apply", None))
+    session.views[-1].on_accept(session, "three")
     assert "changed while" in session.messages[-1]
     assert ":ID: elsewhere" in buf.read()
-    assert buf.undo()
-    assert ":ID: two" in buf.read()
 
 
-def test_generic_editor_add_rename_remove_cancel() -> None:
-    # Empty values and repeated occurrences survive; Cancel stages nothing.
+def test_generic_editor_add_cancel_rename_remove() -> None:
+    # Canceling value entry during Add leaves fields untouched; accepted edits stage immediately.
     applied = []
     editor = keyvalueui.KeyValueEditor(
-        (), title="Fields", validate=validate_property, apply=applied.append,
-        external=lambda _s, _i: None, owner=object(),
+        (),
+        title="Fields",
+        validate=validate_property,
+        apply=applied.append,
+        external=lambda _s, _i: None,
+        owner=object(),
     )
     session = Session(editor.view)
+    # Canceling at the value step does not add a half-created empty key.
+    editor.handle(session, menu.MenuResult("add", None))
+    session.views[-1].on_accept(session, "CUSTOM")
+    session.pop_view()
+    assert not editor.fields and not applied
+
+    # Accepting empty value stages one field; rename and remove each stage immediately.
     editor.handle(session, menu.MenuResult("add", None))
     session.views[-1].on_accept(session, "CUSTOM")
     session.views[-1].on_accept(session, "")
+    assert len(applied) == 1 and editor.fields[0].key == "CUSTOM" and editor.fields[0].value == ""
     editor.handle(session, menu.MenuResult("rename", 0))
     session.views[-1].on_accept(session, "RENAMED")
-    assert editor.fields[0].key == "RENAMED" and editor.fields[0].value == ""
+    assert editor.fields[0].key == "RENAMED" and applied[-1][0].key == "RENAMED"
     editor.handle(session, menu.MenuResult("remove", 0))
-    assert not editor.fields
-    editor.handle(session, menu.MenuResult("select", 1))
-    assert not session.views and not applied
+    assert not editor.fields and applied[-1] == ()
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_compact_properties_keyboard_apply_and_save(tmp_path: Path) -> None:
-    # Actual keystrokes apply a field to the buffer, then save from the workspace.
+def test_flat_properties_keyboard_edit_esc_keeps_change_and_ctrl_s_saves(tmp_path: Path) -> None:
+    # Enter on Properties opens the 1-level list; Enter on value stages; Esc keeps it; Ctrl-S writes disk.
     from prompt_toolkit.application import create_app_session
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
@@ -198,15 +219,36 @@ def test_compact_properties_keyboard_apply_and_save(tmp_path: Path) -> None:
     buf = taskui.OrgBuffer(path)
     controller = taskui.InteractiveTaskController(manager.Project("demo", tmp_path, path), buf, True)
     with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
-        # Task, More, Properties, selected field, replace value, Apply, Back,
-        # workspace Save, then clean global exit.
-        pin.send_text("\r\x1b[Z\r\r\r\x15updated\r\x13\x1b\x13\x18")
+        # Open task -> Shift-Tab to Properties (1) -> Enter -> Enter on CUSTOM ->
+        # replace value -> Enter (stages) -> Esc (back to workspace, change kept!) ->
+        # Ctrl-S (saves disk) -> Ctrl-X (clean exit).
+        pin.send_text("\r\x1b[Z\r\r\x15updated\r\x1b\x13\x18")
         controller.run()
     assert path.read_text() == original.replace(":CUSTOM: old", ":CUSTOM: updated")
 
 
-def test_property_draft_rebases_occurrences_after_prepare_retry() -> None:
-    # A failed disk save may be retried after deleting a field and editing again.
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_ctrl_s_inside_properties_saves_file_directly(tmp_path: Path) -> None:
+    # Ctrl-S inside Properties writes the Org file to disk without needing to back out first.
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    path = tmp_path / "tasks.org"
+    original = "* Tasks\n** TODO t0001 Work\n:PROPERTIES:\n:CUSTOM: old\n:END:\nProse\n"
+    path.write_text(original)
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(manager.Project("demo", tmp_path, path), buf, True)
+    with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
+        # Open task -> Shift-Tab to Properties -> Enter -> Enter on CUSTOM ->
+        # replace value -> Enter -> Ctrl-S right in Properties -> Ctrl-X exit.
+        pin.send_text("\r\x1b[Z\r\r\x15saved-here\r\x13\x18")
+        controller.run()
+    assert path.read_text() == original.replace(":CUSTOM: old", ":CUSTOM: saved-here")
+
+
+def test_property_occurrences_rebase_across_sequential_commits() -> None:
+    # Removing a field rebases source indices so subsequent edits target the remaining occurrence.
     text = "* Tasks\n** TODO t0001 Work\n:PROPERTIES:\n:A: a\n:B: b\n:END:\nProse\n"
     current = [text]
 
@@ -222,8 +264,6 @@ def test_property_draft_rebases_occurrences_after_prepare_retry() -> None:
     )
     session = Session(editor.view)
     editor.handle(session, menu.MenuResult("remove", 0))
-    assert editor.prepare().success
     editor.input(session, 0, rename=False)
     session.views[-1].on_accept(session, "revised")
-    assert editor.prepare().success
     assert ":B: revised" in current[0] and ":A:" not in current[0]

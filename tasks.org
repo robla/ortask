@@ -79,6 +79,12 @@ transaction while preserving Body drafts. Malformed drawers retain external
 repair. Generic UI and Org patching are separate; header-format support remains
 future work. User authorization: compact key/value editor plus external-editor
 keystroke, 2026-11-01 conversation.
+Simplified (Gemini, 2026-11-26, at RobLa's direction): replaced the =More…=
+detour and =APPLY=/=CANCEL= draft layer with a direct =[ Properties (N) ]=
+workspace button, read-only planning in the summary, immediate =OrgBuffer=
+staging on property edits (=Esc= goes back keeping changes, =C-=/=C-r=
+undo/redo in place, =Ctrl-S= saves the file to disk everywhere), and =e= in
+workspace navigation mode for instant external-editor access.
 
 *** TODO [#B] t0016.6 Add workspace terminal, safety, and performance coverage
 Cover long bodies and subtask lists, narrow and resized terminals, focus,

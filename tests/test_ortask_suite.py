@@ -8156,7 +8156,7 @@ def test_workspace_shows_no_dependency_viewport_until_the_redesign(tmp_path: Pat
     for task_id in ("t0002", "t0006"):
         view = controller._focus_view(items[task_id])
         assert isinstance(view, menu.WorkspaceView)
-        assert len(view.focus_targets) == 6  # fields, More…, and the editor button
+        assert len(view.focus_targets) == 6  # fields, Properties, and the editor button
         assert view.list_focus_indices == frozenset()
 
 
@@ -8304,50 +8304,55 @@ def _metadata_workspace(tmp_path: Path, monkeypatch, task_id: str):
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_more_properties_opens_compact_editor_with_external_shortcut(tmp_path: Path, monkeypatch) -> None:
-    # Healthy properties open as fields; e hands off at the selected property.
+def test_properties_opens_flat_list_with_planning_summary_and_external_shortcut(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Healthy properties open directly from the workspace; planning shows in summaries; e opens at the property.
     view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
     assert view.focus_targets[4].text == "Prose one"
+    assert "DEADLINE: <2026-11-02 Mon>" in view.summary
 
     session = _MetadataSession()
     view.on_activate(session, 2)
-    more = session.pushed[0]
-    assert [row.status for row in more.rows] == ["PROPERTIES", "PLANNING"]
-    assert more.rows[0].text.startswith("[1] ")
-    assert more.rows[1].text == "DEADLINE: <2026-11-02 Mon>"
-
-    more.on_result(session, menu.MenuResult("select", 0))
     assert opened == []
-    properties = session.pushed[-1]
-    assert properties.rows[0].status == "ID"
+    properties = session.pushed[0]
+    assert properties.title == "Properties: t0001"
+    assert "DEADLINE: <2026-11-02 Mon>" in properties.summary
+    assert [row.status for row in properties.rows] == ["ID"]
     properties.on_result(session, menu.MenuResult("external", 0))
     assert opened == [5]
-    assert session.popped == 2
+    assert session.popped == 1
     assert isinstance(session.replaced[0], menu.WorkspaceView)
     assert org_file.read_text(encoding="utf-8") == METADATA_FIXTURE
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_more_planning_row_opens_editor_at_the_planning_line(
+def test_workspace_e_opens_heading_or_focused_properties_line(
     tmp_path: Path, monkeypatch
 ) -> None:
+    # e in workspace navigation mode opens at heading, or at planning/drawer when Properties is focused.
     view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0001")
     session = _MetadataSession()
-    view.on_activate(session, 2)
-    session.pushed[0].on_result(session, menu.MenuResult("select", 1))
-    assert opened == [3]
+    assert view.on_external is not None
+    view.on_external(session)
+    assert opened == [2]
+
+    view_plan, opened_plan, _ = _metadata_workspace(tmp_path, monkeypatch, "t0002")
+    view_plan.focused_index = 2
+    assert view_plan.on_external is not None
+    view_plan.on_external(session)
+    assert opened_plan == [9]
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_more_properties_without_a_drawer_opens_at_the_heading(
+def test_properties_without_a_drawer_opens_at_the_heading(
     tmp_path: Path, monkeypatch
 ) -> None:
     view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0003")
     session = _MetadataSession()
     view.on_activate(session, 2)
-    assert session.pushed[0].rows[0].text.startswith("[none] ")
-    session.pushed[0].on_result(session, menu.MenuResult("select", 0))
-    session.pushed[-1].on_result(session, menu.MenuResult("external", None))
+    assert session.pushed[0].rows == []
+    session.pushed[0].on_result(session, menu.MenuResult("external", None))
     assert opened == [11]
 
 
@@ -8355,13 +8360,12 @@ def test_more_properties_without_a_drawer_opens_at_the_heading(
 def test_property_problem_asks_before_opening_editor_at_the_error(
     tmp_path: Path, monkeypatch
 ) -> None:
-    # Parse errors get an interstitial, then the editor at the error itself.
+    # Parse errors get an interstitial straight from Properties !, then open at the error itself.
     view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0006")
     session = _MetadataSession()
     view.on_activate(session, 2)
-    session.pushed[0].on_result(session, menu.MenuResult("select", 0))
     assert opened == []
-    problem = session.replaced[0]
+    problem = session.pushed[0]
     assert "malformed property at line 25. Continue?" in problem.summary
     assert problem.rows[0].status == "CONTINUE"
 
@@ -8373,7 +8377,7 @@ def test_property_problem_asks_before_opening_editor_at_the_error(
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_more_properties_with_dirty_fields_resolves_them_first(
+def test_properties_external_with_dirty_fields_resolves_them_first(
     tmp_path: Path, monkeypatch
 ) -> None:
     # Same protection as the editor button: Continue keeps the draft unsaved.
@@ -8382,9 +8386,8 @@ def test_more_properties_with_dirty_fields_resolves_them_first(
     type_into(view.focus_targets[4].buffer, " draft")
     session = _MetadataSession()
     view.on_activate(session, 2)
-    session.pushed[0].on_result(session, menu.MenuResult("select", 0))
     assert opened == []
-    session.pushed[-1].on_result(session, menu.MenuResult("external", None))
+    session.pushed[0].on_result(session, menu.MenuResult("external", None))
     warning = session.pushed[-1]
     assert [row.status for row in warning.rows] == ["SAVE", "CONTINUE", "DISCARD"]
 
@@ -8402,13 +8405,19 @@ def test_more_properties_with_dirty_fields_resolves_them_first(
 @pytest.mark.parametrize(
     ("task_lines", "keys", "expected"),
     [
-        # Back up from Title to More…, open it, then choose Properties.
-        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\r\re", 3),
-        # A broken drawer adds the Continue step, then opens at the problem.
-        (":PROPERTIES:\n:ID: a\nProse\n", "\r\x1b[Z\r\r\r", 2),
+        # e directly in workspace navigation mode opens at the task heading.
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\re", 1),
+        # Back up from Title to Properties, open it, then press e on the first property.
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\re", 3),
+        # Typing 'e' while editing Title inserts text rather than opening the editor;
+        # leaving edit mode and pressing e on Properties prompts Save/Continue/Discard,
+        # where Discard opens at the drawer without modifying the file.
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\re\x1b\x1b[Ze\x1b[B\r", 2),
+        # A broken drawer opens the Continue step directly, then opens at the problem.
+        (":PROPERTIES:\n:ID: a\nProse\n", "\r\x1b[Z\r\r", 2),
     ],
 )
-def test_more_properties_reaches_the_editor_in_a_real_session(
+def test_properties_reaches_the_editor_in_a_real_session(
     tmp_path: Path, monkeypatch, task_lines: str, keys: str, expected: int
 ) -> None:
     from prompt_toolkit.application import create_app_session

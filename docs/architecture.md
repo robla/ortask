@@ -192,12 +192,13 @@ this boundary cannot silently collapse.
 
 ## Properties editing
 
-`ortasklib.keyvalueui` supplies a format-independent ordered field editor with
-host callbacks for validation, Apply, and external editing. `orglib.properties`
-supplies the Org source adapter. `taskui` owns task lookup, stale-drawer checks,
-file/editor handoff, and `OrgBuffer` transactions. Menu drafts expose the same
-exit hooks as workspace drafts so Ctrl-X can account for both. No Org policy
-is added to `menu` or `textbuffer`.
+`ortasklib.keyvalueui` supplies a format-independent flat 1-level field list
+whose add/edit/rename/remove actions stage immediately through host callbacks,
+with optional host hooks for disk save, undo/redo, and external editing.
+`orglib.properties` supplies the Org source adapter. `taskui` owns task lookup,
+stale-drawer checks, file/editor handoff, and `OrgBuffer` transactions. Active
+text-prompt drafts expose exit hooks so Ctrl-X cannot drop half-typed input. No
+Org policy is added to `menu` or `textbuffer`.
 
 ## Dependency inspection
 

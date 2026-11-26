@@ -1735,7 +1735,7 @@ class InteractiveTaskController:
         # buffer changes so an lLINE ref never lands on a different heading.
         task_ref = _TrackedRef(self.buf, item.task.ref)
         workspace: menu.WorkspaceView | None = None
-        more_focus_index = 2
+        properties_focus_index = 2
         title_focus_index = 3
         body_focus_index = 4
         metadata = tasks.task_metadata(self.buf.read(), task_ref())
@@ -1986,10 +1986,15 @@ class InteractiveTaskController:
             editor_focus_index,
             27,
         )
-        more_control = compact_button(
-            lambda: "More… !" if metadata.errors else "More…",
-            more_focus_index,
-            11,
+        def properties_button_label() -> str:
+            if metadata.errors:
+                return "Properties !"
+            return f"Properties ({metadata.property_count})"
+
+        properties_control = compact_button(
+            properties_button_label,
+            properties_focus_index,
+            20,
         )
         compact_controls = VSplit(
             [
@@ -1997,7 +2002,7 @@ class InteractiveTaskController:
                 Window(width=1),
                 priority_control,
                 Window(width=1),
-                more_control,
+                properties_control,
             ],
             height=1,
         )
@@ -2193,13 +2198,16 @@ class InteractiveTaskController:
         def open_metadata_in_editor(
             session: menu.InlineMenuSession,
             find_line: Callable[[tasks.TaskMetadata], int],
+            *,
+            pop_current: bool = True,
         ) -> None:
-            """Return to the workspace, then hand off as its editor button does."""
+            """Optionally leave a child view, then hand off as the editor button does."""
 
             def launch(inner: menu.InlineMenuSession) -> None:
                 launch_editor_at(inner, find_line)
 
-            session.pop_view()
+            if pop_current:
+                session.pop_view()
             if is_dirty():
                 session.push_view(editor_warning_view(launch))
             else:
@@ -2212,6 +2220,11 @@ class InteractiveTaskController:
                 session: menu.InlineMenuSession,
                 result: menu.MenuResult,
             ) -> None:
+                if result.action == "edit":
+                    open_metadata_in_editor(
+                        session, lambda current: current.properties_line
+                    )
+                    return
                 if result.action != "select" or result.index is None:
                     return
                 if result.index == 0:
@@ -2234,7 +2247,8 @@ class InteractiveTaskController:
                 title=f"Property drawer problem: {task_ref()}",
                 title_right=self._file_context(),
                 summary=f"{found.errors[0]}. Continue?",
-                instruction="↑↓/jk · ↵ choose · C-g help · Esc/b/q back",
+                instruction="↑↓/jk · ↵/e choose · C-g help · Esc/b/q back",
+                actions={"e": _EDIT_MENU_ACTION},
                 select_help="Choose whether to open the external editor",
                 status_text=self._buffer_status,
             )
@@ -2246,13 +2260,24 @@ class InteractiveTaskController:
                             if entry.heading_span.start_line == found.heading_line)
 
             original = self.buf.read()
+            found_meta = tasks.task_metadata(original, task_ref())
             entry = locate(original)
             values = property_values(entry)
             signature = original[entry.drawer_span.start:entry.drawer_span.end] if entry.drawer_span else ""
-            applied: tuple[keyvalueui.Field, ...] | None = None
+
+            def sync_signature(text: str) -> tuple[keyvalueui.Field, ...]:
+                nonlocal signature, metadata
+                latest = locate(text)
+                signature = text[latest.drawer_span.start:latest.drawer_span.end] if latest.drawer_span else ""
+                metadata = tasks.task_metadata(text, task_ref())
+                if workspace is not None:
+                    workspace.summary = summary(len(descendant_subtasks))
+                return tuple(
+                    keyvalueui.Field(v.key, v.value, v.source)
+                    for v in property_values(latest)
+                )
 
             def apply(fields: tuple[keyvalueui.Field, ...]) -> None:
-                nonlocal signature, applied
                 try:
                     current = self.buf.read()
                     latest = locate(current)
@@ -2260,90 +2285,57 @@ class InteractiveTaskController:
                     raise ValueError(f"task {task_ref()} no longer exists") from exc
                 current_signature = current[latest.drawer_span.start:latest.drawer_span.end] if latest.drawer_span else ""
                 if current_signature != signature:
-                    raise ValueError("Properties changed while this draft was open; cancel and reopen Properties")
-                if fields == applied:
-                    return
+                    raise ValueError("Properties changed while Properties was open; reopen Properties")
                 revised = replace_properties(current, latest, tuple(
                     PropertyValue(f.key, f.value, f.source) for f in fields
                 ))
+                if revised == current:
+                    return
                 self.buf.apply_text(revised, description=f"Edit {task_ref()} properties")
-                updated = locate(revised)
-                signature = revised[updated.drawer_span.start:updated.drawer_span.end] if updated.drawer_span else ""
-                applied = fields
+                sync_signature(revised)
 
             def external(session: menu.InlineMenuSession, index: int | None) -> None:
                 def target(found: tasks.TaskMetadata) -> int:
                     if found.drawer_line is not None and index is not None:
                         return found.drawer_line + 1 + index
                     return found.properties_line
-                session.pop_view()
                 open_metadata_in_editor(session, target)
+
+            def step_history(
+                session: menu.InlineMenuSession, *, is_undo: bool
+            ) -> tuple[keyvalueui.Field, ...] | None:
+                description = self.buf.undo() if is_undo else self.buf.redo()
+                verb = "undo" if is_undo else "redo"
+                if description is None:
+                    session.set_transient_message(f"Nothing to {verb}")
+                    return None
+                try:
+                    refreshed = sync_signature(self.buf.read())
+                except (tasks.TaskNotFound, ValueError) as exc:
+                    session.pop_view(message=str(exc))
+                    return None
+                past = "Undid" if is_undo else "Redid"
+                session.set_transient_message(f"{past}: {description}")
+                return refreshed
 
             editor = keyvalueui.KeyValueEditor(
                 tuple(keyvalueui.Field(v.key, v.value, v.source) for v in values),
-                title=f"Properties: {task_ref()}", validate=validate_property,
-                apply=apply, external=external, owner=self,
+                title=f"Properties: {task_ref()}",
+                validate=validate_property,
+                apply=apply,
+                external=external,
+                save=lambda session: None if save_workspace(session) else None,
+                undo=lambda session: step_history(session, is_undo=True),
+                redo=lambda session: step_history(session, is_undo=False),
+                noun=("property", "properties"),
+                extra_summary=found_meta.planning,
+                empty_text="(no properties — press a to add or e for editor)",
+                owner=self,
             )
             editor.view.title_right = self._file_context()
             editor.view.status_text = self._buffer_status
+            editor.view.back_help = "Return to the task workspace"
             return editor.view
-
-        def more_view() -> menu.MenuView:
-            found = tasks.task_metadata(self.buf.read(), task_ref())
-            rows = [
-                menu.MenuRow(
-                    1,
-                    "PROPERTIES",
-                    f"{found.properties_label} "
-                    + (
-                        found.errors[0]
-                        if found.errors
-                        else "Edit property keys and values (e opens external editor)"
-                    ),
-                )
-            ]
-            if found.planning is not None:
-                rows.append(menu.MenuRow(2, "PLANNING", found.planning))
-
-            def handle(
-                session: menu.InlineMenuSession,
-                result: menu.MenuResult,
-            ) -> None:
-                if result.action != "select" or result.index is None:
-                    return
-                try:
-                    current = tasks.task_metadata(self.buf.read(), task_ref())
-                except tasks.TaskNotFound:
-                    session.set_transient_message(
-                        f"task {task_ref()} no longer exists"
-                    )
-                    return
-                if result.index == 0:
-                    if current.errors:
-                        session.replace_view(property_problem_view(current))
-                        return
-                    session.push_view(properties_view())
-                else:
-                    open_metadata_in_editor(
-                        session,
-                        lambda latest: (
-                            latest.heading_line
-                            if latest.planning_line is None
-                            else latest.planning_line
-                        ),
-                    )
-
-            return menu.MenuView(
-                rows=rows,
-                on_result=handle,
-                title=f"More: {task_ref()}",
-                title_right=self._file_context(),
-                summary="Properties editor; planning opens in the external editor",
-                instruction="↑↓/jk · ↵ open · C-g help · Esc/b/q back",
-                select_help="Open the selected metadata",
-                status_text=self._buffer_status,
-                on_resume=lambda session: session.replace_view(more_view()),
-            )
 
         def change_choice(
             session: menu.InlineMenuSession,
@@ -2377,17 +2369,48 @@ class InteractiveTaskController:
             set_selected_subtask(subtasks, selected + direction)
             session.set_message(None)
 
-        def activate_control(
-            session: menu.InlineMenuSession,
-            focus_index: int,
-        ) -> None:
-            if focus_index == more_focus_index:
+        def open_properties(session: menu.InlineMenuSession) -> None:
+            try:
+                current = tasks.task_metadata(self.buf.read(), task_ref())
+            except tasks.TaskNotFound:
+                session.set_transient_message(
+                    f"task {task_ref()} no longer exists"
+                )
+                return
+            if current.errors:
+                session.push_view(property_problem_view(current))
+                return
+            session.push_view(properties_view())
+
+        def workspace_external(session: menu.InlineMenuSession) -> None:
+            if workspace is not None and workspace.focused_index == properties_focus_index:
                 try:
-                    session.push_view(more_view())
+                    current = tasks.task_metadata(self.buf.read(), task_ref())
                 except tasks.TaskNotFound:
                     session.set_transient_message(
                         f"task {task_ref()} no longer exists"
                     )
+                    return
+                if current.errors:
+                    session.push_view(property_problem_view(current))
+                    return
+                open_metadata_in_editor(
+                    session,
+                    lambda latest: latest.properties_line,
+                    pop_current=False,
+                )
+                return
+            if is_dirty():
+                session.push_view(editor_warning_view())
+            else:
+                launch_editor(session)
+
+        def activate_control(
+            session: menu.InlineMenuSession,
+            focus_index: int,
+        ) -> None:
+            if focus_index == properties_focus_index:
+                open_properties(session)
                 return
             if focus_index == subtask_focus_index:
                 subtasks = current_subtasks()
@@ -2410,10 +2433,14 @@ class InteractiveTaskController:
         subtask_count = len(descendant_subtasks)
 
         def summary(count: int) -> str:
-            return (
-                f"Tags: {tags} · Subtasks: {count} · "
-                f"Line: {item.task.line_num + 1}"
-            )
+            parts = [f"Tags: {tags}"]
+            if metadata.planning is not None:
+                parts.append(metadata.planning)
+            parts.extend([
+                f"Subtasks: {count}",
+                f"Line: {item.task.line_num + 1}",
+            ])
+            return " · ".join(parts)
 
         def refresh_subtasks(_session: menu.InlineMenuSession) -> None:
             nonlocal descendant_subtasks, metadata
@@ -2432,14 +2459,14 @@ class InteractiveTaskController:
         focus_targets = [
             state_control,
             priority_control,
-            more_control,
+            properties_control,
             title_area,
             body_area,
         ]
         if subtask_focus_index is not None:
             focus_targets.append(subtask_control)
         focus_targets.append(editor_control)
-        activate_focus_indices = {more_focus_index, editor_focus_index}
+        activate_focus_indices = {properties_focus_index, editor_focus_index}
         edit_focus_indices = {0, 1, title_focus_index, body_focus_index}
         if subtask_focus_index is not None:
             activate_focus_indices.add(subtask_focus_index)
@@ -2452,7 +2479,7 @@ class InteractiveTaskController:
             title_right=self._file_context(),
             summary=summary(subtask_count),
             instruction=(
-                "↑↓←→ fields · Enter edit/open · "
+                "↑↓←→ fields · Enter edit/open · e editor · "
                 "Ctrl-S save · C-g help · Esc back"
             ),
             editing_instruction=(
@@ -2470,7 +2497,8 @@ class InteractiveTaskController:
                 ("Up/Down (subtasks)", "Move after entering the subtask list"),
                 ("Page Up/Down", "Move five subtasks at a time"),
                 ("Enter (subtask)", "Open the highlighted child workspace"),
-                ("Enter (More…)", "Show properties and planning"),
+                ("Enter (Properties)", "Open the task's properties list"),
+                ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
                 ("Enter (button)", "Open this task in the external editor"),
                 ("Ctrl-S", f"Save the entire {self.buf.path.name} file"),
                 ("Esc", "Finish editing; from navigation, return"),
@@ -2493,6 +2521,7 @@ class InteractiveTaskController:
             on_list_move=move_subtask_list,
             activate_focus_indices=frozenset(activate_focus_indices),
             on_activate=activate_control,
+            on_external=workspace_external,
             exit_owner=self,
             exit_label=task_ref(),
             prepare_exit=apply_workspace_edits,

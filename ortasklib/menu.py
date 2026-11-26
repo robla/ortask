@@ -228,6 +228,7 @@ class WorkspaceView:
     ) = None
     activate_focus_indices: frozenset[int] = frozenset()
     on_activate: Callable[["InlineMenuSession", int], None] | None = None
+    on_external: Callable[["InlineMenuSession"], None] | None = None
     exit_owner: Any = None
     exit_label: str = ""
     prepare_exit: Callable[[], ExitActionResult] | None = None
@@ -631,6 +632,9 @@ class InlineMenuSession:
             and isinstance(self.current_view, WorkspaceView)
             and self.current_view.editing_index is None
         )
+        workspace_external_active = workspace_navigation_active & Condition(
+            lambda: self.current_view.on_external is not None
+        )
         workspace_begin_edit_active = normal_interaction & Condition(
             lambda: not self.help_visible
             and isinstance(self.current_view, WorkspaceView)
@@ -890,6 +894,13 @@ class InlineMenuSession:
             view.editing_index = None
             self._replace_message(None)
             self.application.invalidate()
+
+        @bindings.add("e", filter=workspace_external_active, eager=True)
+        def external_from_workspace(_event) -> None:
+            view = self.current_view
+            assert isinstance(view, WorkspaceView)
+            assert view.on_external is not None
+            view.on_external(self)
 
         @bindings.add("q", filter=workspace_navigation_active, eager=True)
         @bindings.add("b", filter=workspace_navigation_active, eager=True)
