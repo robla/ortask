@@ -1058,3 +1058,16 @@ See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
 ** TODO t0060 Implement git-like two-way sync with GitHub Issues
 See =docs/github-issues.md= for the design analysis, proposed follow-up subtasks, and open questions.
 *** TODO t0060.1 Finalize specification for basic GitHub Issues interoperability
+** TODO t0061 Trace and report a roadmap from an end-goal task
+Given an end-goal task, follow its explicit prerequisites recursively and
+report one valid work order with each prerequisite before its dependents and
+the goal last. Show why each task is included. For example, if a depends on
+b, c, d, e, c depends on f, g, h, and h depends on i, j, one valid order is
+b, f, g, i, j, h, c, d, e, a.
+
+Recommendation (Codex): start with a read-only report using the dependency
+model in t0056. List shared prerequisites once, show task states, and flag
+cycles and unresolved references so an incomplete graph is visible.
+Consider deskmgr t0013 (search open Firefox tab titles in dimug) and its
+prospective ffmgr prerequisites as a cross-project use case. Decide how to
+resolve cross-file references before claiming coverage across projects.
