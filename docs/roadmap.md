@@ -155,81 +155,89 @@ Recommendation (Claude):
 or `Decision (RobLa): ...` bullets under each question.)*
 
 1. **Goal marker: `:goal:` tag or `:GOAL:` property?**
-   - Recommendation (Claude): the tag, for visibility; document that ortask
-     does not inherit it.
-   - Recommendation (Gemini): `:goal:` tag (non-inherited in ortask, which
-     `orglib` already parses on `TodoItem.tags` with zero syntax work), kept
-     strictly separate from `t0061`'s first slice since `ort trace <id>` needs
-     no marker at all.
-   - Comment (robla): Use ":goal:" tag.  I'm not sure what Claude means by
-     "document that ortask does not inherit it", though.
+
+    - Recommendation (Claude): the tag, for visibility; document that ortask
+      does not inherit it.
+    - Recommendation (Gemini): `:goal:` tag (non-inherited in ortask, which
+      `orglib` already parses on `TodoItem.tags` with zero syntax work), kept
+      strictly separate from `t0061`'s first slice since `ort trace <id>` needs
+      no marker at all.
+    - Comment (robla): Use ":goal:" tag.  I'm not sure what Claude means by
+      "document that ortask does not inherit it", though.
+
 2. **How are goals ranked among themselves?**
-   - Recommendation (Claude): dependencies, then priority cookie, then heading
-     order, as above.
-   - Recommendation (Gemini): agree on `dependencies -> priority cookie -> file
-     order` as the zero-schema default, **with a caveat**: RobLa's task-file
-     convention keeps `* Tasks` headings in ascending `tNNNN` order, so moving
-     headings in `* Tasks` to re-rank equal-priority goals violates ID order.
-     Prefer explicit `BLOCKER` links, priority cookies, or passing ordered goal
-     IDs (`ort trace t0056 t0061`) over moving `tNNNN` headings.
-   - Comment (robla): I'm not sure.  We may want to have a "goal priority"
-     property for tasks tagged as goals in the future.  The first versions of
-     this can have a shitty sort order, and then when I get annoyed by the
-     order, I'll overhaul the goal-ordering system.   
+
+    - Recommendation (Claude): dependencies, then priority cookie, then heading
+      order, as above.
+    - Recommendation (Gemini): agree on `dependencies -> priority cookie -> file
+      order` as the zero-schema default, **with a caveat**: RobLa's task-file
+      convention keeps `* Tasks` headings in ascending `tNNNN` order, so moving
+      headings in `* Tasks` to re-rank equal-priority goals violates ID order.
+      Prefer explicit `BLOCKER` links, priority cookies, or passing ordered goal
+      IDs (`ort trace t0056 t0061`) over moving `tNNNN` headings.
+    - Comment (robla): I'm not sure.  We may want to have a "goal priority"
+      property for tasks tagged as goals in the future.  The first versions of
+      this can have a shitty sort order, and then when I get annoyed by the
+      order, I'll overhaul the goal-ordering system.
+
 3. **Does a goal's trace include its own subtasks?** Subtasks of a goal look
-   like parts of it, but structural rules are off by default.
-   - Recommendation (Claude): yes for the goal itself (its open subtasks are
-     listed before it), no for prerequisites' subtasks unless structural rules
-     are enabled.
-   - Recommendation (Gemini): keep the default rule uniform across all nodes —
-     explicit `BLOCKER`s only, annotating any parent task (goal or prerequisite)
-     with `(N open subtasks)` so outline work is visible without changing edge
-     semantics, and add `--structural` (or `--subtasks`) to expand open
-     subtasks and `ORDERED` predecessors everywhere. Special-casing only the
-     root goal becomes inconsistent when one goal blocks another.
-   - Comment (robla): subtasks are implicitly blockers for the parent task, and
-     should be treated the same way as peer tasks that block the parent.
+    like parts of it, but structural rules are off by default.
+    - Recommendation (Claude): yes for the goal itself (its open subtasks are
+      listed before it), no for prerequisites' subtasks unless structural rules
+      are enabled.
+    - Recommendation (Gemini): keep the default rule uniform across all nodes —
+      explicit `BLOCKER`s only, annotating any parent task (goal or prerequisite)
+      with `(N open subtasks)` so outline work is visible without changing edge
+      semantics, and add `--structural` (or `--subtasks`) to expand open
+      subtasks and `ORDERED` predecessors everywhere. Special-casing only the
+      root goal becomes inconsistent when one goal blocks another.
+    - Comment (robla): subtasks are implicitly blockers for the parent task, and
+      should be treated the same way as peer tasks that block the parent.
+
 4. **Should the project roadmap be in `ort` (one file) or `pmgr` (across
-   projects)?**
-   - Recommendation (Claude): `ort` for one file first; `pmgr` once
-     cross-file resolution (stage 5) is decided.
-   - Recommendation (Gemini): `ort trace <id>` first, then `ort trace` (all
-     `:goal:` tasks in one file), then `pmgr` once cross-file `:ID:` resolution
-     is specified; in single-file `ort trace`, still display unknown
-     `<prefix>-tNNNN` targets as unresolved/external prerequisites so
-     cross-project blockers are immediately legible.
-   - Comment (robla): One project at first.
+    projects)?**
+    - Recommendation (Claude): `ort` for one file first; `pmgr` once
+      cross-file resolution (stage 5) is decided.
+    - Recommendation (Gemini): `ort trace <id>` first, then `ort trace` (all
+      `:goal:` tasks in one file), then `pmgr` once cross-file `:ID:` resolution
+      is specified; in single-file `ort trace`, still display unknown
+      `<prefix>-tNNNN` targets as unresolved/external prerequisites so
+      cross-project blockers are immediately legible.
+    - Comment (robla): One project at first.
+
 5. **Should `ort` expose CLI dependency editing and ready-task filtering
-   alongside `orti` (`t0056.3`)?**
-   - Recommendation (Gemini): yes — expose the pure `t0056.3` add/remove
-     helpers as an `ort` subcommand (e.g., `ort dep` or `ort block`/`unblock`)
-     and add `--ready` plus `[blocked]`/`[?]` markers to `ort list` so building
-     and using the dependency graph works smoothly from the shell and for LLM
-     agents before `t0061` lands.
-   - Comment (robla): Gemini's advice seems sensible, but then again, I don't
-     use "ort" subcommands much anymore.  I suppose have ort subcommands working
-     and tested is good for making the underlying library more mature and ensure
-     that both ort and orti use the same library without drift.
+    alongside `orti` (`t0056.3`)?**
+    - Recommendation (Gemini): yes — expose the pure `t0056.3` add/remove
+      helpers as an `ort` subcommand (e.g., `ort dep` or `ort block`/`unblock`)
+      and add `--ready` plus `[blocked]`/`[?]` markers to `ort list` so building
+      and using the dependency graph works smoothly from the shell and for LLM
+      agents before `t0061` lands.
+    - Comment (robla): Gemini's advice seems sensible, but then again, I don't
+      use "ort" subcommands much anymore.  I suppose have ort subcommands working
+      and tested is good for making the underlying library more mature and ensure
+      that both ort and orti use the same library without drift.
+
 6. **How should `orti` place the Dependencies control now that `t0016.5.1`
-   removed `More…` (commit `7cbfcc5`)?**
-   - Recommendation (Gemini): keep `7cbfcc5`'s flat 1-level model — tighten
-     `State` and `Priority` widths so `State`, `Priority`, `[Deps …]`, and
-     `[Properties (N)]` all fit on the single top metadata row within 80
-     columns without reintroducing `More…`, and commit `t0056.3` blocker edits
-     directly to `OrgBuffer` (`Esc` keeps staged edits, `C-/` undoes, `Ctrl-S`
-     saves).
-   - Comment (robla): yes, keeping a flat 1-level model sounds good.
+    removed `More…` (commit `7cbfcc5`)?**
+    - Recommendation (Gemini): keep `7cbfcc5`'s flat 1-level model — tighten
+      `State` and `Priority` widths so `State`, `Priority`, `[Deps …]`, and
+      `[Properties (N)]` all fit on the single top metadata row within 80
+      columns without reintroducing `More…`, and commit `t0056.3` blocker edits
+      directly to `OrgBuffer` (`Esc` keeps staged edits, `C-/` undoes, `Ctrl-S`
+      saves).
+    - Comment (robla): yes, keeping a flat 1-level model sounds good.
 
 7. **What should the command be called?**
-   - Recommendation (Codex): use `ort roadmap <id>`. “Roadmap” names the
-     ordered plan users get. “Trace” describes following the dependency edges,
-     and “map” leaves the output ambiguous. The help line can be “Show a work
-     order for a goal.” In prose, use “project roadmap” for this document and
-     “goal roadmap” for the report.
-   - Recommendation (Codex): mark reports with cycles or unresolved
-     prerequisites as incomplete. Only a complete report can claim a valid
-     work order. Test that implicit subtask blockers apply to every parent in
-     the graph, including prerequisites.
+
+    - Recommendation (Codex): use `ort roadmap <id>`. “Roadmap” names the
+      ordered plan users get. “Trace” describes following the dependency edges,
+      and “map” leaves the output ambiguous. The help line can be “Show a work
+      order for a goal.” In prose, use “project roadmap” for this document and
+      “goal roadmap” for the report.
+    - Recommendation (Codex): mark reports with cycles or unresolved
+      prerequisites as incomplete. Only a complete report can claim a valid
+      work order. Test that implicit subtask blockers apply to every parent in
+      the graph, including prerequisites.
 
 ## Other tracked work
 
