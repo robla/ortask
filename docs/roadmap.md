@@ -161,6 +161,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
      `orglib` already parses on `TodoItem.tags` with zero syntax work), kept
      strictly separate from `t0061`'s first slice since `ort trace <id>` needs
      no marker at all.
+   - Comment (robla): Use ":goal:" tag.  I'm not sure what Claude means by
+     "document that ortask does not inherit it", though.
 2. **How are goals ranked among themselves?**
    - Recommendation (Claude): dependencies, then priority cookie, then heading
      order, as above.
@@ -170,6 +172,10 @@ or `Decision (RobLa): ...` bullets under each question.)*
      headings in `* Tasks` to re-rank equal-priority goals violates ID order.
      Prefer explicit `BLOCKER` links, priority cookies, or passing ordered goal
      IDs (`ort trace t0056 t0061`) over moving `tNNNN` headings.
+   - Comment (robla): I'm not sure.  We may want to have a "goal priority"
+     property for tasks tagged as goals in the future.  The first versions of
+     this can have a shitty sort order, and then when I get annoyed by the
+     order, I'll overhaul the goal-ordering system.   
 3. **Does a goal's trace include its own subtasks?** Subtasks of a goal look
    like parts of it, but structural rules are off by default.
    - Recommendation (Claude): yes for the goal itself (its open subtasks are
@@ -181,6 +187,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
      semantics, and add `--structural` (or `--subtasks`) to expand open
      subtasks and `ORDERED` predecessors everywhere. Special-casing only the
      root goal becomes inconsistent when one goal blocks another.
+   - Comment (robla): subtasks are implicitly blockers for the parent task, and
+     should be treated the same way as peer tasks that block the parent.
 4. **Should the project roadmap be in `ort` (one file) or `pmgr` (across
    projects)?**
    - Recommendation (Claude): `ort` for one file first; `pmgr` once
@@ -190,6 +198,7 @@ or `Decision (RobLa): ...` bullets under each question.)*
      is specified; in single-file `ort trace`, still display unknown
      `<prefix>-tNNNN` targets as unresolved/external prerequisites so
      cross-project blockers are immediately legible.
+   - Comment (robla): One project at first.
 5. **Should `ort` expose CLI dependency editing and ready-task filtering
    alongside `orti` (`t0056.3`)?**
    - Recommendation (Gemini): yes — expose the pure `t0056.3` add/remove
@@ -197,6 +206,10 @@ or `Decision (RobLa): ...` bullets under each question.)*
      and add `--ready` plus `[blocked]`/`[?]` markers to `ort list` so building
      and using the dependency graph works smoothly from the shell and for LLM
      agents before `t0061` lands.
+   - Comment (robla): Gemini's advice seems sensible, but then again, I don't
+     use "ort" subcommands much anymore.  I suppose have ort subcommands working
+     and tested is good for making the underlying library more mature and ensure
+     that both ort and orti use the same library without drift.
 6. **How should `orti` place the Dependencies control now that `t0016.5.1`
    removed `More…` (commit `7cbfcc5`)?**
    - Recommendation (Gemini): keep `7cbfcc5`'s flat 1-level model — tighten
@@ -205,6 +218,7 @@ or `Decision (RobLa): ...` bullets under each question.)*
      columns without reintroducing `More…`, and commit `t0056.3` blocker edits
      directly to `OrgBuffer` (`Esc` keeps staged edits, `C-/` undoes, `Ctrl-S`
      saves).
+   - Comment (robla): yes, keeping a flat 1-level model sounds good.
 
 ## Other tracked work
 
