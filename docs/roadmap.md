@@ -71,27 +71,75 @@ section 3's display and editing in `orti`, not just on the resolver. A roadmap
 is only as good as its graph, and the graph only gets recorded and corrected
 where blockers can be seen and edited. Enforcement (`t0056.4`) is not needed.
 
-Recommendation (Claude): stages, in order.
+### Plan (Claude, revised 2026-11-26)
 
-1. **Spec the report:** verb name (`trace` avoids confusion with this
-   document), output, what "why" shows (path back to the goal, or immediate
-   dependents), whether finished prerequisites are shown or pruned, and whether
-   structural rules (subtasks, `ORDERED`) count. Default: explicit `BLOCKER`s
-   only, as `ort show` does today.
-2. **`t0056.2`, then `t0056.3`:** see and edit blockers in `orti`
-   (`t0016.5.1`, its prerequisite, is done).
-3. **Pure trace function** in `ortasklib.dependencies`, built on
-   `inspect_dependencies()`, which already resolves edges, cycles, and dangling
-   IDs within one file. Ordering rule: depth-first post-order, visiting
-   prerequisites in `ids(...)` order. That reproduces `t0061`'s example
-   (b, f, g, i, j, h, c, d, e, a) and keeps output stable. Can be built
-   alongside stage 2.
-4. **`ort` subcommand** with text and `--format json` output, then a roadmap
-   view in `orti` opened from the Dependencies screen.
-5. **Across files:** decide how a reference to another file's Org ID resolves
-   (prefix convention vs. an ID index over the registry's task files), detect
-   ID collisions across files in `pmgr repair`, then trace across projects.
-   Test case: deskmgr `t0013` and its prospective ffmgr prerequisites.
+This plan merges Gemini's and Codex's recommendations below and RobLa's
+comments on the open questions (commit `708678c`). It replaces Claude's
+earlier stage list. Anything RobLa has not settled is a recommendation.
+
+**Settled in RobLa's comments:**
+
+- Start with one project (one task file).
+- Mark goals with a `:goal:` tag.
+- Open subtasks block their parent the same way explicit `BLOCKER`s do, at
+  every level of the graph, not only at the goal.
+- Keep `orti` flat: no `More…` menu (`7cbfcc5`).
+- Expose dependency editing in `ort` as well as `orti`, so both use one
+  library and cannot drift.
+- Goal ordering may start crude and be overhauled later.
+
+**Command name:** `ort roadmap <id>`. Recommended by Codex (question 7); RobLa
+is leaning toward it (2026-11-26 conversation). Gemini's `ort trace` text
+below predates that. Per RobLa's subcommand pattern, the module would be
+`ortask_cmds/roadmap.py`, alongside `projmgr_cmds/`, not
+`ortasklib/commands/`.
+
+**Stages, in order:**
+
+1. **Spec `ort roadmap`** in `docs/ortask.md`.
+    - By default, prune finished prerequisites, stop following edges there,
+      and print how many were omitted; `--all` includes them (Gemini).
+    - The "why" for each task is the tasks in the report that need it, e.g.
+      `needed by c, e` (Gemini). The order already shows the path to the goal.
+    - Mark a report with cycles or unresolved prerequisites as incomplete
+      (Codex).
+    - Offer text and `--format json`, like `info`.
+2. **Pure library in `ortasklib.dependencies`**, tested before any UI.
+    - `add_blocker`/`remove_blocker`, shared by `ort` and `orti` (Gemini).
+    - A roadmap function built on `inspect_dependencies()`, which already
+      finds edges, cycles, and dangling IDs within one file. Edges are
+      explicit `BLOCKER`s plus open subtasks. Order: depth-first, each
+      task after its prerequisites. Working default (Claude): visit a task's
+      `ids(...)` targets in listed order, then its subtasks in outline order,
+      since a parent's blockers usually apply to its whole subtree. That
+      reproduces `t0061`'s example (b, f, g, i, j, h, c, d, e, a).
+    - Record cycles as warnings and keep a partial order. Show IDs that are
+      not in the file as unresolved or external nodes (Gemini), so a
+      reference like `ffmgr-t0001` is visible before cross-file support.
+    - Test that subtask edges apply to every parent in the graph, including
+      prerequisites (Codex).
+3. **`ort` editing and checks:** a blocker-editing verb, `ort list --ready`
+   with `[blocked]`/`[?]` markers, and `ort repair` findings for dangling
+   targets, duplicate `:ID:`s, and cycles (Gemini).
+4. **`orti`: `t0056.2` and `t0056.3` together** on the flat model, editing
+   in both directions with a filterable task picker (Gemini).
+5. **`ort roadmap <id>`**, then a roadmap view in `orti`, opened from the
+   Dependencies screen, where `Enter` opens a step's workspace (Gemini).
+6. **Goals:** `ort roadmap` with no ID covers every open `:goal:` task in
+   the file (see the goals section below). Tagging in `orti` waits on tag
+   editing (`t0016.5`, section 1); until then, add tags in a text editor or
+   Emacs.
+7. **Later, across projects:** decide how another file's Org ID resolves
+   (prefix convention vs. an ID index over the registry's task files),
+   detect ID collisions across files in `pmgr repair`, then build a `pmgr`
+   roadmap. Test case: deskmgr `t0013` and its prospective ffmgr
+   prerequisites.
+
+**Section order:** Gemini recommends doing sections 3 and 4 before 1 and 2.
+Claude agrees that nothing in sections 1 and 2 blocks stages 1–5. Only stage 6
+touches section 1 (`t0016.5`), and it has a workaround. The choice is RobLa's.
+
+### Gemini's fast path
 
 Recommendation (Gemini): fastest path to a usable `t0061`.
 
@@ -122,32 +170,30 @@ Idea (RobLa, 2026-11-26 conversation): mark the tasks that represent the
 project's goals, e.g. `t0061`. A project's roadmap is then the work needed to
 achieve all of its goals, not every task in the file.
 
-Recommendation (Claude):
+Recommendation (Claude), revised 2026-11-26 after RobLa's comments and
+Gemini's ID-order point:
 
-- **Marker:** an Org tag, `:goal:`. It shows in the heading, in `ort list`,
-  and in `orti`, and Org users already filter by tags. Caveat: Emacs inherits
-  tags by default, so an agenda search for `goal` also matches a goal's
-  subtasks. ortask would treat `goal` as not inherited. The alternative, a
-  `:GOAL: t` property, is not inherited by default but is hidden in the drawer.
-  Either way, editing it in `orti` waits on tag editing (`t0016.5`) or uses the
-  Properties screen.
-- **Project roadmap:** the union of every open goal's trace, merged into one
-  order with shared prerequisites listed once. Open tasks not reachable from
-  any goal are reported as a count ("not on the roadmap"), not hidden, so the
-  report also shows how much work is unplanned.
-- **Ordering goals:** use what Org already has, in this order:
-  1. **Dependencies.** A goal that is a prerequisite of another goal comes
-     first. No ranking needed.
-  2. **Priority cookie.** Coarse: `[#A]` goals before `[#B]`, and so on.
-  3. **Heading order.** Among goals of equal priority, the one higher in
-     `* Tasks` comes first. Ranking goals then means moving headings, which
-     is ordinary Org editing (`M-<up>`/`M-<down>` in Emacs).
+- **Marker:** the `:goal:` tag (RobLa's comment on question 1). Only a
+  heading that carries the tag itself is a goal. Its subtasks are
+  prerequisites of the goal, not goals. See question 1 for how that differs
+  from Emacs.
+- **Project roadmap:** every open goal's roadmap, merged into one order with
+  shared prerequisites listed once. Open tasks not reachable from any goal are
+  reported as a count ("not on the roadmap"), not hidden, so the report also
+  shows how much work is unplanned.
+- **Ordering goals, first version:** no new metadata.
+    1. **Dependencies.** A goal that another goal needs comes first.
+    2. **Priority cookie.** `[#A]` goals before `[#B]`, and so on.
+    3. **Task ID.** Gemini pointed out that `* Tasks` stays in ascending ID
+       order, so "heading order" from Claude's earlier draft really means ID
+       order, which is the order goals were filed. Ranking by moving headings
+       would break that convention.
 
-  This needs no new metadata. If most goals end up `[#A]`, heading order
-  carries the ranking; a numeric rank property would be a private Org
-  extension, which `docs/format.md` asks us to avoid. A file can also widen
-  its priority range with Org's `#+PRIORITIES:` line, but that changes the
-  scale for every task, not only goals.
+    `ort roadmap t0056 t0061` takes goals in the order given, which lets you
+    rank goals for one run (Gemini). RobLa expects a "goal priority"
+    property eventually. That would be our own property, not standard Org,
+    so it should wait until the crude order proves annoying, as RobLa
+    suggested.
 
 ### Open questions
 
@@ -164,6 +210,13 @@ or `Decision (RobLa): ...` bullets under each question.)*
       no marker at all.
     - Comment (robla): Use ":goal:" tag.  I'm not sure what Claude means by
       "document that ortask does not inherit it", though.
+    - Reply (Claude): in Emacs, a tag on a heading also applies to every
+      heading under it for tag searches (`org-use-tag-inheritance` is on by
+      default). An agenda search for `goal` would list `t0056` and each of
+      `t0056.1`–`t0056.4`. ortask should count only the tagged heading as a
+      goal, and `docs/format.md` should say so. Emacs users who want the same
+      result can add `"goal"` to `org-tags-exclude-from-inheritance` in their
+      own Emacs config. Org has no in-file setting for this.
 
 2. **How are goals ranked among themselves?**
 
@@ -179,6 +232,9 @@ or `Decision (RobLa): ...` bullets under each question.)*
       property for tasks tagged as goals in the future.  The first versions of
       this can have a shitty sort order, and then when I get annoyed by the
       order, I'll overhaul the goal-ordering system.
+    - Reply (Claude): Gemini is right about ID order; see the revised goals
+      section. First version: dependencies, priority cookie, task ID, or the
+      order goals are named on the command line.
 
 3. **Does a goal's trace include its own subtasks?** Subtasks of a goal look
     like parts of it, but structural rules are off by default.
@@ -193,6 +249,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       root goal becomes inconsistent when one goal blocks another.
     - Comment (robla): subtasks are implicitly blockers for the parent task, and
       should be treated the same way as peer tasks that block the parent.
+    - Reply (Claude): adopted in the plan for every node, as Gemini and Codex
+      also recommend. This raises question 8.
 
 4. **Should the project roadmap be in `ort` (one file) or `pmgr` (across
     projects)?**
@@ -238,6 +296,23 @@ or `Decision (RobLa): ...` bullets under each question.)*
       prerequisites as incomplete. Only a complete report can claim a valid
       work order. Test that implicit subtask blockers apply to every parent in
       the graph, including prerequisites.
+    - Recommendation (Claude): agree with both. RobLa is leaning toward
+      `roadmap` (2026-11-26 conversation), and the plan uses it.
+
+8. **Do subtasks block their parent everywhere, or only in `ort roadmap`?**
+   `t0056` says structural rules are off by default, as in Emacs
+   (`org-enforce-todo-dependencies` is off by default), and `ort show`, the
+   `[blocked]` markers, and `t0056.4` enforcement follow that today. RobLa's
+   comment on question 3 says subtasks block their parent.
+
+    - Recommendation (Claude): always in `ort roadmap`, because a roadmap is
+      about order of work. Keep `[blocked]` for unmet explicit `BLOCKER`s.
+      Otherwise nearly every parent in `tasks.org` shows as blocked, and the
+      marker stops meaning "waiting on something else". Defer enforcement to
+      the structural setting `t0056.4` already has to decide.
+    - Recommendation (Claude): also honor `ORDERED` siblings in the roadmap.
+      It is an explicit per-heading opt-in, so following it is not a
+      surprise.
 
 ## Other tracked work
 
