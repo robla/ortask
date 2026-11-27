@@ -220,6 +220,17 @@ or `Decision (RobLa): ...` bullets under each question.)*
      saves).
    - Comment (robla): yes, keeping a flat 1-level model sounds good.
 
+7. **What should the command be called?**
+   - Recommendation (Codex): use `ort roadmap <id>`. “Roadmap” names the
+     ordered plan users get. “Trace” describes following the dependency edges,
+     and “map” leaves the output ambiguous. The help line can be “Show a work
+     order for a goal.” In prose, use “project roadmap” for this document and
+     “goal roadmap” for the report.
+   - Recommendation (Codex): mark reports with cycles or unresolved
+     prerequisites as incomplete. Only a complete report can claim a valid
+     work order. Test that implicit subtask blockers apply to every parent in
+     the graph, including prerequisites.
+
 ## Other tracked work
 
 Registry repair, Org parsing, archive policy, and consolidated reporting each
