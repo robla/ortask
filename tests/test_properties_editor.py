@@ -148,16 +148,16 @@ def test_workspace_properties_stage_save_undo_and_stale_guard(tmp_path: Path) ->
     controller = taskui.InteractiveTaskController(manager.Project("demo", tmp_path, path), buf, True)
     item = taskui.load_menu_items(buf)[0]
     workspace = controller._focus_view(item)
-    workspace.focus_targets[4].buffer.set_document(taskui.Document("Draft prose"), bypass_readonly=True)
+    workspace.focus_targets[5].buffer.set_document(taskui.Document("Draft prose"), bypass_readonly=True)
     session = Session(workspace)
-    workspace.on_activate(session, 2)
+    workspace.on_activate(session, 3)
     fields = session.views[-1]
     assert fields.title == "Properties: t0001"
     fields.on_result(session, menu.MenuResult("select", 0))
     session.views[-1].on_accept(session, "two")
     controller.session = session
     assert ":ID: two" in buf.read() and path.read_text() == text
-    assert workspace.focus_targets[4].text == "Draft prose"
+    assert workspace.focus_targets[5].text == "Draft prose"
     # Undo and redo work directly inside Properties.
     fields.on_result(session, menu.MenuResult("undo", None))
     assert ":ID: one" in buf.read() and fields.rows[0].text == "one"

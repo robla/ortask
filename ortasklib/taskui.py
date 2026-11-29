@@ -613,12 +613,52 @@ def _context_lines(
 
 def _show_context(buf: OrgBuffer, item: MenuItem) -> None:
     print()
-    for line in _context_lines(buf, item):
-        print(line)
     if item.task is not None:
-        # The same block as ``ort show``, without navigation (t0056.2).
         for line in dependencies.show_dependency_lines(buf.read(), item.task.ref):
             print(line)
+        print()
+    for line in _context_lines(buf, item):
+        print(line)
+
+
+@dataclass(frozen=True)
+class _DependencyRow:
+    status: str
+    text: str
+    link: dependencies.DependencyLink | None = None
+    opens_properties: bool = False
+
+
+def _dependency_rows(details: dependencies.TaskDependencies) -> list[_DependencyRow]:
+    rows = []
+    for problem in details.problems:
+        local_blocker = problem.startswith("unsupported BLOCKER expression:") or (
+            problem == "duplicate BLOCKER property"
+        )
+        text = f"Properties → BLOCKER: {problem}" if local_blocker else problem
+        rows.append(_DependencyRow("PROBLEM", text, opens_properties=local_blocker))
+    prerequisite_labels = {
+        True: "Prerequisite (satisfied)",
+        False: "Prerequisite (unfinished)",
+        None: "Prerequisite (unknown)",
+    }
+    for links, prerequisite in ((details.prerequisites, True), (details.dependents, False)):
+        for link in links:
+            relation = prerequisite_labels[link.complete] if prerequisite else "Dependent"
+            heading = link.text
+            if link.task_id is None:
+                heading += f" (Org heading, line {link.line_num + 1})"
+            rows.append(_DependencyRow(link.state or "ORG", f"{relation} · {heading}", link))
+    return rows
+
+
+def _dependency_target(buf: OrgBuffer, row: _DependencyRow) -> MenuItem | None:
+    if row.link is None or row.link.task_id is None:
+        return None
+    return next(
+        (item for item in load_menu_items(buf) if item.line_num == row.link.line_num),
+        None,
+    )
 
 
 def _direct_subtasks(buf: OrgBuffer, item: MenuItem) -> list[MenuItem]:
@@ -1735,10 +1775,12 @@ class InteractiveTaskController:
         # buffer changes so an lLINE ref never lands on a different heading.
         task_ref = _TrackedRef(self.buf, item.task.ref)
         workspace: menu.WorkspaceView | None = None
-        properties_focus_index = 2
-        title_focus_index = 3
-        body_focus_index = 4
+        dependencies_focus_index = 2
+        properties_focus_index = 3
+        title_focus_index = 4
+        body_focus_index = 5
         metadata = tasks.task_metadata(self.buf.read(), task_ref())
+        task_exists = True
 
         def field_is_editing(focus_index: int) -> bool:
             return (
@@ -1796,8 +1838,8 @@ class InteractiveTaskController:
             "priority": draft["priority"],
         }
         descendant_subtasks = _descendant_subtasks(self.buf, item)
-        subtask_focus_index = 5 if descendant_subtasks else None
-        editor_focus_index = 6 if descendant_subtasks else 5
+        subtask_focus_index = 6 if descendant_subtasks else None
+        editor_focus_index = 7 if descendant_subtasks else 6
         selected_subtask_id = [
             descendant_subtasks[0].task.ref
             if descendant_subtasks and descendant_subtasks[0].task is not None
@@ -1915,6 +1957,7 @@ class InteractiveTaskController:
             label_text: str | Callable[[], str],
             focus_index: int,
             width: int,
+            warning: Callable[[], bool] | None = None,
         ):
             def render():
                 shown = label_text() if callable(label_text) else label_text
@@ -1923,11 +1966,11 @@ class InteractiveTaskController:
                     workspace is not None
                     and workspace.focused_index == focus_index
                 )
-                style = (
-                    "class:choice.focused"
-                    if focused
-                    else "class:field.label"
-                )
+                style = "class:field.label"
+                if focused:
+                    style = "class:choice.focused"
+                elif warning is not None and warning():
+                    style = "class:status.todo bold"
                 return FormattedText(
                     [
                         ("[SetCursorPosition]", ""),
@@ -1978,14 +2021,39 @@ class InteractiveTaskController:
                 always_hide_cursor=True,
             )
 
-        state_control = compact_choice("State", "state", 0, 22)
-        priority_control = compact_choice("Priority", "priority", 1, 20)
+        state_control = compact_choice("State", "state", 0, 15)
+        priority_control = compact_choice("Priority", "priority", 1, 18)
         subtask_control = subtask_panel()
         editor_control = compact_button(
             "Open in external editor",
             editor_focus_index,
             27,
         )
+
+        def current_dependencies() -> dependencies.TaskDependencies | None:
+            return self._dependencies().get(metadata.heading_line) if task_exists else None
+
+        def dependency_status() -> str:
+            details = current_dependencies()
+            if details is None:
+                return "unevaluated"
+            return details.status if details.has_details else "none"
+
+        def dependency_button_label() -> str:
+            details = current_dependencies()
+            if details is not None and details.status == "unevaluated" and any(
+                link.complete is False for link in details.prerequisites
+            ):
+                return "Deps blocked ?"
+            return f"Deps {dependency_status()}"
+
+        dependencies_control = compact_button(
+            dependency_button_label,
+            dependencies_focus_index,
+            20,
+            warning=lambda: dependency_status() in {"blocked", "unevaluated"},
+        )
+
         def properties_button_label() -> str:
             if metadata.errors:
                 return "Properties !"
@@ -2001,6 +2069,8 @@ class InteractiveTaskController:
                 state_control,
                 Window(width=1),
                 priority_control,
+                Window(width=1),
+                dependencies_control,
                 Window(width=1),
                 properties_control,
             ],
@@ -2092,6 +2162,7 @@ class InteractiveTaskController:
         def launch_editor_at(
             session: menu.InlineMenuSession,
             find_line: Callable[[tasks.TaskMetadata], int],
+            on_done: Callable[[], None] | None = None,
         ) -> None:
             # Saving first can move the target, so look it up at the last moment.
             try:
@@ -2102,7 +2173,7 @@ class InteractiveTaskController:
             self._suspend_for_editor(
                 session,
                 line,
-                lambda: session.replace_view(self._focus_view(item)),
+                on_done or (lambda: session.replace_view(self._focus_view(item))),
             )
 
         def launch_editor(session: menu.InlineMenuSession) -> None:
@@ -2200,11 +2271,12 @@ class InteractiveTaskController:
             find_line: Callable[[tasks.TaskMetadata], int],
             *,
             pop_current: bool = True,
+            on_done: Callable[[], None] | None = None,
         ) -> None:
             """Optionally leave a child view, then hand off as the editor button does."""
 
             def launch(inner: menu.InlineMenuSession) -> None:
-                launch_editor_at(inner, find_line)
+                launch_editor_at(inner, find_line, on_done)
 
             if pop_current:
                 session.pop_view()
@@ -2213,7 +2285,10 @@ class InteractiveTaskController:
             else:
                 launch(session)
 
-        def property_problem_view(found: tasks.TaskMetadata) -> menu.MenuView:
+        def property_problem_view(
+            found: tasks.TaskMetadata,
+            on_done: Callable[[], None] | None = None,
+        ) -> menu.MenuView:
             assert found.problem_line is not None
 
             def handle(
@@ -2222,14 +2297,14 @@ class InteractiveTaskController:
             ) -> None:
                 if result.action == "edit":
                     open_metadata_in_editor(
-                        session, lambda current: current.properties_line
+                        session, lambda current: current.properties_line, on_done=on_done
                     )
                     return
                 if result.action != "select" or result.index is None:
                     return
                 if result.index == 0:
                     open_metadata_in_editor(
-                        session, lambda current: current.properties_line
+                        session, lambda current: current.properties_line, on_done=on_done
                     )
                 else:
                     session.pop_view()
@@ -2253,7 +2328,10 @@ class InteractiveTaskController:
                 status_text=self._buffer_status,
             )
 
-        def properties_view() -> menu.MenuView:
+        def properties_view(
+            key: str | None,
+            on_done: Callable[[], None] | None,
+        ) -> menu.MenuView:
             def locate(text: str) -> orglib.OutlineEntry:
                 found = tasks.task_metadata(text, task_ref())
                 return next(entry for entry in orglib.parse(text).outline()
@@ -2299,7 +2377,7 @@ class InteractiveTaskController:
                     if found.drawer_line is not None and index is not None:
                         return found.drawer_line + 1 + index
                     return found.properties_line
-                open_metadata_in_editor(session, target)
+                open_metadata_in_editor(session, target, on_done=on_done)
 
             def step_history(
                 session: menu.InlineMenuSession, *, is_undo: bool
@@ -2334,7 +2412,11 @@ class InteractiveTaskController:
             )
             editor.view.title_right = self._file_context()
             editor.view.status_text = self._buffer_status
-            editor.view.back_help = "Return to the task workspace"
+            if key is not None:
+                editor.view.selected_index = next(
+                    (index for index, value in enumerate(values) if value.key.upper() == key),
+                    0,
+                )
             return editor.view
 
         def change_choice(
@@ -2369,7 +2451,11 @@ class InteractiveTaskController:
             set_selected_subtask(subtasks, selected + direction)
             session.set_message(None)
 
-        def open_properties(session: menu.InlineMenuSession) -> None:
+        def open_properties(
+            session: menu.InlineMenuSession,
+            key: str | None = None,
+            on_done: Callable[[], None] | None = None,
+        ) -> None:
             try:
                 current = tasks.task_metadata(self.buf.read(), task_ref())
             except tasks.TaskNotFound:
@@ -2378,9 +2464,51 @@ class InteractiveTaskController:
                 )
                 return
             if current.errors:
-                session.push_view(property_problem_view(current))
+                session.push_view(property_problem_view(current, on_done))
                 return
-            session.push_view(properties_view())
+            session.push_view(properties_view(key, on_done))
+
+        def dependency_view() -> menu.MenuView:
+            rows: list[_DependencyRow] = []
+
+            def refresh(_session: menu.InlineMenuSession | None = None) -> None:
+                refresh_subtasks(_session)
+                details = current_dependencies()
+                rows[:] = _dependency_rows(details) if details is not None else []
+                view.summary = f"Dependencies: {dependency_status()}"
+                view.rows = [
+                    menu.MenuRow(index, row.status, row.text)
+                    for index, row in enumerate(rows, start=1)
+                ]
+                view.clamp_selection()
+
+            def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+                if result.action != "select" or result.index is None:
+                    return
+                row = rows[result.index]
+                if row.opens_properties:
+                    open_properties(session, "BLOCKER", refresh)
+                    return
+                target = _dependency_target(self.buf, row)
+                if target is not None:
+                    session.push_view(self._focus_view(target))
+                elif row.link is not None:
+                    session.set_transient_message("This heading has no task workspace")
+
+            view = menu.MenuView(
+                rows=[],
+                on_result=handle,
+                title=f"Dependencies: {task_ref()}",
+                title_right=self._file_context(),
+                instruction="↑↓/jk · ↵ open · C-g help · Esc/b/q back",
+                empty_text="(no prerequisites or dependents)",
+                select_help="Open the related task or its blocker properties",
+                back_help="Return to the originating task workspace",
+                on_resume=refresh,
+                status_text=self._buffer_status,
+            )
+            refresh()
+            return view
 
         def workspace_external(session: menu.InlineMenuSession) -> None:
             if workspace is not None and workspace.focused_index == properties_focus_index:
@@ -2409,6 +2537,9 @@ class InteractiveTaskController:
             session: menu.InlineMenuSession,
             focus_index: int,
         ) -> None:
+            if focus_index == dependencies_focus_index:
+                session.push_view(dependency_view())
+                return
             if focus_index == properties_focus_index:
                 open_properties(session)
                 return
@@ -2442,12 +2573,14 @@ class InteractiveTaskController:
             ])
             return " · ".join(parts)
 
-        def refresh_subtasks(_session: menu.InlineMenuSession) -> None:
-            nonlocal descendant_subtasks, metadata
+        def refresh_subtasks(_session: menu.InlineMenuSession | None) -> None:
+            nonlocal descendant_subtasks, metadata, task_exists
             try:
                 metadata = tasks.task_metadata(self.buf.read(), task_ref())
             except tasks.TaskNotFound:
-                pass
+                task_exists = False
+                return
+            task_exists = True
             descendant_subtasks = _descendant_subtasks(
                 self.buf,
                 _refresh_item(self.buf, item),
@@ -2459,6 +2592,7 @@ class InteractiveTaskController:
         focus_targets = [
             state_control,
             priority_control,
+            dependencies_control,
             properties_control,
             title_area,
             body_area,
@@ -2466,7 +2600,9 @@ class InteractiveTaskController:
         if subtask_focus_index is not None:
             focus_targets.append(subtask_control)
         focus_targets.append(editor_control)
-        activate_focus_indices = {properties_focus_index, editor_focus_index}
+        activate_focus_indices = {
+            dependencies_focus_index, properties_focus_index, editor_focus_index,
+        }
         edit_focus_indices = {0, 1, title_focus_index, body_focus_index}
         if subtask_focus_index is not None:
             activate_focus_indices.add(subtask_focus_index)
@@ -2497,6 +2633,7 @@ class InteractiveTaskController:
                 ("Up/Down (subtasks)", "Move after entering the subtask list"),
                 ("Page Up/Down", "Move five subtasks at a time"),
                 ("Enter (subtask)", "Open the highlighted child workspace"),
+                ("Enter (Deps)", "Show prerequisites, dependents, and evaluation problems"),
                 ("Enter (Properties)", "Open the task's properties list"),
                 ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
                 ("Enter (button)", "Open this task in the external editor"),
@@ -2656,9 +2793,23 @@ def local_file_menu(
 
 
 def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
+    task_ref = _TrackedRef(buf, item.task.ref) if item.task is not None else None
+
+    def refresh() -> MenuItem | None:
+        if task_ref is None:
+            return item
+        current = core.find_by_id(core.parse_org(buf.read()), task_ref())
+        if current is None:
+            print("The originating task no longer exists")
+            return None
+        return MenuItem(item.label, item.detail, current, current.line_num)
+
     _show_context(buf, item)
     while True:
-        item = _refresh_item(buf, item)
+        current = refresh()
+        if current is None:
+            return
+        item = current
         subtasks = _direct_subtasks(buf, item)
         print()
         if subtasks:
@@ -2666,7 +2817,9 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
             for idx, subtask in enumerate(subtasks, start=1):
                 print(f"  {idx}. {subtask.label}")
         print("Actions:")
+        dependency_choice = str(len(subtasks) + 1)
         if item.task:
+            print(f"  {dependency_choice}. open dependencies")
             print("  d. mark DONE")
             print(f"  p. set priority (current: {item.task.priority or 'none'})")
         print("  e. open in editor")
@@ -2681,19 +2834,61 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
             return
         if choice.isdigit() and 1 <= int(choice) <= len(subtasks):
             focus_menu(buf, subtasks[int(choice) - 1])
-            _show_context(buf, item)
+        elif choice == dependency_choice and item.task:
+            _numbered_dependencies(buf, item)
         elif choice == "d" and item.task:
             _mark_done(buf, item)
-            _show_context(buf, _refresh_item(buf, item))
         elif choice == "p" and item.task:
             _priority_picker(buf, item)
-            _show_context(buf, _refresh_item(buf, item))
         elif choice == "e":
             _open_editor(buf, item.line_num)
+            continue
         elif choice == "m" and item.task:
             _numbered_open_properties(buf, item)
+            continue
         else:
             print("invalid choice")
+            continue
+        current = refresh()
+        if current is None:
+            return
+        _show_context(buf, current)
+
+
+def _numbered_dependencies(buf: OrgBuffer, item: MenuItem) -> None:
+    assert item.task is not None
+    task_ref = _TrackedRef(buf, item.task.ref)
+    while True:
+        task = core.find_by_id(core.parse_org(buf.read()), task_ref())
+        if task is None:
+            return
+        details = dependencies.dependencies_by_line(buf.read()).get(task.line_num)
+        if details is None:
+            print("Dependencies: unevaluated")
+            return
+        print(f"Dependencies: {details.status if details.has_details else 'none'}")
+        rows = _dependency_rows(details)
+        if not rows:
+            print("  (no prerequisites or dependents)")
+        for index, row in enumerate(rows, start=1):
+            print(f"  {index}. {row.status} {row.text}")
+        try:
+            choice = menu.prompt_text("number, Esc/b/q").lower()
+        except menu.ContextCancelled:
+            return
+        if choice in {"b", "q"}:
+            return
+        if not choice.isdigit() or not 1 <= int(choice) <= len(rows):
+            print("invalid choice")
+            continue
+        row = rows[int(choice) - 1]
+        target = _dependency_target(buf, row)
+        if target is not None:
+            _numbered_focus_menu(buf, target)
+        elif row.opens_properties:
+            _numbered_open_properties(buf, MenuItem(item.label, item.detail, task, task.line_num))
+        elif row.link is not None:
+            print("This heading has no task workspace")
 
 
 def _numbered_open_properties(buf: OrgBuffer, item: MenuItem) -> None:

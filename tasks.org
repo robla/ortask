@@ -1000,34 +1000,20 @@ informational in the CLI pending a setting; editing, enforcement, and dependency
 repair findings remain outside this stage. Contract: =docs/format.md=. Its
 plain-list and =previous-sibling= support was removed on 2026-10-29, when RobLa
 chose Edna's =ids(...)= form alone.
-*** TODO t0056.2 Show dependency status and navigation in orti
+*** DONE t0056.2 Show dependency status and navigation in orti
 :PROPERTIES:
 :ID: ortask-t0056.2
 :BLOCKER: ids(ortask-t0016.5.1)
 :END:
-Needs =t0016.5.1= ([[file:docs/properties.md][docs/properties.md]]). Status in the task
-list, and a read-only Dependencies control above =Body= in the issue workspace
-with navigation to prerequisites and dependents, structured so =t0056.3= can
-extend it into a read-write control without redesigning the layout. Bounded
-layout, numbered fallback. Spec: =docs/interactive.md=, "Dependencies in the
-Task UI (t0056.2)" (superseded prototype) and =docs/dependencies.md=, "Compact
-metadata revision" (layout adopted by RobLa, 2026-10-30) with the child screen
-from "Earlier mockups". The prototype's workspace viewport was withdrawn on
-2026-10-30 (Claude), before the prototype's commits were pushed.
+Uses the =t0016.5.1= drawer split. The task list shows dependency markers,
+and =Deps= on the flat workspace row above =Body= opens a bounded read-only
+screen with prerequisites, dependents, and evaluation problems. Enter opens
+a related task, and Back keeps the originating workspace's drafts. The
+numbered fallback offers the same relationship navigation.
 
-Initial prototype (Claude, 2026-10-29): =dependencies.dependencies_by_line()=
-feeds a per-buffer-text cache in =taskui=; task rows carry a dim
-=[blocked]=/=[?]= note, the workspace added a three-row Dependencies viewport
-below =Subtasks= that opens related tasks with Enter, and the numbered fallback
-prints =ort show='s block. Reopened by RobLa (2026-10-30): move dependencies
-above =Body= and separate the raw =:PROPERTIES:= drawer from =Body= via
-=t0016.5=.
-Refinement (Codex, 2026-10-30; adopted by RobLa the same day): share the
-State/Priority row with a prominent blocked/uncertain dependency control; put
-secondary metadata and raw Properties behind =More…=, and keep relationship
-lists and editing in a child screen. No extra permanent row above =Body=.
-See =docs/dependencies.md=, "Compact metadata revision". This follows RobLa's
-request to limit metadata clutter while making blockers visible above the fold.
+RobLa approved the flat row in =docs/roadmap.md= on 2026-11-26, superseding
+the earlier =More…= layout. Usage: [[file:docs/interactive.md][docs/interactive.md]].
+=t0056.3= can extend this screen with blocker editing.
 
 *** TODO t0056.3 Add and remove explicit blockers in orti
 :PROPERTIES:

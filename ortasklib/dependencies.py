@@ -26,6 +26,7 @@ class DependencyStatus:
     dependents: tuple[int, ...]
     open_subtasks: tuple[int, ...]
     ordered_predecessors: tuple[int, ...]
+    problems: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class DependencyReport:
     entries: tuple[orglib.OutlineEntry, ...]
     states: tuple[str | None, ...]
     results: tuple[DependencyStatus, ...]
+    completion: tuple[bool | None, ...]
 
 
 # The one supported Org Edna form: ids(...) with an optional !done? condition.
@@ -156,6 +158,10 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
             stack.extend((target, False) for target in edges[node])
         return False
 
+    completion = tuple(
+        done(i) if not workflow_errors and state in active | terminal else None
+        for i, state in enumerate(states)
+    )
     results = []
     for i, entry in enumerate(entries):
         unknown = list(errors[i])
@@ -175,9 +181,9 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
             i, "unevaluated" if unknown else "blocked" if blocked else "ready",
             reasons, tuple(edges[i]),
             tuple(j for j, targets in enumerate(edges) if i in targets),
-            tuple(open_subtasks[i]), tuple(predecessors[i]),
+            tuple(open_subtasks[i]), tuple(predecessors[i]), tuple(dict.fromkeys(unknown)),
         ))
-    return DependencyReport(entries, states, tuple(results))
+    return DependencyReport(entries, states, tuple(results), completion)
 
 
 def show_dependency_lines(text: str, task_id: str) -> list[str]:
@@ -231,6 +237,7 @@ class DependencyLink:
     state: str | None
     text: str
     task_id: str | None
+    complete: bool | None
 
 
 @dataclass(frozen=True)
@@ -239,6 +246,7 @@ class TaskDependencies:
     reasons: tuple[str, ...]
     prerequisites: tuple[DependencyLink, ...]
     dependents: tuple[DependencyLink, ...]
+    problems: tuple[str, ...]
 
     @property
     def has_details(self) -> bool:
@@ -260,18 +268,20 @@ def dependencies_by_line(text: str) -> dict[int, TaskDependencies]:
         task = tasks_by_line.get(line_num)
         if task is not None:
             return DependencyLink(
-                line_num, task.state, f"{display_id(task)} {task.text}", task.ref
+                line_num, task.state, f"{display_id(task)} {task.text}", task.ref,
+                report.completion[index],
             )
         state = report.states[index]
         title = entry.title
         if state is not None:
             title = title[len(state):].strip()
-        return DependencyLink(line_num, state, title, None)
+        return DependencyLink(line_num, state, title, None, report.completion[index])
 
     return {
         report.entries[result.entry].heading_span.start_line: TaskDependencies(
             status=result.status,
             reasons=result.reasons,
+            problems=result.problems,
             prerequisites=tuple(link(i) for i in result.prerequisites),
             dependents=tuple(link(i) for i in result.dependents),
         )

@@ -211,13 +211,12 @@ and informational structural relationships. Its immutable report is pure;
 `show_dependency_lines()` formats the CLI section. `ortask.py` owns file I/O
 and printing. This path writes nothing and does not enforce task completion.
 
-For the task UI (`t0056.2`, reopened for redesign), `dependencies_by_line()` turns the report into a
-`TaskDependencies` per heading line, with `DependencyLink`s that carry a task
-ID only when the target is an ortask task the UI can open. `taskui` caches it
-per buffer text (`InteractiveTaskController._dependencies()`), turns it into
-the task-list note (`dependency_note()`), which the numbered fallback's list
-shows too, and never writes. The fallback's task detail prints
-`show_dependency_lines()`.
+For the task UI (`t0056.2`), `dependencies_by_line()` turns the report into
+a `TaskDependencies` per heading line. A `DependencyLink` carries a task ref
+when the target has a workspace. `taskui` caches the data per buffer text for
+task-list notes and the workspace's Dependencies screen. The TUI and numbered
+navigation share the row formatter and target lookup. Numbered task details
+also print `show_dependency_lines()`.
 
 ## `tasks.py`
 

@@ -19,9 +19,8 @@ Structural relationships are informational by default; resolver opt-in and
 `NOBLOCKING` are covered separately. CLI fixtures check shorthand lookup,
 dependency output, and unchanged file bytes. All fixtures are temporary.
 
-The task UI's `t0056.2` prototype is covered in `tests/test_ortask_suite.py`
-with one shared fixture (`DEPENDENCY_FIXTURE`). The workspace cases will
-change with the redesign in `docs/dependencies.md`. The tests cover:
+The task UI's `t0056.2` is covered in `tests/test_ortask_suite.py`.
+The tests cover:
 
 - task-list markers for blocked, unevaluated, ready, unrelated, and finished
   tasks;
@@ -32,9 +31,9 @@ change with the redesign in `docs/dependencies.md`. The tests cover:
   text that would become metadata; `[ Properties (N) ]` and workspace `e`
   reaching the editor at the heading, drawer, or problem line, including through
   a real session, the dirty-field choice, and the numbered `m` action;
-- no dependency viewport in the workspace, for blocked and plain tasks alike
-  (the prototype viewport was withdrawn);
-- the numbered fallback's markers and `ort show` block.
+- the Dependencies screen's empty state, problems, and both navigation
+  directions, with draft preservation and status refresh on Back;
+- the numbered fallback's markers, `ort show` block, and navigation.
 
 Every case asserts that the file on disk is unchanged.
 

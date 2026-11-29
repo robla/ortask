@@ -1,15 +1,11 @@
 # Dependencies
 
-**Status: `t0056.1` implemented; `t0056.2` reopened (depends on `t0016.5.1`);
-`t0056.3`–`t0056.4` remain proposed.**
-`ort show` reads and displays dependencies without editing or enforcement.
-The shipped property contract and limitations are in `docs/format.md`, and
-the CLI contract is in `docs/ortask.md`. An initial read-only `orti`
-prototype landed for `t0056.2`; it is reopened for redesign alongside
-`t0016.5.1` ([docs/properties.md](properties.md)). Its workspace viewport was
-withdrawn on 2026-10-30, and its task-list markers remain. The Body split and
-`More…` from `t0016.5.1` have shipped, with Properties opening the external
-editor for now.
+**Status: `t0056.1` and `t0056.2` implemented. `t0056.3` and `t0056.4` remain open.**
+`ort show` displays dependencies and `orti` opens a read-only Dependencies
+screen from the task workspace's top metadata row, alongside State, Priority,
+and Properties. The screen links to prerequisites and dependents. See
+[interactive use](interactive.md#dependencies-in-the-task-ui-t00562),
+[property syntax](format.md), and [CLI usage](ortask.md).
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`).
 Claude revised it the same day after a review
@@ -324,6 +320,12 @@ Each step below should ship only as a complete, usable UI:
 
 ## Compact metadata revision (Recommendation, Codex, 2026-10-30)
 
+**Historical layout proposal.** RobLa subsequently approved the flat metadata
+row in [the roadmap](roadmap.md#open-questions). The shipped screen uses a
+direct Properties control beside Dependencies. The child-screen design below
+still provides context for blocker editing.
+
+
 **Direction (RobLa, 2026-10-30 conversation):** avoid clutter above the body as
 orti grows more editable metadata, while making a task blocked by another task
 very visible above the fold.
@@ -449,14 +451,10 @@ withdraws the prototype nor implements new controls, fields, or enforcement.
    and show a read-only Dependencies section in `ort show`. Needs `t0023`.
    Revision (Claude; RobLa agreed 2026-10-29): `show` comes first because it is
    useful outside the TUI and testable without a PTY.
-2. **`t0056.2` (reopened; needs `t0016.5.1`):** status in the `orti` task list,
-   plus a compact dependency/status control on the primary metadata row above
-   `Body`, with secondary metadata behind `More…` (Codex's layout, adopted by
-   RobLa on 2026-10-30), and navigation
-   both ways and clean separation from raw `:PROPERTIES:` drawers
-   ([docs/properties.md](properties.md)). Initial bottom-of-workspace prototype in
-   `docs/interactive.md` ("Dependencies in the Task UI (t0056.2)") needs
-   rework per the mockup requirements above.
+2. **`t0056.2` (implemented):** task-list status and a compact Dependencies
+   control above Body, with navigation in both directions and a numbered
+   fallback. The control shares the flat row with State, Priority, and
+   Properties, as RobLa approved in the roadmap.
 3. **`t0056.3`:** add and remove explicit `ids(...)` blockers, creating `:ID:`
    per the format above.
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.

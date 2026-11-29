@@ -39,6 +39,7 @@ try:
     )
     from prompt_toolkit.output.defaults import create_output
     from prompt_toolkit.styles import Style
+    from prompt_toolkit.utils import get_cwidth
     from prompt_toolkit.widgets import TextArea
 except ImportError:  # pragma: no cover - optional interactive dependency
     PromptSession = None
@@ -56,6 +57,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     Window = None
     create_output = None
     Style = None
+    get_cwidth = len
     TextArea = None
 
 
@@ -534,6 +536,7 @@ def _render_menu_rows(
     selected_index: int,
     *,
     empty_text: str = "(no tasks)",
+    columns: int | None = None,
 ) -> FormattedText:
     fragments: list[tuple[str, str]] = []
     if not rows:
@@ -545,18 +548,26 @@ def _render_menu_rows(
         if row.disclosure is not None:
             tree_prefix = f"{'  ' * row.tree_depth}{row.disclosure} "
         note = f" {row.note}" if row.note else ""
+        prefix = f"{cursor}{row.number:>2}  {row.status:<6}  {tree_prefix}"
+        text = row.text
+        if note and columns is not None:
+            available = columns - get_cwidth(prefix + note)
+            if 0 < available < get_cwidth(text):
+                width = 0
+                for end, char in enumerate(text):
+                    width += get_cwidth(char)
+                    if width >= available:
+                        text = text[:end] + "…"
+                        break
         if selected:
             bar = _selected_bar(row.status)
-            line = (
-                f"{cursor}{row.number:>2}  {row.status:<6}  "
-                f"{tree_prefix}{row.text}{note}\n"
-            )
+            line = f"{prefix}{text}{note}\n"
             fragments.append(("[SetCursorPosition]", ""))
             fragments.append((f"class:{bar}", line))
         else:
             fragments.append(("", f"{cursor}{row.number:>2}  "))
             fragments.append((_status_class(row.status), f"{row.status:<6}"))
-            fragments.append(("", f"  {tree_prefix}{row.text}"))
+            fragments.append(("", f"  {tree_prefix}{text}"))
             if note:
                 fragments.append(("class:dim", note))
             fragments.append(("", "\n"))
@@ -1343,6 +1354,7 @@ class InlineMenuSession:
             view.rows,
             view.selected_index,
             empty_text=view.empty_text,
+            columns=self.application.output.get_size().columns,
         )
         if not view.preamble:
             return rows

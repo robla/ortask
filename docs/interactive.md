@@ -890,28 +890,9 @@ the same task identity, URL extraction, and writeback primitives supplied by
 
 ## Dependencies in the Task UI (t0056.2)
 
-**Status: superseded prototype.** RobLa reopened `t0056.2` on 2026-10-30 and
-adopted the layout in `docs/dependencies.md`, "Compact metadata revision": a
-prominent blocked-status control on the State/Priority row that opens a child
-screen, with secondary metadata and raw Properties behind `More…`. It is not
-implemented yet. The workspace viewport described below was withdrawn on
-2026-10-30, so today a blocked task's workspace looks like any other's. What
-ships from the prototype is the task-list markers, the cached status from the
-buffer, and the numbered fallback's block.
-
-**Decisions (RobLa, 2026-10-29 conversation), approving three
-recommendations from Claude:**
-
-1. The task list marks only `blocked` and `unevaluated` tasks, with a short
-   dim plain-text suffix.
-2. The workspace gets a Dependencies viewport, modeled on Subtasks, that
-   appears only when there is something to show and opens referenced tasks
-   with Enter. No new hotkey.
-3. Status comes from the in-memory `OrgBuffer`, so buffered task-list edits
-   count immediately. Unapplied workspace field drafts do not count.
-
-Details below not covered by those decisions are labeled as Claude's working
-defaults.
+The task workspace shows Dependencies on the same row as State, Priority, and
+Properties. RobLa approved the flat layout in the
+[roadmap](roadmap.md#open-questions) after the Properties drawer split.
 
 ### Source of status
 
@@ -936,7 +917,8 @@ prerequisite's buffered state. Live drafts belong to enforcement (`t0056.4`).
 - `[blocked]` marks a `blocked` task and `[?]` an `unevaluated` one. A `ready`
   task, or one with no dependencies, shows nothing.
 - The suffix follows the title, in the dim style, and is plain text in the
-  numbered fallback. It is display only: it does not change filtering, sort
+  numbered fallback. The TUI clips long titles to keep the suffix visible.
+  The marker is display only: it does not change filtering, sort
   order, search, or which rows are shown.
 - Working default (Claude): tasks in a terminal state show no suffix, since
   finished work cannot be waiting on anything.
@@ -946,61 +928,28 @@ prerequisite's buffered state. Live drafts belong to enforcement (`t0056.4`).
 
 ### Workspace
 
-The Dependencies viewport sits below Subtasks and above
-`[ Open in external editor ]`:
-
 ```text
-Subtasks
-▶ TODO    t0002.1 Compare totals
-Dependencies: blocked
-  waits for  TODO    t0001 Read session groups
-  needed by  TODO    t0004 Publish the report
-[ Open in external editor ]
+State [TODO]  Priority [B]  [ Deps blocked ]  [ Properties (2) ]
+Title
+Report mismatches
+Body
 ```
 
-- The label line reads `Dependencies: <status>`. It appears, with its
-  viewport, only when the task has a prerequisite, a dependent, or a status
-  other than `ready`. Otherwise the workspace looks as it does today.
-- Rows, in order (working default, Claude):
-  - one row per reason from the resolver, such as an unknown ID or an
-    unsupported `BLOCKER` expression;
-  - `waits for` rows for prerequisites;
-  - `needed by` rows for dependents.
-  Each task row shows the target's buffered state, its ID if it has one, and
-  its title.
-- Navigation matches the Subtasks viewport. Reach it with arrows or Tab, press
-  Enter to interact, move with Up/Down or `j`/`k` and Page Up/Page Down, and
-  press Esc to return to field navigation. Enter on a task row opens that
-  task's workspace. Back returns here with this workspace's draft fields and
-  dependency selection intact, as Back from a subtask does.
-- Reason rows, and prerequisites that are Org headings outside `* Tasks` or
-  have no ortask ID, can be selected but not opened. Enter on them shows a
-  transient message saying why.
-- The viewport holds at most three rows and scrolls like Subtasks (working
-  default, Claude), so the workspace stays inside the 20-row bound.
-- Following a cycle just keeps opening workspaces; each Back pops one.
-- Structural relationships are not repeated here: children are already in
-  Subtasks, and `ORDERED` predecessors stay in `ort show` for now.
+Choose **Deps** with arrows or Tab, then press Enter. The control reads
+`none`, `ready`, `blocked`, or `unevaluated`. `blocked ?` means there is an
+unfinished prerequisite and an evaluation problem. The bounded child screen lists
+evaluation problems, prerequisites, and dependents. Prerequisites indicate
+whether they are satisfied, unfinished, or of unknown completion state.
 
-### Numbered fallback and ptui
+Enter opens a related task's workspace. A plain Org heading without a task
+workspace is shown with its source line. Unsupported local `BLOCKER`
+expressions can be inspected in Properties from the problem row. Back
+returns through the Dependencies screen to the originating workspace,
+preserving draft fields. Status refreshes from the shared buffer on return.
 
-The numbered fallback's task detail prints the same Dependencies block as
-`ort show`, without navigation. `ptui` uses the same task UI code, so it gets
-the same suffixes and viewport.
-
-### Tests
-
-Fixture Org documents, with assertions that no file is written:
-
-- suffixes for blocked, unevaluated, ready, no-dependency, and terminal tasks;
-- the suffix disappearing after a buffered state change to the prerequisite
-  (Shift-Right in the task list), and returning after undo;
-- the viewport hidden when there is nothing to show;
-- row order and labels;
-- Enter opening a prerequisite's and a dependent's workspace, and Back
-  restoring the draft and selection;
-- inert rows for reasons and non-task headings;
-- the numbered fallback block.
+The numbered fallback prints the same summary block as `ort show` before
+the task context and offers a numbered **open dependencies** action with
+numbered links. `ptui` shares these task UI paths.
 
 ## Operations
 

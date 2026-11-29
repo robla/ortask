@@ -7850,23 +7850,23 @@ def test_task_workspace_exposes_title_body_and_compact_metadata(tmp_path: Path) 
 
     assert isinstance(view, menu.WorkspaceView)
     assert view.title_right == f"File: {org_file.resolve()}"
-    assert [control.text for control in view.focus_targets[3:5]] == [
+    assert [control.text for control in view.focus_targets[4:6]] == [
         "Parent",
         "Body line",
     ]
-    assert len(view.focus_targets) == 7
+    assert len(view.focus_targets) == 8
     assert "Subtasks: 1" in view.summary
-    assert view.focused_index == 3
+    assert view.focused_index == 4
     assert view.choice_focus_indices == frozenset({0, 1})
-    assert view.edit_focus_indices == frozenset({0, 1, 3, 4, 5})
-    assert view.multiline_edit_focus_indices == frozenset({4})
-    assert view.list_focus_indices == frozenset({5})
-    assert view.activate_focus_indices == frozenset({2, 5, 6})
+    assert view.edit_focus_indices == frozenset({0, 1, 4, 5, 6})
+    assert view.multiline_edit_focus_indices == frozenset({5})
+    assert view.list_focus_indices == frozenset({6})
+    assert view.activate_focus_indices == frozenset({2, 3, 6, 7})
     assert view.editing_index is None
     assert view.is_dirty is not None and view.is_dirty() is False
     assert view.status_text is not None and view.status_text() == ""
-    view.editing_index = 3
-    type_into(view.focus_targets[3].buffer, " changed")
+    view.editing_index = 4
+    type_into(view.focus_targets[4].buffer, " changed")
     assert view.is_dirty() is True
     taskui._shift_priority(buf, parent, 1)
     assert view.status_text() == "FILE MODIFIED: 1 edit"
@@ -7903,7 +7903,7 @@ def test_task_workspace_body_opens_at_its_first_line(tmp_path: Path) -> None:
     # beginning. Long bodies should show the top and truncate the tail instead.
     controller, item = _long_body_controller(tmp_path)
 
-    body_area = controller._focus_view(item).focus_targets[4]
+    body_area = controller._focus_view(item).focus_targets[5]
 
     assert body_area.text.startswith("Body line 1\n")
     assert body_area.buffer.cursor_position == 0
@@ -7915,7 +7915,7 @@ def test_task_workspace_save_leaves_the_body_cursor_alone(tmp_path: Path) -> Non
     # C-s clears the undo history, which must not scroll the reader away.
     controller, item = _long_body_controller(tmp_path)
     view = controller._focus_view(item)
-    body_area = view.focus_targets[4]
+    body_area = view.focus_targets[5]
     resting = len("Body line 1\nBody line 2\n")
     body_area.buffer.cursor_position = resting
 
@@ -7935,7 +7935,7 @@ def test_task_workspace_wraps_the_body_for_display_only(tmp_path: Path) -> None:
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
 
     view = controller._focus_view(taskui.load_menu_items(buf)[0])
-    title_area, body_area = view.focus_targets[3], view.focus_targets[4]
+    title_area, body_area = view.focus_targets[4], view.focus_targets[5]
 
     assert body_area.wrap_lines is True
     assert title_area.wrap_lines is False    # a heading is one line by nature
@@ -8026,9 +8026,9 @@ def test_task_workspace_subtask_viewport_scrolls_to_selection(tmp_path: Path) ->
         def set_message(self, _message) -> None:
             pass
 
-    view.on_list_move(QuietSession(), 5, 5)
-    view.focused_index = 5
-    viewport = view.focus_targets[5]
+    view.on_list_move(QuietSession(), 6, 5)
+    view.focused_index = 6
+    viewport = view.focus_targets[6]
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             pin.send_text("\x1b")
@@ -8067,19 +8067,19 @@ def test_task_workspace_opens_selected_subtask_workspace(tmp_path: Path) -> None
     assert parent_view.on_list_move is not None
     assert parent_view.on_activate is not None
     assert parent_view.is_dirty is not None
-    parent_view.editing_index = 3
-    type_into(parent_view.focus_targets[3].buffer, " draft")
-    parent_view.focused_index = 5
-    parent_view.editing_index = 5
+    parent_view.editing_index = 4
+    type_into(parent_view.focus_targets[4].buffer, " draft")
+    parent_view.focused_index = 6
+    parent_view.editing_index = 6
 
-    parent_view.on_list_move(session, 5, 1)
-    parent_view.on_activate(session, 5)
+    parent_view.on_list_move(session, 6, 1)
+    parent_view.on_activate(session, 6)
 
     assert len(pushed) == 1
     assert isinstance(pushed[0], menu.WorkspaceView)
     assert pushed[0].title == "Edit t0001.2"
-    assert parent_view.focused_index == 5
-    assert parent_view.focus_targets[3].text == "Parent draft"
+    assert parent_view.focused_index == 6
+    assert parent_view.focus_targets[4].text == "Parent draft"
     assert parent_view.is_dirty() is True
 
 
@@ -8141,23 +8141,116 @@ def test_menu_rows_render_a_dim_note() -> None:
     assert ("class:dim", " [blocked]") in fragments
     assert all("[blocked]" not in text for _, text in fragments[:4])
 
+    long_row = menu.MenuRow(1, "TODO", "t0002 " + "界" * 40, note="[blocked]")
+    for selected in (0, 1):
+        rendered = "".join(text for _, text in menu._render_menu_rows(
+            [long_row], selected, columns=40,
+        )).rstrip("\n")
+        assert rendered.endswith("… [blocked]")
+        assert menu.get_cwidth(rendered) <= 40
+
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_workspace_shows_no_dependency_viewport_until_the_redesign(tmp_path: Path) -> None:
-    # The bottom-of-workspace prototype was withdrawn (t0056.2 reopened): a
-    # blocked task's workspace has the same fields as any other task's.
+def test_workspace_navigates_dependencies_and_refreshes_from_buffer(tmp_path: Path, monkeypatch) -> None:
+    # Both link directions open workspaces; returning keeps the draft and selection.
     org_file = write(tmp_path / "tasks.org", DEPENDENCY_FIXTURE)
     buf = taskui.OrgBuffer(org_file)
     project = manager.Project("demo", tmp_path, org_file)
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
-    items = {item.task.id: item for item in taskui.load_menu_items(buf, filter_mode="all")
-             if item.task is not None}
+    items = {
+        item.task.id: item for item in taskui.load_menu_items(buf) if item.task is not None
+    }
+    workspace = controller._focus_view(items["t0002"])
+    assert isinstance(workspace, menu.WorkspaceView)
+    workspace.editing_index = workspace.focused_index
+    title = workspace.focus_targets[workspace.focused_index]
+    type_into(title.buffer, " draft")
+    workspace.editing_index = None
+    session = menu.InlineMenuSession(workspace)
+    notices: list[str] = []
+    monkeypatch.setattr(session, "set_transient_message", notices.append)
 
-    for task_id in ("t0002", "t0006"):
-        view = controller._focus_view(items[task_id])
-        assert isinstance(view, menu.WorkspaceView)
-        assert len(view.focus_targets) == 6  # fields, Properties, and the editor button
-        assert view.list_focus_indices == frozenset()
+    workspace.on_activate(session, 2)
+    screen = session.current_view
+    assert screen.summary == "Dependencies: blocked"
+    assert [row.text for row in screen.rows] == [
+        "Prerequisite (unfinished) · t0001 Read session groups",
+        "Dependent · t0003 Publish the report",
+    ]
+    screen.on_result(session, menu.MenuResult("select", 0))
+    assert session.current_view.title == "Edit t0001"
+    finished = tasks.change_state(buf.read(), "t0001", "DONE")
+    buf.apply(finished, description="Mark t0001 DONE")
+    session.pop_view()
+    assert screen.summary == "Dependencies: ready"
+    assert "Prerequisite (satisfied)" in screen.rows[0].text
+    screen.selected_index = 1
+    screen.on_result(session, menu.MenuResult("select", 1))
+    assert session.current_view.title == "Edit t0003"
+    buf.undo()
+    session.pop_view()
+    assert screen.summary == "Dependencies: blocked"
+    assert screen.selected_index == 1
+    session.pop_view()
+    assert session.current_view is workspace
+    assert title.text == "Report mismatches draft"
+
+    for task_id, expected in (("t0004", "unevaluated"), ("t0006", "none"), ("t0007", "unevaluated")):
+        related = controller._focus_view(items[task_id])
+        related.on_activate(session, 2)
+        screen = session.current_view
+        assert screen.summary == f"Dependencies: {expected}"
+        if task_id == "t0004":
+            assert screen.rows[0].status == "PROBLEM"
+            assert "nowhere" in screen.rows[0].text
+        elif task_id == "t0006":
+            assert screen.rows == []
+        else:
+            assert "(Org heading, line 2)" in screen.rows[-1].text
+            screen.on_result(session, menu.MenuResult("select", len(screen.rows) - 1))
+            assert session.current_view is screen
+            assert notices == ["This heading has no task workspace"]
+        session.pop_view()
+
+    assert org_file.read_text(encoding="utf-8") == DEPENDENCY_FIXTURE
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_dependency_control_opens_at_80_columns(tmp_path: Path, monkeypatch) -> None:
+    # Keyboard navigation reaches Dependencies and Properties from the same row.
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.data_structures import Size
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    original = DEPENDENCY_FIXTURE.replace("ids(nowhere)", "previous-sibling")
+    org_file = write(tmp_path / "tasks.org", original)
+    buf = taskui.OrgBuffer(org_file)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, org_file), buf, include_done=True
+    )
+    item = next(item for item in taskui.load_menu_items(buf) if item.task.ref == "t0004")
+    workspace = controller._focus_view(item)
+    output = DummyOutput()
+    monkeypatch.setattr(output, "get_size", lambda: Size(rows=24, columns=80))
+    opened = []
+    with create_pipe_input() as pin, create_app_session(input=pin, output=output):
+        session = menu.InlineMenuSession(workspace, exit_name="test")
+        push = session.push_view
+
+        def record(view):
+            opened.append(view)
+            push(view)
+
+        monkeypatch.setattr(session, "push_view", record)
+        pin.send_text("\x1b[Z\x1b[Z\r\r\x1b\x1b\x18")
+        session.run()
+
+    assert [view.title for view in opened] == ["Dependencies: t0004", "Properties: t0004"]
+    assert opened[0].rows[0].status == "PROBLEM"
+    assert opened[1].rows[opened[1].selected_index].status == "BLOCKER"
+    assert all(control.render_info is not None for control in workspace.focus_targets[:4])
+    assert org_file.read_text(encoding="utf-8") == original
 
 
 METADATA_FIXTURE = (
@@ -8309,11 +8402,11 @@ def test_properties_opens_flat_list_with_planning_summary_and_external_shortcut(
 ) -> None:
     # Healthy properties open directly from the workspace; planning shows in summaries; e opens at the property.
     view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
-    assert view.focus_targets[4].text == "Prose one"
+    assert view.focus_targets[5].text == "Prose one"
     assert "DEADLINE: <2026-11-02 Mon>" in view.summary
 
     session = _MetadataSession()
-    view.on_activate(session, 2)
+    view.on_activate(session, 3)
     assert opened == []
     properties = session.pushed[0]
     assert properties.title == "Properties: t0001"
@@ -8338,7 +8431,7 @@ def test_workspace_e_opens_heading_or_focused_properties_line(
     assert opened == [2]
 
     view_plan, opened_plan, _ = _metadata_workspace(tmp_path, monkeypatch, "t0002")
-    view_plan.focused_index = 2
+    view_plan.focused_index = 3
     assert view_plan.on_external is not None
     view_plan.on_external(session)
     assert opened_plan == [9]
@@ -8350,7 +8443,7 @@ def test_properties_without_a_drawer_opens_at_the_heading(
 ) -> None:
     view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0003")
     session = _MetadataSession()
-    view.on_activate(session, 2)
+    view.on_activate(session, 3)
     assert session.pushed[0].rows == []
     session.pushed[0].on_result(session, menu.MenuResult("external", None))
     assert opened == [11]
@@ -8363,7 +8456,7 @@ def test_property_problem_asks_before_opening_editor_at_the_error(
     # Parse errors get an interstitial straight from Properties !, then open at the error itself.
     view, opened, _ = _metadata_workspace(tmp_path, monkeypatch, "t0006")
     session = _MetadataSession()
-    view.on_activate(session, 2)
+    view.on_activate(session, 3)
     assert opened == []
     problem = session.pushed[0]
     assert "malformed property at line 25. Continue?" in problem.summary
@@ -8382,10 +8475,10 @@ def test_properties_external_with_dirty_fields_resolves_them_first(
 ) -> None:
     # Same protection as the editor button: Continue keeps the draft unsaved.
     view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
-    view.editing_index = 4
-    type_into(view.focus_targets[4].buffer, " draft")
+    view.editing_index = 5
+    type_into(view.focus_targets[5].buffer, " draft")
     session = _MetadataSession()
-    view.on_activate(session, 2)
+    view.on_activate(session, 3)
     assert opened == []
     session.pushed[0].on_result(session, menu.MenuResult("external", None))
     warning = session.pushed[-1]
@@ -8490,6 +8583,13 @@ def test_numbered_fallback_shows_dependency_markers_and_block(
     out = capsys.readouterr().out
     assert "Dependencies: blocked" in out
     assert "  Prerequisites:\n    TODO t0001 Read session groups (line 7)" in out
+    answers = iter(["1", "1", "b", "b", "b"])
+    monkeypatch.setattr(menu, "prompt_text", lambda _prompt: next(answers))
+    taskui._numbered_focus_menu(buf, blocked)
+    out = capsys.readouterr().out
+    assert "1. open dependencies" in out
+    assert "1. TODO Prerequisite (unfinished) · t0001 Read session groups" in out
+    assert "** TODO t0001 Read session groups" in out
     assert org_file.read_text(encoding="utf-8") == DEPENDENCY_FIXTURE
 
 
@@ -8526,7 +8626,7 @@ def test_task_workspace_button_opens_editor_at_task_line(
     assert isinstance(view, menu.WorkspaceView)
     assert view.on_activate is not None
 
-    view.on_activate(session, 5)
+    view.on_activate(session, 6)
 
     assert opened == [(org_file.resolve(), 1)]
     assert isinstance(session.replacement, menu.WorkspaceView)
@@ -8694,7 +8794,7 @@ def test_task_workspace_compact_controls_save_state_and_priority(tmp_path: Path)
         with create_app_session(input=pin, output=DummyOutput()):
             # Enter each compact field before changing Priority and State.
             pin.send_text(
-                "\r\x1b[Z\x1b[Z\r\x1b[C\r"
+                "\r\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r"
                 "\x1b[Z\r\x1b[C\x1b[C\r\x13\x1bq"
             )
             controller.run()
@@ -8723,7 +8823,7 @@ def test_task_workspace_compact_controls_discard_with_other_fields(tmp_path: Pat
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             # Change Priority, Escape, choose Discard below Continue, then quit.
-            pin.send_text("\r\x1b[Z\x1b[Z\r\x1b[C\r\x1bj\rq")
+            pin.send_text("\r\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r\x1bj\rq")
             controller.run()
 
     assert org_file.read_text(encoding="utf-8") == original
@@ -9874,8 +9974,8 @@ def test_task_exit_preflight_preserves_draft_on_external_change(
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
     assert isinstance(workspace, menu.WorkspaceView)
-    workspace.editing_index = 3
-    type_into(workspace.focus_targets[3].buffer, " revised")
+    workspace.editing_index = 4
+    type_into(workspace.focus_targets[4].buffer, " revised")
 
     class WorkspaceSession:
         views = [controller.initial_view(), workspace]
