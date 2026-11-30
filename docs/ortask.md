@@ -8,6 +8,7 @@ ortask.py - inspect and update org-mode TODO tasks in local Org files
 
 ```
 ortask.py [<subcommand>] [<options>]
+ortask.py [--interactive] --version
 ortask.py add <title> [--parent ID] [--file FILE]
 ortask.py apply [--template NAME] [--week WEEK] [--date YYYY-MM-DD] [--dry-run] [--file FILE]
 ortask.py archive [<id>] [--file FILE]
@@ -397,6 +398,11 @@ display (`t0056.2`) also opens related task workspaces from its Dependencies
 screen. Blocker editing and enforcement remain `t0056.3`–`t0056.4`.
 
 ## GLOBAL OPTIONS
+
+**--version**
+:   Print the shared ortask version and exit before looking for a task file
+    or opening the interactive menu. Available as `ort --version` and
+    `orti --version`.
 
 **--file** *FILE*
 :   Org file to operate on. Default resolution order:

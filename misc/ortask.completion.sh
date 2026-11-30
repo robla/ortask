@@ -25,7 +25,7 @@ _ortask_complete()
     fi
 
     local subcommands="add apply archive done help info init list log open repair show"
-    local global_opts="-i --interactive --file --help"
+    local global_opts="-i --interactive --file --help --version"
     local list_opts="--todo --done --all --root-only --items --format --json --file --help"
     local log_opts="--since --until --all --limit --day-start --format --json --file --help"
     local add_opts="--parent --file --help"
@@ -115,6 +115,7 @@ _ortask_complete()
 complete -o default -F _ortask_complete ortask.py
 complete -o default -F _ortask_complete ./ortask.py
 complete -o default -F _ortask_complete ort
+complete -o default -F _ortask_complete orti
 
 # Registered project names, for the arguments that take one.
 #

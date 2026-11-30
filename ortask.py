@@ -57,6 +57,8 @@ from ortasklib.tasks import (  # noqa: F401 — re-exported for tooling/tests
 )
 
 
+__version__ = "0.008"
+
 DEFAULT_NEW_TASK_FILE = "tasks.org"
 
 
@@ -742,6 +744,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-i", "--interactive", action="store_true",
         help="open an interactive task menu for the resolved org file",
+    )
+
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s v{__version__}",
     )
 
     sub = parser.add_subparsers(dest="command")

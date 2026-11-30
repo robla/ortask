@@ -1375,6 +1375,26 @@ def test_interactive_uses_resolved_local_org_file(tmp_path: Path, monkeypatch) -
     assert called == [(org_file, "all")]
 
 
+@pytest.mark.parametrize("mode", [[], ["-i"]], ids=["ort", "orti"])
+def test_version_exits_before_file_discovery(tmp_path: Path, mode: list[str]) -> None:
+    # Both entry points print the shared version even if the task file is missing.
+    missing_file = tmp_path / "missing.org"
+    result = subprocess.run(
+        [
+            sys.executable, str(ROOT / "ortask.py"), *mode,
+            "--file", str(missing_file), "--version",
+        ],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout == f"ortask.py v{ortask.__version__}\n"
+    assert result.stderr == ""
+    assert not missing_file.exists()
+
+
 def test_cli_smoke_tests(tmp_path: Path) -> None:
     # This test proves top-level scripts still import and run on temp fixtures.
     org_file = write(
@@ -1604,6 +1624,8 @@ def test_bash_completion_for_ortask_and_alias() -> None:
         ("_ortask_complete", "COMP_WORDS=(ortask.py ad); COMP_CWORD=1", "add"),
         ("_ortask_complete", "COMP_WORDS=(ort ad); COMP_CWORD=1", "add"),
         ("_ortask_complete", "COMP_WORDS=(ort --in); COMP_CWORD=1", "--interactive"),
+        ("_ortask_complete", "COMP_WORDS=(ort --ver); COMP_CWORD=1", "--version"),
+        ("_ortask_complete", "COMP_WORDS=(orti --ver); COMP_CWORD=1", "--version"),
         ("_ortask_complete", "COMP_WORDS=(ortask.py app); COMP_CWORD=1", "apply"),
         ("_ortask_complete", "COMP_WORDS=(ort ar); COMP_CWORD=1", "archive"),
         ("_ortask_complete", "COMP_WORDS=(ort inf); COMP_CWORD=1", "info"),
