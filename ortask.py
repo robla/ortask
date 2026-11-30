@@ -57,7 +57,7 @@ from ortasklib.tasks import (  # noqa: F401 — re-exported for tooling/tests
 )
 
 
-__version__ = "0.009"
+__version__ = "0.010"
 
 DEFAULT_NEW_TASK_FILE = "tasks.org"
 
