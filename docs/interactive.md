@@ -972,8 +972,9 @@ the task context and offers read-only numbered relationship navigation.
 
 ### Completing a blocked task (t0056.4)
 
-Shift-Right on the task list, `d` in the numbered fallback, and a State of
-`DONE` or `MOOT` saved from the workspace all check the task's blockers first.
+Shift-Right on the task list, `d` in the numbered fallback, and selecting
+`DONE` or `MOOT` in the workspace State field all check the task's blockers
+before changing State.
 If a prerequisite is unfinished or missing, a bounded screen explains why and
 offers:
 
@@ -988,11 +989,12 @@ t0002 is blocked by:
 ```
 
 Cancel is the default. Remove drops those IDs from `ids(...)` and changes the
-state in one edit, which a single `C-/` undoes. Open goes to the
-prerequisite's workspace. If a prerequisite is `MOOT`, the screen also offers
-Keep, because Org counts that blocker as satisfied. In the workspace, changing
-State shows a notice right away, and the choice appears at `Ctrl-S`. A
-malformed `BLOCKER` shows its problem and is never saved. Rationale:
+state in one edit. Open goes to the prerequisite's workspace. If a
+prerequisite is `MOOT`, the screen also offers Keep, because Org counts that
+blocker as satisfied. In the workspace the dialog appears as soon as you
+select the new state. Your choice stays with the other field drafts until
+`Ctrl-S`, which checks again and prompts if the blockers now require a
+different decision. A malformed `BLOCKER` leaves State unchanged. Rationale:
 [dependencies](dependencies.md#completion-t00564).
 
 ## Operations

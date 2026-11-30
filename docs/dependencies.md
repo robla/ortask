@@ -207,10 +207,12 @@ Nothing is refused outright either: removing the blocker is always offered.
 | `ort done` without a terminal | exit 2, unchanged | warn on stderr, keep, complete |
 | `ort done --remove-blockers` | remove and complete | warn, keep, complete |
 | orti task-list toggle, numbered `d` | Remove, Open, Cancel (default) | Remove, Keep, Open, Cancel |
-| orti workspace State | notice when drafted; the choice appears at `Ctrl-S` | same |
+| orti workspace State | prompt when selecting a terminal state | same |
 
 In orti, the removal and the state change are one buffer transaction, so a
-single `C-/` undoes both. `ort done` records removed IDs in the event log as
+single `C-/` undoes both while the edit is buffered. The workspace holds its
+decision in the draft and rechecks it before applying and saving the fields.
+`ort done` records removed IDs in the event log as
 `detail.removed_blockers`.
 
 **Unverified (Claude):** what Edna does with an `ids(...)` target that does not

@@ -485,9 +485,43 @@ def test_orti_toggle_on_a_blocked_task_asks_first(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_orti_workspace_save_asks_before_completing_a_blocked_task(tmp_path: Path) -> None:
+def test_orti_workspace_asks_before_changing_state(tmp_path: Path) -> None:
+    # The choice is available before Ctrl-S, and cancel leaves DONE undrafted.
     path = _blocked_first(tmp_path)
-    # Open the workspace, set State to DONE, Ctrl-S, choose Remove, leave.
-    _run_orti(path, "\r\x1b[Z\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r\x13\x1b[A\x1b[A\r\x1bq")
+    original = path.read_text()
+    change_state = "\r" + "\x1b[Z" * 4 + "\r\x1b[C"
+    _run_orti(path, change_state + "\r\r\x13\x1bq")
+    assert path.read_text() == original
+
+    _run_orti(path, change_state + "\x1b[A\x1b[A\r\r\x13\x1bq")
     saved = path.read_text()
     assert "** DONE t0001 First" in saved and "BLOCKER" not in saved
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_workspace_rechecks_approved_completion_when_blockers_change(tmp_path: Path) -> None:
+    # The decision lives in the workspace until save; a new blocker requires fresh approval.
+    path = _blocked_first(tmp_path)
+    original = path.read_text()
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", path.parent, path), buf, include_done=True,
+    )
+    workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
+    session = menu.InlineMenuSession(workspace)
+    workspace.on_choice_change(session, 0, 1)
+    dialog = session.current_view
+    assert dialog.title == "Set t0001 DONE?"
+    dialog.on_result(session, menu.MenuResult("select", 0))
+    assert session.current_view is workspace
+    assert not buf.dirty and path.read_text() == original
+
+    buf.apply_text(original.replace("ids(proj-b)", "ids(proj-b missing)"))
+    workspace.on_save(session)
+    dialog = session.current_view
+    assert dialog.title == "Set t0001 DONE?"
+    assert "missing" in dialog.preamble
+    assert path.read_text() == original
+    dialog.on_result(session, menu.MenuResult("select", 0))
+    assert "** DONE t0001 First" in path.read_text()
+    assert "BLOCKER" not in path.read_text()
