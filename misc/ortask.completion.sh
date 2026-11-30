@@ -10,6 +10,66 @@
 # Set ORTASK_PROJMGR if projmgr.py is not on PATH, the same variable
 # misc/cdproj.func.sh uses.
 
+# Use the CLI's own task-file discovery and Org parsing.
+_ortask_show_ids()
+{
+    local executable="$1" prefix="$2"
+    shift 2
+    case "$executable" in
+        ort|orti)
+            local alias_target="${BASH_ALIASES[$executable]:-}"
+            if [[ "$alias_target" == /* && -x "$alias_target" ]]; then
+                executable="$alias_target"
+            else
+                executable=ortask.py
+            fi
+            ;;
+    esac
+    python3 -c '
+import json
+import os
+import shlex
+import subprocess
+import sys
+from collections import Counter
+
+executable, prefix, *options = sys.argv[1:]
+try:
+    if options:
+        path = options[0].removeprefix("--file=")
+        # COMP_WORDS can retain shell quotes and escapes. Decode one word
+        # without evaluating substitutions or splitting literal spaces.
+        lexer = shlex.shlex(path, posix=True)
+        lexer.whitespace = lexer.commenters = ""
+        lexer.whitespace_split = True
+        filename = next(lexer, "")
+        if path.startswith("~"):
+            filename = os.path.expanduser(filename)
+        options = [f"--file={filename}"]
+    result = subprocess.run(
+        [executable, *options, "list", "--all", "--json"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+    )
+    tasks = json.loads(result.stdout)
+except (OSError, ValueError, subprocess.CalledProcessError):
+    sys.exit(0)
+
+ids = []
+pending = list(reversed(tasks))
+while pending:
+    task = pending.pop()
+    if task["id"] is not None:
+        ids.append(task["id"])
+    pending.extend(reversed(task["subtasks"]))
+
+counts = Counter(ids)
+for task_id in ids:
+    if counts[task_id] == 1 and task_id.startswith(prefix):
+        print(task_id)
+' "$executable" "$prefix" "$@" 2>/dev/null
+}
+
+
 _ortask_complete()
 {
     local cur prev words cword command
@@ -54,10 +114,21 @@ _ortask_complete()
 
     # Find the first non-option word after the executable/alias.
     command=""
-    local i
+    local i file_opts=()
     for ((i = 1; i < cword; i++)); do
         case "${words[i]}" in
-            --file|--items|--parent|--format|--template|--week|--date|--since|--until|--limit|--day-start)
+            --file)
+                ((i++))
+                # Bash may retain an equals sign as its own word.
+                if [[ "${words[i]}" == "=" ]]; then
+                    ((i++))
+                fi
+                file_opts=("--file=${words[i]}")
+                ;;
+            --file=*)
+                file_opts=("${words[i]}")
+                ;;
+            --items|--parent|--format|--template|--week|--date|--since|--until|--limit|--day-start)
                 ((i++))
                 ;;
             --help|--todo|--done|--all|--root-only|--dry-run)
@@ -107,8 +178,15 @@ _ortask_complete()
                 COMPREPLY=()
                 ;;
         esac
-    else
-        COMPREPLY=()
+    elif [[ "$command" == show ]]; then
+        local id_index=$((i + 1))
+        if [[ "${words[id_index]}" == -- ]]; then
+            ((id_index++))
+        fi
+        if ((cword == id_index)); then
+            compopt +o default 2>/dev/null || :
+            mapfile -t COMPREPLY < <(_ortask_show_ids "${words[0]}" "$cur" "${file_opts[@]}")
+        fi
     fi
 }
 

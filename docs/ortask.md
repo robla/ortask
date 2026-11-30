@@ -584,17 +584,20 @@ Fix ortask.py incompatibilities (e.g. adding ortask.py IDs where missing):
 
 ## BASH COMPLETION
 
-Source the bundled completion script to complete subcommands and options:
+Source the bundled completion script for subcommands, options, and task IDs:
 
 ```sh
-source /path/to/ortask/misc/ortask-completion.bash
+source /path/to/ortask/misc/ortask.completion.sh
 ```
 
 The script registers completion for `ortask.py`, `./ortask.py`, the common
 `ort` alias, `projmgr.py`, `./projmgr.py`, the `pmgr`/`ptui` aliases, and the
 `cdproj` shell function from `misc/cdproj.func.sh`. For example,
 `ortask.py ad<Tab>` and `ort ad<Tab>` complete to `add`, while `pmgr -<Tab>`
-includes `-i` and `--interactive`. `cdproj <Tab>` and `pmgr rm <Tab>` complete
+includes `-i` and `--interactive`. For `ort show t00<Tab>`, Bash offers
+matching task IDs, including completed tasks and subtasks. It uses the same
+file selection as `show`, including `ort --file FILE show` and `ORTASK_FILE`.
+`cdproj <Tab>` and `pmgr rm <Tab>` complete
 registered project names; see `docs/projmgr.md` for how. A Debian package can
 install the same file under
 `/usr/share/bash-completion/completions/`.

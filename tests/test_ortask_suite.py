@@ -1616,6 +1616,55 @@ def test_projmgr_interactive_uses_registry_project_menu(
     assert calls == [(tmp_path, "~/Projects")]
 
 
+def test_bash_show_completes_task_ids_in_the_first_argument(tmp_path: Path) -> None:
+    # Completion shares file precedence and task scope with show, including finished subtasks.
+    write(tmp_path / "tasks.org", """
+        * Notes
+        ** TODO t9999 Outside the task scope
+        * Tasks
+        ** TODO t0001 Parent
+        *** DONE t0001.1 Child
+        ** TODO t0002 Other
+        ** TODO t0003 Duplicate
+        ** DONE t0003 Duplicate again
+        ** TODO Heading without an ID
+    """)
+    write(tmp_path / "env.org", "* Tasks\n** TODO t0020 From the environment\n")
+    write(tmp_path / "selected file.org", "* Tasks\n** DONE t0030 From the option\n")
+
+    def complete(words: list[str], task_file: str = "") -> list[str]:
+        result = subprocess.run(
+            [
+                "bash", "--noprofile", "--norc", "-c",
+                'source "$1"; shift; COMP_WORDS=("$@"); '
+                'COMP_CWORD=$(($# - 1)); _ortask_complete; printf "%s\n" "${COMPREPLY[@]}"',
+                "bash", str(ROOT / "misc/ortask.completion.sh"), *words,
+            ],
+            cwd=tmp_path,
+            env={**os.environ, "PATH": f"{ROOT}:{os.environ['PATH']}", "ORTASK_FILE": task_file},
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        assert result.stderr == ""
+        return result.stdout.strip().splitlines()
+
+    assert complete(["ort", "show", ""]) == ["t0001", "t0001.1", "t0002"]
+    assert complete(["ort", "show", "t0001"]) == ["t0001", "t0001.1"]
+    assert complete(["ort", "show", "--", "t0001."]) == ["t0001.1"]
+    assert complete(["ort", "show", "t0001", ""]) == []
+    assert complete(["ort", "show", ""], "env.org") == ["t0020"]
+    for file_args in (
+        ["--file", "selected file.org"],
+        ["--file=selected file.org"],
+        ["--file", "=", "'selected file.org'"],
+        ["--file", r"selected\ file.org"],
+    ):
+        assert complete(["ort", *file_args, "show", ""], "env.org") == ["t0030"]
+    assert complete(["ort", "--file", "missing.org", "show", ""]) == []
+    assert complete([str(ROOT / "ortask.py"), "show", "t0002"]) == ["t0002"]
+
+
 def test_bash_completion_for_ortask_and_alias() -> None:
     # This test verifies bash completion for scripts and common aliases without
     # depending on an interactive shell.
