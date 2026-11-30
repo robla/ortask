@@ -93,6 +93,7 @@ _ortask_complete()
     local repair_opts="--dry-run --force --file --help"
     local apply_opts="--template --week --date --dry-run --file --help"
     local id_opts="--file --help"
+    local done_opts="--remove-blockers --file --help"
 
     case "$prev" in
         --format)
@@ -131,7 +132,7 @@ _ortask_complete()
             --items|--parent|--format|--template|--week|--date|--since|--until|--limit|--day-start)
                 ((i++))
                 ;;
-            --help|--todo|--done|--all|--root-only|--dry-run)
+            --help|--todo|--done|--all|--root-only|--dry-run|--remove-blockers)
                 ;;
             -*)
                 ;;
@@ -159,8 +160,11 @@ _ortask_complete()
             apply)
                 COMPREPLY=( $(compgen -W "$apply_opts" -- "$cur") )
                 ;;
-            archive|done|init|open|show)
+            archive|init|open|show)
                 COMPREPLY=( $(compgen -W "$id_opts" -- "$cur") )
+                ;;
+            done)
+                COMPREPLY=( $(compgen -W "$done_opts" -- "$cur") )
                 ;;
             info)
                 COMPREPLY=( $(compgen -W "$info_opts" -- "$cur") )

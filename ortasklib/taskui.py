@@ -1025,6 +1025,68 @@ def _resolve_buffer(buf: OrgBuffer) -> bool:
     return True
 
 
+@dataclass(frozen=True)
+class _CompletionOption:
+    """One answer to t0056.4's "complete it anyway?" question."""
+
+    status: str
+    detail: str
+    action: str  # "remove", "keep", "open", or "cancel"
+    remove: tuple[str, ...] = ()
+    link: dependencies.CompletionLink | None = None
+
+
+def _completion_options(check: dependencies.CompletionCheck) -> list[_CompletionOption]:
+    """Remove, keep (abandoned only), open, or cancel; never ignore an unmet blocker."""
+    unmet = tuple(link.org_id for link in check.unmet)
+    abandoned = tuple(link.org_id for link in check.abandoned)
+    target = check.target
+    options = []
+    if unmet:
+        noun = "dependency" if len(unmet) == 1 else "dependencies"
+        options.append(_CompletionOption(
+            "REMOVE", f"Remove the unmet {noun} and set {target}", "remove", unmet,
+        ))
+        if abandoned:
+            options.append(_CompletionOption(
+                "REMOVE ALL", f"Also remove the abandoned ones and set {target}",
+                "remove", unmet + abandoned,
+            ))
+    else:
+        options.append(_CompletionOption(
+            "REMOVE", f"Remove the abandoned dependencies and set {target}",
+            "remove", abandoned,
+        ))
+        options.append(_CompletionOption("KEEP", f"Keep them and set {target}", "keep"))
+    options.extend(
+        _CompletionOption("OPEN", link.text, "open", link=link)
+        for link in check.unmet + check.abandoned if link.task_id is not None
+    )
+    options.append(_CompletionOption("CANCEL", f"Leave {check.task_ref} unchanged", "cancel"))
+    return options
+
+
+def _complete_task(buf: OrgBuffer, ref: str, target: str, remove: tuple[str, ...]) -> str:
+    """Apply a state change and any blocker removals as one undoable edit."""
+    text = buf.read()
+    if remove:
+        text = dependencies.remove_completion_blockers(text, ref, remove)
+    new_lines = tasks.change_state(text, ref, target)
+    description = f"Set {ref} state to {target}"
+    if remove:
+        description += f", removing blocker {', '.join(remove)}"
+    buf.apply(new_lines if new_lines is not None else text.splitlines(), description=description)
+    return description
+
+
+def _completion_target(buf: OrgBuffer, link: dependencies.CompletionLink) -> MenuItem | None:
+    return next(
+        (item for item in load_menu_items(buf)
+         if item.task is not None and item.task.ref == link.task_id),
+        None,
+    )
+
+
 def _toggle_state(buf: OrgBuffer, item: MenuItem) -> None:
     """Cycle the selected task's keyword in the TODO/DONE ring (Emacs-style)."""
     if item.task is None:
@@ -1119,23 +1181,58 @@ def _priority_picker(buf: OrgBuffer, item: MenuItem) -> None:
 def _mark_done(buf: OrgBuffer, item: MenuItem) -> None:
     if item.task is None:
         return
+    ref = item.task.ref
     try:
-        confirm = menu.prompt_text(f"mark {item.task.ref} DONE? [y/N]").lower()
-    except menu.ContextCancelled:
-        print("cancelled")
-        return
-    if confirm != "y":
-        return
+        check = dependencies.completion_check(buf.read(), ref, "DONE")
+    except ValueError:
+        check = None
+    remove: tuple[str, ...] = ()
+    if check is not None and check.needs_decision:
+        # t0056.4: the choice replaces the y/N confirmation.
+        for line in check.lines():
+            print(line)
+        if check.problems:
+            print(f"{ref} unchanged")
+            return
+        options = _completion_options(check)
+        for index, option in enumerate(options, start=1):
+            print(f"  {index}. {option.status} {option.detail}")
+        try:
+            choice = menu.prompt_text("number, Esc/b/q cancel").lower()
+        except menu.ContextCancelled:
+            choice = ""
+        if not choice.isdigit() or not 1 <= int(choice) <= len(options):
+            print("cancelled")
+            return
+        option = options[int(choice) - 1]
+        if option.action == "cancel":
+            print("cancelled")
+            return
+        if option.action == "open":
+            assert option.link is not None
+            target = _completion_target(buf, option.link)
+            if target is not None:
+                _numbered_focus_menu(buf, target)
+            return
+        remove = option.remove
+    else:
+        if check is not None and check.open_subtasks:
+            print(check.lines()[-1])
+        try:
+            confirm = menu.prompt_text(f"mark {ref} DONE? [y/N]").lower()
+        except menu.ContextCancelled:
+            print("cancelled")
+            return
+        if confirm != "y":
+            return
     try:
-        new_lines = tasks.change_state(buf.read(), item.task.ref, "DONE")
+        _complete_task(buf, ref, "DONE", remove)
     except tasks.TaskNotFound:
-        new_lines = None
-    if new_lines is not None:
-        buf.apply(
-            new_lines,
-            description=f"Set {item.task.ref} state to DONE",
-        )
-    print(f"marked {item.task.ref} DONE")
+        pass
+    except ValueError as exc:
+        print(exc)
+        return
+    print(f"marked {ref} DONE")
 
 
 def _anchor_index(items: list[MenuItem], selected_id: str | None, fallback: int) -> int:
@@ -1302,6 +1399,87 @@ class InteractiveTaskController:
             session.set_transient_message(str(exc))
             return
         session.set_message(saved_message(self.buf, changed))
+
+    def _completion_view(
+        self,
+        check: dependencies.CompletionCheck,
+        on_choose: Callable[[menu.InlineMenuSession, _CompletionOption], None],
+    ) -> menu.MenuView:
+        """Ask how to complete a task whose blockers Org would enforce (t0056.4)."""
+        options = _completion_options(check)
+
+        def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+            if result.action == "select" and result.index is not None:
+                on_choose(session, options[result.index])
+
+        return menu.MenuView(
+            rows=[
+                menu.MenuRow(index, option.status, option.detail)
+                for index, option in enumerate(options, start=1)
+            ],
+            on_result=handle,
+            title=f"Set {check.task_ref} {check.target}?",
+            title_right=self._file_context(),
+            preamble="\n".join(check.lines()),
+            instruction="↑↓/jk · ↵ choose · Esc cancel",
+            select_help="Choose how to handle the dependencies",
+            back_help=f"Cancel; leave {check.task_ref} unchanged",
+            selected_index=len(options) - 1,
+        )
+
+    def _open_completion_link(
+        self, session: menu.InlineMenuSession, link: dependencies.CompletionLink | None,
+    ) -> None:
+        target = _completion_target(self.buf, link) if link is not None else None
+        if target is None:
+            session.set_transient_message("This heading has no task workspace")
+            return
+        session.push_view(self._focus_view(target))
+
+    def _toggle_checked(
+        self,
+        session: menu.InlineMenuSession,
+        item: MenuItem,
+        refresh: Callable[[], None],
+    ) -> None:
+        """Toggle from the task list, asking first when blockers would be ignored."""
+        if item.task is None:
+            _toggle_state(self.buf, item)
+            refresh()
+            return
+        ref = item.task.ref
+        target = tasks.next_state(item.task.state)
+        try:
+            check = dependencies.completion_check(self.buf.read(), ref, target)
+        except ValueError:
+            check = None
+        if check is None or not check.needs_decision:
+            _toggle_state(self.buf, item)
+            refresh()
+            if check is not None and check.open_subtasks:
+                session.set_message(check.lines()[-1])
+            return
+        if check.problems:
+            session.set_transient_message(" · ".join(check.lines()))
+            return
+
+        def choose(inner: menu.InlineMenuSession, option: _CompletionOption) -> None:
+            inner.pop_view()
+            if option.action == "open":
+                self._open_completion_link(inner, option.link)
+                return
+            if option.action == "cancel":
+                inner.set_message(f"{ref} unchanged")
+                return
+            try:
+                description = _complete_task(self.buf, ref, target, option.remove)
+            except (ValueError, tasks.TaskNotFound) as exc:
+                inner.set_transient_message(str(exc))
+                return
+            refresh()
+            inner.set_message(f"{description} · Ctrl-S save · C-/ undo")
+
+        session.push_view(self._completion_view(check, choose))
 
     def _file_context(self) -> str:
         return f"File: {friendly_path(self.buf.path.resolve())}"
@@ -1718,8 +1896,10 @@ class InteractiveTaskController:
             session.replace_view(self._task_view(target_id, fallback))
             return
         if result.action == "toggle":
-            _toggle_state(self.buf, item)
-            session.replace_view(self._task_view(selected_id, fallback))
+            self._toggle_checked(
+                session, item,
+                lambda: session.replace_view(self._task_view(selected_id, fallback)),
+            )
         elif result.action == "priority_up":
             _shift_priority(self.buf, item, 1)
             session.replace_view(self._task_view(selected_id, fallback))
@@ -1842,6 +2022,39 @@ class InteractiveTaskController:
             "state": draft["state"],
             "priority": draft["priority"],
         }
+        # t0056.4: the answer to "complete it anyway?" for the drafted state,
+        # applied with the other fields at save, and the question still open.
+        completion_choice: dict[str, object] = {}
+        pending_completion: list[dependencies.CompletionCheck | None] = [None]
+
+        def completion_removal(
+            check: dependencies.CompletionCheck,
+        ) -> tuple[str, ...] | None:
+            """Blocker IDs to remove at save, or None while a choice is needed."""
+            if not check.needs_decision:
+                return ()
+            if check.problems or completion_choice.get("target") != check.target:
+                return None
+            chosen = completion_choice.get("remove", ())
+            assert isinstance(chosen, tuple)
+            if any(link.org_id not in chosen for link in check.unmet):
+                return None
+            return tuple(
+                link.org_id for link in check.unmet + check.abandoned
+                if link.org_id in chosen
+            )
+
+        def state_warning() -> str | None:
+            """A non-blocking notice when the drafted state would skip a blocker."""
+            try:
+                check = dependencies.completion_check(
+                    self.buf.read(), task_ref(), draft["state"] or "",
+                )
+            except (ValueError, core.AmbiguousTask):
+                return None
+            if check.needs_decision:
+                return " · ".join(check.lines()) + " · saving asks first"
+            return check.lines()[-1] if check.open_subtasks else None
         descendant_subtasks = _descendant_subtasks(self.buf, item)
         subtask_focus_index = 6 if descendant_subtasks else None
         editor_focus_index = 7 if descendant_subtasks else 6
@@ -2109,6 +2322,20 @@ class InteractiveTaskController:
                     changed_fields.append("body")
                 target_state = draft["state"]
                 assert target_state is not None
+                check = dependencies.completion_check(source, task_ref(), target_state)
+                removal = completion_removal(check)
+                if removal is None:
+                    pending_completion[0] = check
+                    return menu.ExitActionResult(
+                        False,
+                        " · ".join(check.lines())
+                        + ("" if check.problems else " · Ctrl-S to choose"),
+                    )
+                if removal:
+                    source = dependencies.remove_completion_blockers(
+                        source, task_ref(), removal,
+                    )
+                    changed_fields.append("dependencies")
                 new_lines = tasks.change_state(
                     source,
                     task_ref(),
@@ -2146,12 +2373,42 @@ class InteractiveTaskController:
             baseline["body"] = body_area.text
             baseline["state"] = draft["state"]
             baseline["priority"] = draft["priority"]
+            completion_choice.clear()
             reset_workspace_undo()
 
-        def save_workspace(session: menu.InlineMenuSession) -> bool:
+        def completion_view(
+            check: dependencies.CompletionCheck,
+            on_saved: Callable[[menu.InlineMenuSession], None] | None,
+        ) -> menu.MenuView:
+            def choose(session: menu.InlineMenuSession, option: _CompletionOption) -> None:
+                session.pop_view()
+                if option.action == "open":
+                    self._open_completion_link(session, option.link)
+                    return
+                if option.action == "cancel":
+                    session.set_message(
+                        "Not saved: change State, or press Ctrl-S to choose again"
+                    )
+                    return
+                completion_choice.clear()
+                completion_choice.update(target=check.target, remove=option.remove)
+                if save_workspace(session, on_saved) and on_saved is not None:
+                    on_saved(session)
+
+            return self._completion_view(check, choose)
+
+        def save_workspace(
+            session: menu.InlineMenuSession,
+            on_saved: Callable[[menu.InlineMenuSession], None] | None = None,
+        ) -> bool:
+            pending_completion[0] = None
             prepared = apply_workspace_edits()
             if not prepared.success:
-                session.set_transient_message(prepared.message)
+                pending = pending_completion[0]
+                if pending is not None and not pending.problems:
+                    session.push_view(completion_view(pending, on_saved))
+                else:
+                    session.set_transient_message(prepared.message)
                 return False
             changed = self.buf.dirty
             try:
@@ -2214,7 +2471,7 @@ class InteractiveTaskController:
                     return
 
                 session.pop_view()
-                if save_workspace(session):
+                if save_workspace(session, on_saved):
                     on_saved(session)
 
             return menu.MenuView(
@@ -2437,11 +2694,12 @@ class InteractiveTaskController:
                 draft["state"] = WORKSPACE_STATE_OPTIONS[
                     (index + direction) % len(WORKSPACE_STATE_OPTIONS)
                 ]
-            else:
-                draft["priority"] = tasks.shift_priority(
-                    draft["priority"],
-                    direction,
-                )
+                session.set_message(state_warning())
+                return
+            draft["priority"] = tasks.shift_priority(
+                draft["priority"],
+                direction,
+            )
             session.set_message(None)
 
         def move_subtask_list(

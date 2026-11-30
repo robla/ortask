@@ -131,8 +131,11 @@ Parent/child relationships and a parent's local `ORDERED` property supply
 informational open-subtask and unfinished-predecessor details. The pure
 resolver also supports an explicit `structural=True` argument and local
 `NOBLOCKING` exemptions, but `ort show` leaves structural blocking off pending
-a configuration decision. Checkbox dependencies are not implemented. No
-command creates IDs, changes blockers, or enforces these relationships yet.
+a configuration decision. Checkbox dependencies are not implemented.
+`orti` creates IDs and edits blockers (`t0056.3`). Completing a task with an
+unmet blocker asks first, and completing it anyway removes that blocker, so the
+file stays in a state Org with Edna would produce (`t0056.4`, see
+[dependencies](dependencies.md#completion-t00564)).
 
 ## Discovery Direction
 

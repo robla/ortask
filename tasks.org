@@ -1041,9 +1041,13 @@ OrgBuffer transactions with save/undo/recovery. Creates a readable
 =<prefix>-tNNNN= =:ID:= on the prerequisite when needed, never rewrites an
 existing one, and rejects self-links and cycles. Writes Edna's =ids(...)= form
 (RobLa, 2026-10-29).
-*** TODO t0056.4 Enforce dependencies when completing tasks
-One domain check for every completion path. Blocked on the enforcement
-decisions in docs/dependencies.md: opt-in or default, CLI verbs, and overrides.
+*** DONE t0056.4 Enforce dependencies when completing tasks
+One domain check for every completion path. RobLa decided on 2026-11-29: no
+hard enforcement; check MOOT too; never leave a file in a state Org wouldn't.
+Implemented (Claude): =dependencies.completion_check= asks before ignoring a
+blocker, and completing anyway removes the unmet blocker in the same edit.
+=ort done= prompts at a terminal, refuses without one, and accepts
+=--remove-blockers=. See docs/dependencies.md, "Completion (t0056.4)".
 
 ** TODO t0057 Decide whether archive may add a #+TODO line to an existing archive
 Renumbered from this branch's =t0055= by RobLa's instruction (2026-10-29),

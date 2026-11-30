@@ -12,7 +12,7 @@ ortask.py [--interactive] --version
 ortask.py add <title> [--parent ID] [--file FILE]
 ortask.py apply [--template NAME] [--week WEEK] [--date YYYY-MM-DD] [--dry-run] [--file FILE]
 ortask.py archive [<id>] [--file FILE]
-ortask.py done <id> [--file FILE]
+ortask.py done [--remove-blockers] <id> [--file FILE]
 ortask.py help
 ortask.py [--file FILE] info [--file | --format FORMAT | --json]
 ortask.py [--file FILE] init
@@ -133,10 +133,22 @@ open questions.
 
 ```
 ortask.py done t0002
+ortask.py done --remove-blockers t0002
 ```
 
 Change a task's keyword from TODO to DONE.  Only the matched heading
 line is modified; all other file content is preserved.
+
+Dependencies are checked first (`t0056.4`); see
+[dependencies](dependencies.md#completion-t00564). Org Edna would refuse to
+complete a task with an unmet `BLOCKER`. At a terminal, `done` lists the
+unmet blockers and asks whether to remove them from `ids(...)` and complete
+the task, or cancel (the default, exit 1). Without a terminal it changes
+nothing and exits 2, unless `--remove-blockers` is given. A prerequisite
+that is `MOOT` satisfies Org, so it is only a warning without a terminal, and
+a choice to remove, keep, or cancel at one. A `BLOCKER` that cannot be
+evaluated stops the change (exit 2) until it is fixed. Open subtasks print a
+note.
 
 ### help
 

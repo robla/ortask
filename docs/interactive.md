@@ -904,7 +904,8 @@ edit), not on every repaint. Nothing here writes to the buffer or the disk.
 
 A workspace's State field changes the buffer only when the workspace applies
 its fields (`Ctrl-S`, or Save and Return). Until then, dependents still see the
-prerequisite's buffered state. Live drafts belong to enforcement (`t0056.4`).
+prerequisite's buffered state. Completion checks read the same buffer (see
+[Completing a blocked task](#completing-a-blocked-task-t00564)).
 
 ### Task list
 
@@ -968,6 +969,31 @@ staged and workspace drafts intact.
 The numbered fallback prints the same summary block as `ort show` before
 the task context and offers read-only numbered relationship navigation.
 `ptui` shares the task UI.
+
+### Completing a blocked task (t0056.4)
+
+Shift-Right on the task list, `d` in the numbered fallback, and a State of
+`DONE` or `MOOT` saved from the workspace all check the task's blockers first.
+If a prerequisite is unfinished or missing, a bounded screen explains why and
+offers:
+
+```text
+Set t0002 DONE?
+t0002 is blocked by:
+  TODO t0001 First (unfinished)
+
+  1. REMOVE  Remove the unmet dependency and set DONE
+  2. OPEN    TODO t0001 First
+▶ 3. CANCEL  Leave t0002 unchanged
+```
+
+Cancel is the default. Remove drops those IDs from `ids(...)` and changes the
+state in one edit, which a single `C-/` undoes. Open goes to the
+prerequisite's workspace. If a prerequisite is `MOOT`, the screen also offers
+Keep, because Org counts that blocker as satisfied. In the workspace, changing
+State shows a notice right away, and the choice appears at `Ctrl-S`. A
+malformed `BLOCKER` shows its problem and is never saved. Rationale:
+[dependencies](dependencies.md#completion-t00564).
 
 ## Operations
 

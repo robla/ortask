@@ -317,17 +317,94 @@ def cmd_archive(args: argparse.Namespace) -> int:
 # Subcommands: done / open
 # ---------------------------------------------------------------------------
 
+def _ask_choice(question: str, choices: set[str]) -> str:
+    """Read one letter from ``choices``; empty, EOF, or Ctrl-C cancel."""
+    while True:
+        try:
+            answer = input(question).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return "c"
+        if not answer:
+            return "c"
+        if answer in choices:
+            return answer
+        print(f"choose one of: {', '.join(sorted(choices))}")
+
+
+def _resolve_completion(
+    args: argparse.Namespace, text: str, ref: str, target: str,
+) -> tuple[str, list[str]] | int:
+    """Apply t0056.4's completion policy: revised text and removed IDs, or an exit code.
+
+    Never leaves a terminal task with a blocker Org would enforce: completing
+    a blocked task means removing its unmet blockers. Abandoned (MOOT)
+    prerequisites satisfy Org, so they only warn without a terminal.
+    """
+    check = dependencies.completion_check(text, ref, target)
+    for line in check.lines():
+        print(line, file=sys.stderr)
+    if not check.needs_decision:
+        return text, []
+    if check.problems:
+        print(f"done: {ref} not changed", file=sys.stderr)
+        return 2
+    force = getattr(args, "remove_blockers", False)
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    removed: list[str] = []
+    if check.unmet:
+        if force:
+            removed.extend(link.org_id for link in check.unmet)
+        elif interactive:
+            answer = _ask_choice(
+                f"[r] remove those dependencies and mark {target}, [c] cancel: ",
+                {"r", "c"},
+            )
+            if answer != "r":
+                print("cancelled")
+                return 1
+            removed.extend(link.org_id for link in check.unmet)
+        else:
+            print(
+                f"done: {ref} not changed; use --remove-blockers to remove its "
+                "unmet dependencies and complete it",
+                file=sys.stderr,
+            )
+            return 2
+    if check.abandoned and interactive and not force:
+        answer = _ask_choice(
+            "[r] remove the abandoned dependencies, [k] keep them, [c] cancel: ",
+            {"r", "k", "c"},
+        )
+        if answer == "c":
+            print("cancelled")
+            return 1
+        if answer == "r":
+            removed.extend(link.org_id for link in check.abandoned)
+    if removed:
+        text = dependencies.remove_completion_blockers(text, ref, removed)
+    return text, removed
+
+
 def _change_state(args: argparse.Namespace, target: str) -> int:
     args.id = normalize_id(args.id)
     text = args.file.read_text(encoding="utf-8")
+    removed: list[str] = []
     try:
         item = tasks.resolve_task(parse_org(text), args.id)
-        new_lines = tasks.change_state(text, args.id, target)
+        if target == "DONE":
+            resolved = _resolve_completion(args, text, item.ref, target)
+            if isinstance(resolved, int):
+                return resolved
+            text, removed = resolved
+        new_lines = tasks.change_state(text, item.ref, target)
     except tasks.TaskNotFound:
         print(f"task not found: {args.id}", file=sys.stderr)
         return 1
     except core.AmbiguousTask as exc:
         return _report_ambiguous(exc)
+    if removed:
+        print(f"removed {', '.join(removed)} from {item.ref}'s BLOCKER")
     if new_lines is not None:
         _write_lines(args.file, new_lines)
         edited = _task_at_line(new_lines, item.line_num)
@@ -343,6 +420,7 @@ def _change_state(args: argparse.Namespace, target: str) -> int:
                     "from": item.state if item else None,
                     "to": target,
                 },
+                detail={"removed_blockers": removed} if removed else None,
             ),
             source_file=args.file,
         )
@@ -774,6 +852,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_done = sub.add_parser("done", help="mark a task DONE")
     p_done.add_argument("id", metavar="ID")
+    p_done.add_argument(
+        "--remove-blockers", action="store_true",
+        help="remove unmet BLOCKER dependencies instead of asking (t0056.4)",
+    )
 
     sub.add_parser("help", help="show this help message")
 

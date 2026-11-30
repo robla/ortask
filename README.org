@@ -49,6 +49,9 @@ Tasks use standard org-mode =TODO= / =DONE= keywords with stable IDs:
 # mark a task done
 ./ortask.py done t0002
 
+# complete a blocked task without a prompt, removing its unmet blockers
+./ortask.py done --remove-blockers t0002
+
 # reopen a task
 ./ortask.py open t0002
 

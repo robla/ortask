@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 import orglib
-from orglib.syntax import HEADING_RE, TASK_STATES
+from orglib.syntax import HEADING_RE, TASK_STATES, TERMINAL_STATES
 
 from orglib.properties import PropertyValue, property_values, replace_properties
 
@@ -37,6 +37,8 @@ class DependencyReport:
     states: tuple[str | None, ...]
     results: tuple[DependencyStatus, ...]
     completion: tuple[bool | None, ...]
+    #: File-level keyword problems; while any exist, no state counts as done.
+    workflow_errors: tuple[str, ...] = ()
 
 
 # The one supported Org Edna form: ids(...) with an optional !done? condition.
@@ -185,7 +187,9 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
             tuple(j for j, targets in enumerate(edges) if i in targets),
             tuple(open_subtasks[i]), tuple(predecessors[i]), tuple(dict.fromkeys(unknown)),
         ))
-    return DependencyReport(entries, states, tuple(results), completion)
+    return DependencyReport(
+        entries, states, tuple(results), completion, tuple(dict.fromkeys(workflow_errors)),
+    )
 
 
 def show_dependency_lines(text: str, task_id: str) -> list[str]:
@@ -291,6 +295,147 @@ def dependencies_by_line(text: str) -> dict[int, TaskDependencies]:
     }
 
 
+#: Terminal keywords that mean the work was abandoned rather than finished.
+ABANDONED_STATES = frozenset({"MOOT", "SUPERSEDED"})
+
+
+@dataclass(frozen=True)
+class CompletionLink:
+    """One ``ids(...)`` reference that a completion should not pass silently.
+
+    ``task_id`` is the prerequisite's ref when the task UI can open it;
+    ``line_num`` is None when the Org ID resolves to no heading.
+    """
+
+    org_id: str
+    text: str
+    task_id: str | None
+    line_num: int | None
+    reason: str
+
+
+@dataclass(frozen=True)
+class CompletionCheck:
+    """What completing one task would ignore, judged as Org with Edna would.
+
+    ``unmet`` blockers would stop Org: completing anyway means removing them.
+    ``abandoned`` prerequisites satisfy Org but deserve a look. ``problems``
+    mean the blockers cannot be judged until fixed. ``open_subtasks`` is a note
+    while structural blocking is off, never a reason to stop.
+    """
+
+    task_ref: str
+    target: str
+    unmet: tuple[CompletionLink, ...] = ()
+    abandoned: tuple[CompletionLink, ...] = ()
+    problems: tuple[str, ...] = ()
+    open_subtasks: int = 0
+
+    @property
+    def needs_decision(self) -> bool:
+        return bool(self.unmet or self.abandoned or self.problems)
+
+    def lines(self) -> list[str]:
+        """A plain-text explanation shared by ``ort`` and ``orti``."""
+        lines = []
+        if self.problems:
+            lines.append(f"cannot check {self.task_ref}'s blockers; fix them first:")
+            lines.extend(f"  {problem}" for problem in self.problems)
+        if self.unmet:
+            lines.append(f"{self.task_ref} is blocked by:")
+            lines.extend(f"  {link.text} ({link.reason})" for link in self.unmet)
+        if self.abandoned:
+            lines.append(f"{self.task_ref} depends on abandoned work:")
+            lines.extend(f"  {link.text}" for link in self.abandoned)
+        if self.open_subtasks:
+            noun = "subtask" if self.open_subtasks == 1 else "subtasks"
+            lines.append(f"note: {self.task_ref} has {self.open_subtasks} open {noun}")
+        return lines
+
+
+def completion_check(text: str, ref: str, target: str) -> CompletionCheck:
+    """Check one task's explicit blockers before it moves to ``target``.
+
+    Only a move from an open state to a terminal one is checked, DONE and MOOT
+    alike, because Edna blocks every done keyword. Only direct ``ids(...)``
+    targets matter, as in Edna; cycles further along are reported elsewhere.
+    Structural rules stay informational. Never writes.
+    """
+    doc = orglib.parse(text)
+    task = find_by_id(doc.tasks(), ref)
+    if task is None:
+        raise ValueError(f"Task {ref} no longer exists")
+    settings = doc.keyword_settings()
+    terminal = TERMINAL_STATES | {
+        name for declaration in settings.declarations for name in declaration.terminal
+    }
+    if target not in terminal or task.state in terminal:
+        return CompletionCheck(ref, target)
+
+    report = inspect_dependencies(text)
+    index = next(
+        i for i, entry in enumerate(report.entries)
+        if entry.heading_span.start_line == task.line_num
+    )
+    problems = list(report.workflow_errors)
+    words: list[str] = []
+    values = report.entries[index].property_values("BLOCKER")
+    if len(values) > 1:
+        problems.append("duplicate BLOCKER property")
+    elif values:
+        words, error = _blockers(values[0])
+        if error:
+            problems.append(error)
+
+    ids: dict[str, list[int]] = {}
+    for i, entry in enumerate(report.entries):
+        for value in entry.property_values("ID"):
+            ids.setdefault(value, []).append(i)
+    tasks_by_line = {item.line_num: item for item in doc.tasks()}
+    unmet: list[CompletionLink] = []
+    abandoned: list[CompletionLink] = []
+    for word in dict.fromkeys(words):
+        targets = ids.get(word, [])
+        if len(targets) > 1:
+            problems.append(f"duplicate Org ID: {word}")
+            continue
+        if not targets:
+            unmet.append(CompletionLink(word, word, None, None, "missing or outside this file"))
+            continue
+        j = targets[0]
+        line_num = report.entries[j].heading_span.start_line
+        other = tasks_by_line.get(line_num)
+        state = report.states[j]
+        if other is not None:
+            label = f"{other.state} {display_id(other)} {other.text}"
+        else:
+            label = report.entries[j].title
+        link_ref = other.ref if other is not None else None
+        complete = report.completion[j]
+        if report.workflow_errors:
+            continue
+        if complete:
+            if state in ABANDONED_STATES:
+                abandoned.append(CompletionLink(word, label, link_ref, line_num, state))
+            continue
+        if state in TERMINAL_STATES:
+            reason = f"{state} is not declared done in this file; ort repair declares it"
+        elif complete is None:
+            reason = "not a TODO heading, so Org never counts it done"
+        else:
+            reason = "unfinished"
+        unmet.append(CompletionLink(word, label, link_ref, line_num, reason))
+    return CompletionCheck(
+        ref, target, tuple(unmet), tuple(abandoned),
+        tuple(dict.fromkeys(problems)), len(report.results[index].open_subtasks),
+    )
+
+
+def remove_completion_blockers(text: str, ref: str, org_ids: list[str] | tuple[str, ...]) -> str:
+    """Return ``text`` with ``org_ids`` dropped from ``ref``'s ``ids(...)``."""
+    return BlockerEditor(text, "ortask").remove_ids(ref, list(org_ids))
+
+
 class BlockerEditor:
     """Plan explicit blocker edits against one exact Org source snapshot."""
 
@@ -315,7 +460,14 @@ class BlockerEditor:
                     self.references.setdefault(target, []).append(index)
 
     def _index(self, ref: str) -> int:
+        # A ref can also be an lLINE selector for a task that has since gained
+        # an ID in the same unsaved edit.
         task = self.tasks.get(ref)
+        if task is None:
+            try:
+                task = find_by_id(list(self.tasks.values()), ref)
+            except AmbiguousTask as exc:
+                raise ValueError(f"Task ID {ref} is shared; resolve it first") from exc
         if task is None:
             raise ValueError(f"Task {ref} no longer exists")
         return self.indices[task.line_num]
@@ -425,6 +577,33 @@ class BlockerEditor:
             field, targets, org_id, create = self._addition(dependent, prerequisite)
             targets.append(org_id)
 
+        extra = {}
+        if create:
+            extra[prerequisite] = (
+                *property_values(self.report.entries[prerequisite]),
+                PropertyValue("ID", org_id),
+            )
+        return self._write_blocker(dependent, field, targets, extra)
+
+    def remove_ids(self, dependent_ref: str, org_ids: list[str] | tuple[str, ...]) -> str:
+        """Drop Org IDs from one task's ``ids(...)``, resolvable or not.
+
+        The property goes when nothing is left. Prerequisites' ``:ID:`` stay.
+        """
+        dependent = self._index(dependent_ref)
+        field, targets = self._blocker(dependent)
+        if any(org_id not in targets for org_id in org_ids):
+            raise ValueError("The selected dependency is no longer present")
+        kept = [target for target in targets if target not in set(org_ids)]
+        return self._write_blocker(dependent, field, kept, {})
+
+    def _write_blocker(
+        self,
+        dependent: int,
+        field: PropertyValue | None,
+        targets: list[str],
+        extra: dict[int, tuple[PropertyValue, ...]],
+    ) -> str:
         entry = self.report.entries[dependent]
         fields = list(property_values(entry))
         if targets:
@@ -439,12 +618,7 @@ class BlockerEditor:
             assert field is not None and field.source is not None
             del fields[field.source]
 
-        changes = {dependent: tuple(fields)}
-        if create:
-            changes[prerequisite] = (
-                *property_values(self.report.entries[prerequisite]),
-                PropertyValue("ID", org_id),
-            )
+        changes = {dependent: tuple(fields), **extra}
         text = self.text
         # Applying from the bottom keeps every earlier source span valid.
         for index in sorted(changes, reverse=True):

@@ -1,9 +1,10 @@
 # Dependencies
 
-**Status: `t0056.1`–`t0056.3` implemented. `t0056.4` remains open.**
+**Status: `t0056.1`–`t0056.4` implemented.**
 `ort show` displays dependencies. The `orti` Dependencies screen opens from
 the task workspace's top metadata row and supports navigation and explicit
-blocker edits in both directions. See
+blocker edits in both directions. Completing a blocked task asks first, and
+completing it anyway removes the blockers ([Completion](#completion-t00564)). See
 [interactive use](interactive.md#dependencies-in-the-task-ui-t00562),
 [property syntax](format.md), and [CLI usage](ortask.md).
 
@@ -164,6 +165,57 @@ states from silently disagreeing with the file's Org workflow.
 - No new global hotkeys until they are reconciled with the command map.
 - Out of scope: Lisp evaluation, `TRIGGER` actions, scheduling changes, and
   cross-file resolution.
+
+### Completion (t0056.4)
+
+**Decisions (RobLa, 2026-11-29, in conversation with Claude):**
+
+- "I don't want hard dependency enforcement; maybe a warning/prompt if a
+  dependency is seemingly going to be ignored."
+- "MOOT should be checked; if a task being acted on seems to rely on a task
+  marked MOOT, that deserves investigation/prompting."
+- "I don't want to leave the resulting .org file in a state that Org
+  wouldn't. Perhaps prompting for removing the dependency is in order?"
+
+**Design (Recommendation, Claude; implemented 2026-11-29).** No completion
+path leaves a file in a state that Org with Edna would refuse to produce.
+Nothing is refused outright either: removing the blocker is always offered.
+
+- **One check.** `ortasklib.dependencies.completion_check(text, ref, target)`
+  is pure and never writes. It runs only on a move from an open state into a
+  terminal one. `DONE` and `MOOT` are checked alike, because Edna blocks every
+  done keyword. As in Edna, only the task's own `ids(...)` targets count;
+  cycles further along are left to `ort show` and **Deps**.
+- **Unmet blockers** are unfinished prerequisites, prerequisites that are not
+  TODO headings, an undeclared `MOOT`, and IDs that resolve to nothing. Org
+  would block these, so completing anyway removes them from `ids(...)` in the
+  same edit. The property goes when it empties. The prerequisite's `:ID:`
+  stays. There is no "keep the blocker and complete" choice.
+- **Abandoned prerequisites** are `MOOT` or `SUPERSEDED`. Org counts them
+  done, so they satisfy the blocker, but a task that relied on them deserves a
+  look. You can remove them, keep them, or open them.
+- **Problems** are an unsupported `BLOCKER` expression, a duplicate `BLOCKER`
+  property, a duplicate target ID, or an unusable keyword declaration. They
+  stop the change until fixed, because ortask cannot tell what Org would do.
+  Malformed values are never rewritten.
+- **Structural rules** stay informational: open subtasks add a one-line note.
+  Offering `:NOBLOCKING:` waits for the structural setting.
+
+| Path | Unmet blockers | Abandoned only |
+|---|---|---|
+| `ort done` at a terminal | `[r]` remove and complete, `[c]` cancel (default) | `[r]` remove, `[k]` keep, `[c]` cancel |
+| `ort done` without a terminal | exit 2, unchanged | warn on stderr, keep, complete |
+| `ort done --remove-blockers` | remove and complete | warn, keep, complete |
+| orti task-list toggle, numbered `d` | Remove, Open, Cancel (default) | Remove, Keep, Open, Cancel |
+| orti workspace State | notice when drafted; the choice appears at `Ctrl-S` | same |
+
+In orti, the removal and the state change are one buffer transaction, so a
+single `C-/` undoes both. `ort done` records removed IDs in the event log as
+`detail.removed_blockers`.
+
+**Unverified (Claude):** what Edna does with an `ids(...)` target that does not
+resolve. ortask treats it as unmet, so the choices are to remove it or cancel.
+If Edna turns out not to block, a Keep choice could be added there.
 
 ## Mockups for Dependency Editing in orti
 
@@ -459,7 +511,8 @@ withdraws the prototype nor implements new controls, fields, or enforcement.
 3. **`t0056.3` (implemented):** add and remove explicit `ids(...)` blockers in
    the Dependencies screen, creating `:ID:` as needed. See the
    [editing controls](interactive.md#edit-blockers).
-4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
+4. **`t0056.4` (implemented):** completion checks that ask before ignoring
+   a blocker, per [Completion](#completion-t00564).
 
 `t0016.5.1` ([docs/properties.md](properties.md)) is now a prerequisite for `t0056.2`
 and `t0056.3`. Revision (Claude, 2026-10-30): the prerequisite is the drawer
@@ -471,9 +524,12 @@ regions and edit conformance).
 - **Structural setting:** its name and where it lives, e.g. `ortask.ini` or a
   per-file property. `t0056.1` ships with structure informational only in
   `ort show`; the pure resolver accepts an explicit opt-in for future callers.
-- **Enforcement:** opt-in or default; whether `ort done` and other
-  non-interactive verbs enforce the same policy; whether an explicit override
-  is allowed for unevaluated blockers. Blocks `t0056.4`.
+- **Enforcement:** resolved by RobLa on 2026-11-29; see
+  [Completion](#completion-t00564). Still open: Edna's handling of an
+  unresolved `ids(...)` target.
+  - Answer (RobLa):
+  - Recommendation (Claude): test it in Emacs with org-edna 1.1.2 before
+    adding a Keep choice for missing IDs. Until then, treat them as unmet.
 
 ## When it ships
 

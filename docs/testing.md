@@ -41,6 +41,16 @@ bounded drawer changes, and deletion of the last target. A keyboard session
 exercises the picker in both directions, cancellation, remove, undo/redo,
 recovery text, and save without changing CRLF line endings.
 
+## Completion checks (t0056.4)
+
+`tests/test_dependencies.py` covers `completion_check` for DONE and MOOT
+targets, moves it does not judge, abandoned/undeclared/missing/malformed
+blockers, the open-subtask note, and blocker removal. CLI cases cover refusal
+without a terminal, `--remove-blockers` with its log detail, malformed
+blockers, the prompt's cancel default, and MOOT prerequisites. orti cases
+cover the choice list, one-step undo, the numbered fallback, and keyboard
+sessions for the task-list toggle and workspace save.
+
 ## Properties editor (t0016.5.1)
 
 `tests/test_properties_editor.py` covers bounded drawer patches, repeated field
