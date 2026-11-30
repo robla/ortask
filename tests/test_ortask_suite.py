@@ -2349,9 +2349,11 @@ def test_projadd_creates_symlink_subdir(tmp_path: Path, monkeypatch, capsys) -> 
 
 
 def test_resolve_project_root_says_what_made_a_directory_the_root(
-    tmp_path: Path
+    tmp_path: Path, monkeypatch
 ) -> None:
     # The fallback is the answer worth explaining: nothing qualified at all.
+    # The walk stops at home, so a stray /tmp/.git above tmp_path cannot count.
+    monkeypatch.setenv("HOME", str(tmp_path))
     vcs = tmp_path / "src" / "repo"
     (vcs / ".git").mkdir(parents=True)
     (vcs / "docs").mkdir()
@@ -2445,6 +2447,8 @@ def test_add_names_a_project_root_it_only_fell_back_to(
 ) -> None:
     # The tag1 case: no VCS directory or task file anywhere above, so add took
     # the directory it was standing in and used to say nothing about it.
+    # The walk stops at home, so a stray /tmp/.git above tmp_path cannot count.
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     registry = tmp_path / "projects"
     manager.write_ortask_registry(manager.ortask_config_path(), str(registry))
