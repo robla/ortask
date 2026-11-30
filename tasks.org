@@ -94,10 +94,16 @@ Fit short views to their content, grow richer views to the normal 20-row
 inline ceiling, and support deliberate fixed-height and full-screen modes as
 specified in =docs/interactive.md= under Adaptive Viewport.
 *** TODO [#A] t0018.1 Extract and test a view-driven viewport policy
+:PROPERTIES:
+:ID: ortask-t0018.1
+:END:
 Separate minimum/preferred body rows, requested auto or numeric height, chrome,
 terminal reserve, and effective height without adding task-specific rules to
 =InlineMenuSession=.
 *** TODO [#A] t0018.2 Fit compact lists and resize with visible content
+:PROPERTIES:
+:BLOCKER: ids(ortask-t0018.1)
+:END:
 Use compact chrome so a three-task list can occupy about seven rows; grow when
 a subtree expands or a larger view opens, and safely contract after collapse
 or Back without leaving stale terminal rows.
@@ -239,12 +245,18 @@ can run without importing =ortasklib=. Define how another repository such as
 castabout installs and versions it before promising =orglib= as a standalone
 dependency; add packaging metadata only when that consumer path is chosen.
 ** TODO t0028 Define source-backed regions and separate task policy
+:PROPERTIES:
+:ID: ortask-t0028
+:END:
 =orglib/syntax.py= currently combines heading parsing with ortask's state names,
 ID grammar, and =Tasks=/=Template=/=Directories= conventions. Define a generic
 =Region= with an original source span, text, heading depth, context envelope,
 and source revision. Decide which task conventions belong in a configurable
 dialect or adapter while keeping region detection and source mapping generic.
 ** TODO t0029 Define region-edit conformance before adding writers
+:PROPERTIES:
+:ID: ortask-t0029
+:END:
 Create before/after fixtures for state, priority, title, body, add, template,
 and archive operations. Test exact relative patches separately from explicitly
 normalizing whole-region replacements. Assert the semantic result, reject stale
@@ -252,6 +264,9 @@ or out-of-bounds edits, and preserve everything outside the declared ranges.
 Use the same matrix for the bespoke writer, orgmunge, direct Tree-sitter, and
 org-rw approaches; an unchanged =render()= test alone is not sufficient.
 ** TODO t0030 Prototype brokered partial-document editing
+:PROPERTIES:
+:BLOCKER: ids(ortask-t0028 ortask-t0029)
+:END:
 After =t0028= and =t0029=, extract =* Tasks= as a source-backed region, supply
 file keywords and inherited context in a synthetic standalone document, and
 map backend output back to the original span. Exercise orgmunge as a test-only
@@ -564,6 +579,9 @@ event-log, project, menu, or =prompt_toolkit= dependency. Preserve every
 =OrgBuffer= safety and recovery test; keep a compatibility adapter while
 callers move. Start inside this repository rather than publishing a package.
 *** TODO [#B] t0038.2 Generalize keyed Org-region merging
+:PROPERTIES:
+:BLOCKER: ids(ortask-t0028 ortask-t0029)
+:END:
 After =t0028= defines source-backed regions and =t0029= defines conformance,
 extract the no-I/O keyed-region mechanics from
 =manager.plan_project_index_merge()= into =orglib=. Define backend-neutral
