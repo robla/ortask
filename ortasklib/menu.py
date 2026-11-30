@@ -160,6 +160,9 @@ class MenuView:
     prepare_exit: Callable[[], ExitActionResult] | None = None
     mark_exit_saved: Callable[[], None] | None = None
     discard_exit: Callable[[], None] | None = None
+    filter_rows: Callable[[str], list[MenuRow]] | None = None
+    filter_text: str = ""
+    filter_prompt: str = "Filter: "
 
     def clamp_selection(self) -> None:
         if not self.rows:
@@ -447,11 +450,14 @@ def _selector_help(
     back_help: str,
     exit_help: str | None = None,
     notes: list[tuple[str, str]] | None = None,
+    filtering: bool = False,
 ) -> FormattedText:
     entries = [
-        ("↑/↓, j/k", "Move the highlight"),
+        ("↑/↓" if filtering else "↑/↓, j/k", "Move the highlight"),
         ("Enter", select_help),
     ]
+    if filtering:
+        entries.append(("Typing", "Filter the list"))
     seen_actions: set[tuple[str, str]] = set()
     for action in actions.values():
         entry = (action.key_label, action.description)
@@ -459,10 +465,11 @@ def _selector_help(
             entries.append(entry)
             seen_actions.add(entry)
     entries.extend(notes or [])
+    back_key = "Esc/q" if "b" in actions else "Esc/b/q"
     entries.extend(
         [
             ("C-g", "Show or close this help"),
-            ("Esc/b/q", back_help),
+            ("Esc" if filtering else back_key, back_help),
         ]
     )
     if exit_help is not None:
@@ -626,6 +633,9 @@ class InlineMenuSession:
             lambda: not self.help_visible
             and isinstance(self.current_view, MenuView)
         )
+        unfiltered_menu_active = menu_active & Condition(
+            lambda: self.current_view.filter_rows is None
+        )
         singleline_input_active = normal_interaction & Condition(
             lambda: not self.help_visible
             and isinstance(self.current_view, TextInputView)
@@ -742,12 +752,12 @@ class InlineMenuSession:
                 ) % len(view.rows)
 
         @bindings.add("up", filter=menu_active)
-        @bindings.add("k", filter=menu_active)
+        @bindings.add("k", filter=unfiltered_menu_active)
         def move_up(_event) -> None:
             move(-1)
 
         @bindings.add("down", filter=menu_active)
-        @bindings.add("j", filter=menu_active)
+        @bindings.add("j", filter=unfiltered_menu_active)
         def move_down(_event) -> None:
             move(1)
 
@@ -758,11 +768,16 @@ class InlineMenuSession:
             index = view.selected_index if view.rows else None
             self._dispatch(MenuResult("select", index))
 
-        @bindings.add("q", filter=menu_active)
-        @bindings.add("b", filter=menu_active)
+        @bindings.add("q", filter=unfiltered_menu_active)
+        @bindings.add("b", filter=unfiltered_menu_active)
         @bindings.add("escape", filter=menu_active, eager=True)
-        def back(_event) -> None:
-            self.pop_view()
+        def back(event) -> None:
+            view = self.current_view
+            assert isinstance(view, MenuView)
+            if event.data == "b" and "b" in view.actions:
+                self._dispatch(MenuResult(view.actions["b"].name, view.selected_index))
+            else:
+                self.pop_view()
 
         @bindings.add("enter", filter=singleline_input_active, eager=True)
         def accept_text(_event) -> None:
@@ -973,7 +988,7 @@ class InlineMenuSession:
             return handler
 
         for key in dict.fromkeys(action_keys):
-            bindings.add(key, filter=menu_active)(make_action(key))
+            bindings.add(key, filter=unfiltered_menu_active)(make_action(key))
 
         body_control = FormattedTextControl(
             self._render_body,
@@ -994,6 +1009,12 @@ class InlineMenuSession:
             prompt=self._render_input_prompt,
         )
         self.text_area.buffer.on_text_changed += self._input_changed
+        self.filter_area = TextArea(
+            multiline=False, wrap_lines=False, height=1,
+            prompt=lambda: self.current_view.filter_prompt,
+        )
+        self.filter_area.buffer.on_text_changed += self._filter_changed
+        self.filtered_body = HSplit([self.filter_area, body_window])
         self.multiline_text_area = TextArea(
             multiline=True,
             wrap_lines=False,
@@ -1021,15 +1042,14 @@ class InlineMenuSession:
             ],
             height=lambda: self.effective_height,
         )
-        focused_element = (
-            self._input_area(initial_view)
-            if isinstance(initial_view, (TextInputView, MultilineInputView))
-            else (
-                initial_view.focus_targets[initial_view.focused_index]
-                if isinstance(initial_view, WorkspaceView)
-                else body_control
-            )
-        )
+        focused_element = body_control
+        if isinstance(initial_view, (TextInputView, MultilineInputView)):
+            focused_element = self._input_area(initial_view)
+        elif isinstance(initial_view, WorkspaceView):
+            focused_element = initial_view.focus_targets[initial_view.focused_index]
+        elif initial_view.filter_rows is not None:
+            self._load_filter(initial_view)
+            focused_element = self.filter_area
         self.application = Application(
             layout=Layout(root, focused_element=focused_element),
             key_bindings=bindings,
@@ -1348,6 +1368,7 @@ class InlineMenuSession:
                 back_help=view.back_help,
                 exit_help=exit_help,
                 notes=view.help_notes,
+                filtering=view.filter_rows is not None,
             )
         assert isinstance(view, MenuView)
         rows = _render_menu_rows(
@@ -1400,16 +1421,27 @@ class InlineMenuSession:
         return FormattedText([("", "\n"), (style, instruction)])
 
     def _active_body(self):
-        if self.help_visible or isinstance(self.current_view, MenuView):
+        view = self.current_view
+        if self.help_visible:
             return self.body_window
-        if isinstance(self.current_view, WorkspaceView):
-            return self.current_view.container
-        return self._input_area(self.current_view)
+        if isinstance(view, MenuView):
+            return self.filtered_body if view.filter_rows is not None else self.body_window
+        if isinstance(view, WorkspaceView):
+            return view.container
+        return self._input_area(view)
 
     def _input_changed(self, buffer) -> None:
         view = self.current_view
         if isinstance(view, (TextInputView, MultilineInputView)):
             view.text = buffer.text
+            self._replace_message(None)
+
+    def _filter_changed(self, buffer) -> None:
+        view = self.current_view
+        if isinstance(view, MenuView) and view.filter_rows is not None:
+            view.filter_text = buffer.text
+            view.rows = view.filter_rows(view.filter_text)
+            view.selected_index = 0
             self._replace_message(None)
 
     def _input_area(self, view: TextInputView | MultilineInputView):
@@ -1423,22 +1455,30 @@ class InlineMenuSession:
             bypass_readonly=True,
         )
 
+    def _load_filter(self, view: MenuView) -> None:
+        text = view.filter_text
+        self.filter_area.buffer.set_document(Document(text, cursor_position=len(text)))
+
     def _activate_current_view(self) -> None:
         view = self.current_view
         if isinstance(view, (TextInputView, MultilineInputView)):
             self._load_input(view)
+        elif isinstance(view, MenuView) and view.filter_rows is not None:
+            self._load_filter(view)
         self._focus_current_view()
 
     def _focus_current_view(self) -> None:
-        if self.help_visible or isinstance(self.current_view, MenuView):
+        view = self.current_view
+        if self.help_visible:
             self.application.layout.focus(self.body_control)
-        elif isinstance(self.current_view, WorkspaceView):
-            self.current_view.clamp_focus()
-            self.application.layout.focus(
-                self.current_view.focus_targets[self.current_view.focused_index]
-            )
+        elif isinstance(view, MenuView):
+            target = self.filter_area if view.filter_rows is not None else self.body_control
+            self.application.layout.focus(target)
+        elif isinstance(view, WorkspaceView):
+            view.clamp_focus()
+            self.application.layout.focus(view.focus_targets[view.focused_index])
         else:
-            self.application.layout.focus(self._input_area(self.current_view))
+            self.application.layout.focus(self._input_area(view))
 
     def _before_render(self, application) -> None:
         if application.is_done:

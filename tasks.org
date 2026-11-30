@@ -1015,7 +1015,7 @@ RobLa approved the flat row in =docs/roadmap.md= on 2026-11-26, superseding
 the earlier =More…= layout. Usage: [[file:docs/interactive.md][docs/interactive.md]].
 =t0056.3= can extend this screen with blocker editing.
 
-*** TODO t0056.3 Add and remove explicit blockers in orti
+*** DONE t0056.3 Add and remove explicit blockers in orti
 :PROPERTIES:
 :BLOCKER: ids(ortask-t0056.2)
 :END:

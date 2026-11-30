@@ -1,4 +1,4 @@
-"""Pure, within-file dependency inspection; no writes or completion policy."""
+"""Pure, within-file dependency inspection and blocker edits."""
 
 from __future__ import annotations
 
@@ -8,7 +8,9 @@ from dataclasses import dataclass
 import orglib
 from orglib.syntax import HEADING_RE, TASK_STATES
 
-from .core import AmbiguousTask, display_id, find_by_id
+from orglib.properties import PropertyValue, property_values, replace_properties
+
+from .core import AmbiguousTask, TodoItem, display_id, find_by_id, line_ref
 
 #: The task-list marker for an open task that is not ready, shared by
 #: ``orti``/``ptui`` and ``pmgr report``.
@@ -287,3 +289,164 @@ def dependencies_by_line(text: str) -> dict[int, TaskDependencies]:
         )
         for result in report.results
     }
+
+
+class BlockerEditor:
+    """Plan explicit blocker edits against one exact Org source snapshot."""
+
+    def __init__(self, text: str, prefix: str) -> None:
+        self.text = text
+        self.prefix = re.sub(r"[^A-Za-z0-9_.-]+", "-", prefix).lstrip("._-") or "ortask"
+        self.report = inspect_dependencies(text)
+        self.tasks = {task.ref: task for task in orglib.parse(text).tasks()}
+        self.indices = {
+            entry.heading_span.start_line: index
+            for index, entry in enumerate(self.report.entries)
+        }
+        self.tasks_by_index = {self.indices[task.line_num]: task for task in self.tasks.values()}
+        self.ids: dict[str, list[int]] = {}
+        self.references: dict[str, list[int]] = {}
+        for index, entry in enumerate(self.report.entries):
+            for value in entry.property_values("ID"):
+                self.ids.setdefault(value, []).append(index)
+            for value in entry.property_values("BLOCKER"):
+                targets, _ = _blockers(value)
+                for target in targets:
+                    self.references.setdefault(target, []).append(index)
+
+    def _index(self, ref: str) -> int:
+        task = self.tasks.get(ref)
+        if task is None:
+            raise ValueError(f"Task {ref} no longer exists")
+        return self.indices[task.line_num]
+
+    def _blocker(self, index: int) -> tuple[PropertyValue | None, list[str]]:
+        fields = property_values(self.report.entries[index])
+        blockers = [field for field in fields if field.key.upper() == "BLOCKER"]
+        if len(blockers) > 1:
+            raise ValueError("Resolve duplicate BLOCKER properties in Properties first")
+        if not blockers:
+            return None, []
+        targets, error = _blockers(blockers[0].value)
+        if error:
+            raise ValueError(error)
+        return blockers[0], targets
+
+    def _org_id(self, index: int, *, create: bool) -> tuple[str, bool]:
+        entry = self.report.entries[index]
+        ids = entry.property_values("ID")
+        if ids:
+            if len(ids) != 1 or self.ids[ids[0]] != [index]:
+                raise ValueError("Resolve the prerequisite's duplicate Org ID first")
+            if not _ID.fullmatch(ids[0]):
+                raise ValueError("The prerequisite's Org ID cannot be used in ids(...)")
+            return ids[0], False
+        if not create:
+            raise ValueError("The prerequisite has no Org ID")
+        property_values(entry)
+        task = self.tasks_by_index.get(index)
+        if task is None or task.id is None or task.ref != task.id:
+            raise ValueError("Assign the prerequisite a unique task ID first")
+        org_id = f"{self.prefix}-{task.id}"
+        if not _ID.fullmatch(org_id) or org_id in self.ids:
+            raise ValueError(f"Cannot assign Org ID {org_id}; set a unique ID in Properties")
+        return org_id, True
+
+    def _check_cycle(self, dependent: int, prerequisite: int, org_id: str, create: bool) -> None:
+        # A new ID can also resolve previously dangling links elsewhere in the file.
+        sources = {dependent}
+        if create:
+            sources.update(self.references.get(org_id, ()))
+        seen: set[int] = set()
+        pending = [prerequisite]
+        while pending:
+            index = pending.pop()
+            if index in sources:
+                raise ValueError("This dependency would create a cycle")
+            if index not in seen:
+                seen.add(index)
+                pending.extend(self.report.results[index].prerequisites)
+
+    def _addition(
+        self, dependent: int, prerequisite: int,
+    ) -> tuple[PropertyValue | None, list[str], str, bool]:
+        if dependent == prerequisite:
+            raise ValueError("A task cannot depend on itself")
+        field, targets = self._blocker(dependent)
+        org_id, create = self._org_id(prerequisite, create=True)
+        if org_id in targets:
+            raise ValueError("These tasks are already linked in this direction")
+        self._check_cycle(dependent, prerequisite, org_id, create)
+        return field, targets, org_id, create
+
+    def candidates(self, ref: str, *, add_dependent: bool) -> list[TodoItem]:
+        origin = self._index(ref)
+        if add_dependent:
+            self._org_id(origin, create=True)
+        else:
+            self._blocker(origin)
+        candidates = []
+        for task in self.tasks.values():
+            index = self.indices[task.line_num]
+            try:
+                if add_dependent:
+                    self._addition(index, origin)
+                else:
+                    self._addition(origin, index)
+            except ValueError:
+                continue
+            candidates.append(task)
+        return candidates
+
+    def edit(self, dependent_ref: str, prerequisite_ref: str, *, remove: bool = False) -> str:
+        dependent = self._index(dependent_ref)
+        prerequisite = self._index(prerequisite_ref)
+        return self._edit(dependent, prerequisite, remove=remove)
+
+    def remove_link(self, origin_ref: str, related_line: int, *, prerequisite: bool) -> str:
+        """Remove a displayed link, including links to ordinary Org headings."""
+        try:
+            related = self.indices[related_line]
+        except KeyError as exc:
+            raise ValueError(f"Heading {line_ref(related_line)} no longer exists") from exc
+        origin = self._index(origin_ref)
+        if prerequisite:
+            return self._edit(origin, related, remove=True)
+        return self._edit(related, origin, remove=True)
+
+    def _edit(self, dependent: int, prerequisite: int, *, remove: bool) -> str:
+        if remove:
+            field, targets = self._blocker(dependent)
+            org_id, create = self._org_id(prerequisite, create=False)
+            if org_id not in targets:
+                raise ValueError("The selected dependency is no longer present")
+            targets = [target for target in targets if target != org_id]
+        else:
+            field, targets, org_id, create = self._addition(dependent, prerequisite)
+            targets.append(org_id)
+
+        entry = self.report.entries[dependent]
+        fields = list(property_values(entry))
+        if targets:
+            suffix = " !done?" if field is not None and field.value.rstrip().endswith("!done?") else ""
+            value = f"ids({' '.join(targets)}){suffix}"
+            if field is None:
+                fields.append(PropertyValue("BLOCKER", value))
+            else:
+                assert field.source is not None
+                fields[field.source] = PropertyValue(field.key, value, field.source)
+        else:
+            assert field is not None and field.source is not None
+            del fields[field.source]
+
+        changes = {dependent: tuple(fields)}
+        if create:
+            changes[prerequisite] = (
+                *property_values(self.report.entries[prerequisite]),
+                PropertyValue("ID", org_id),
+            )
+        text = self.text
+        # Applying from the bottom keeps every earlier source span valid.
+        for index in sorted(changes, reverse=True):
+            text = replace_properties(text, self.report.entries[index], changes[index])
+        return text

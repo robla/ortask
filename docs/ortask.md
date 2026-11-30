@@ -395,7 +395,8 @@ Open subtasks and unfinished `ORDERED` predecessors are informational:
 structural blocking is off and has no CLI setting yet. This command never
 edits properties or enforces completion. The interactive UI's dependency
 display (`t0056.2`) also opens related task workspaces from its Dependencies
-screen. Blocker editing and enforcement remain `t0056.3`–`t0056.4`.
+screen, which also stages blocker edits (`t0056.3`). Completion enforcement
+is tracked in `t0056.4`.
 
 ## GLOBAL OPTIONS
 

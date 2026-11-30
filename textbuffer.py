@@ -170,7 +170,8 @@ class TextFileBuffer:
             self._remove_autosave()
 
     def _read_disk_text(self) -> str:
-        return self.path.read_text(encoding="utf-8")
+        with self.path.open(encoding="utf-8", newline="") as handle:
+            return handle.read()
 
     def _read_disk_signature(self) -> DiskSignature:
         stat = self.path.stat()

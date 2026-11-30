@@ -947,9 +947,27 @@ expressions can be inspected in Properties from the problem row. Back
 returns through the Dependencies screen to the originating workspace,
 preserving draft fields. Status refreshes from the shared buffer on return.
 
+### Edit blockers
+
+From **Deps**, select **Add a prerequisite…** or press `a`. Press `b` to
+add a task that depends on the current one. Type any part of a task ID or
+title to filter the picker, use the arrow keys to choose a result, and press
+Enter to stage the link and return to Dependencies. Esc cancels the picker.
+The picker omits the current task, existing links in the requested direction,
+and links that would create a cycle.
+
+Press `d` on a prerequisite or dependent row to stage its removal.
+If the prerequisite needs an Org `:ID:`, orti creates it along with the
+`:BLOCKER:` change in one edit. **Working default (Codex):** a prerequisite
+without an Org ID needs a unique task ID before it can be linked.
+
+On the Dependencies screen, `C-/` undoes, `C-r` redoes, and `Ctrl-S` saves
+staged file edits. Esc returns to the task workspace with edits still
+staged and workspace drafts intact.
+
 The numbered fallback prints the same summary block as `ort show` before
-the task context and offers a numbered **open dependencies** action with
-numbered links. `ptui` shares these task UI paths.
+the task context and offers read-only numbered relationship navigation.
+`ptui` shares the task UI.
 
 ## Operations
 

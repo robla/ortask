@@ -216,7 +216,9 @@ a `TaskDependencies` per heading line. A `DependencyLink` carries a task ref
 when the target has a workspace. `taskui` caches the data per buffer text for
 task-list notes and the workspace's Dependencies screen. The TUI and numbered
 navigation share the row formatter and target lookup. Numbered task details
-also print `show_dependency_lines()`.
+also print `show_dependency_lines()`. `BlockerEditor` validates explicit
+links against one source snapshot and returns bounded property edits.
+The task UI stages the resulting text in a single `OrgBuffer` transaction.
 
 ## `tasks.py`
 

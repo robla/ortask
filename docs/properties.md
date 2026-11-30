@@ -4,7 +4,7 @@
 workspace separates metadata from `Body`, exposes `[ Properties (N) ]` directly
 on the top metadata row, and edits properties in a flat 1-level list without an
 intermediate `More…` menu or separate `APPLY`/`CANCEL` draft layer. Dependencies (`t0056.2`) sits beside Properties on that row.
-Blocker editing remains in `t0056.3`, and tag editing remains in `t0016.5`.
+Use Dependencies for structured blocker editing (`t0056.3`). Tag editing remains in `t0016.5`.
 
 ## Use
 

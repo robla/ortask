@@ -35,7 +35,11 @@ The tests cover:
   directions, with draft preservation and status refresh on Back;
 - the numbered fallback's markers, `ort show` block, and navigation.
 
-Every case asserts that the file on disk is unchanged.
+The inspection cases assert that the file on disk is unchanged. Blocker-edit
+tests cover candidate filtering, cycles, existing and generated Org IDs,
+bounded drawer changes, and deletion of the last target. A keyboard session
+exercises the picker in both directions, cancellation, remove, undo/redo,
+recovery text, and save without changing CRLF line endings.
 
 ## Properties editor (t0016.5.1)
 

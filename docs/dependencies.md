@@ -1,9 +1,9 @@
 # Dependencies
 
-**Status: `t0056.1` and `t0056.2` implemented. `t0056.3` and `t0056.4` remain open.**
-`ort show` displays dependencies and `orti` opens a read-only Dependencies
-screen from the task workspace's top metadata row, alongside State, Priority,
-and Properties. The screen links to prerequisites and dependents. See
+**Status: `t0056.1`–`t0056.3` implemented. `t0056.4` remains open.**
+`ort show` displays dependencies. The `orti` Dependencies screen opens from
+the task workspace's top metadata row and supports navigation and explicit
+blocker edits in both directions. See
 [interactive use](interactive.md#dependencies-in-the-task-ui-t00562),
 [property syntax](format.md), and [CLI usage](ortask.md).
 
@@ -103,7 +103,8 @@ finder:
 
 **Decision (RobLa, 2026-10-29 conversation):** use only Org Edna's syntax;
 don't keep compatibility with org-depend. ortask reads `ids(...)` with an
-optional `!done?`, and `t0056.3` will write `ids(...)`. Anything else,
+optional `!done?`. Structured edits write `ids(...)` and preserve an existing
+`!done?` condition. Anything else,
 including org-depend's plain ID lists and Edna's other finders such as
 `previous-sibling`, is kept verbatim and reported as an unsupported expression.
 This supersedes Claude's earlier recommendation to read both forms and write
@@ -455,8 +456,9 @@ withdraws the prototype nor implements new controls, fields, or enforcement.
    control above Body, with navigation in both directions and a numbered
    fallback. The control shares the flat row with State, Priority, and
    Properties, as RobLa approved in the roadmap.
-3. **`t0056.3`:** add and remove explicit `ids(...)` blockers, creating `:ID:`
-   per the format above.
+3. **`t0056.3` (implemented):** add and remove explicit `ids(...)` blockers in
+   the Dependencies screen, creating `:ID:` as needed. See the
+   [editing controls](interactive.md#edit-blockers).
 4. **`t0056.4`:** completion enforcement. Blocked on the enforcement decisions.
 
 `t0016.5.1` ([docs/properties.md](properties.md)) is now a prerequisite for `t0056.2`

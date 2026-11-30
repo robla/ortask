@@ -8198,6 +8198,7 @@ def test_workspace_navigates_dependencies_and_refreshes_from_buffer(tmp_path: Pa
     assert [row.text for row in screen.rows] == [
         "Prerequisite (unfinished) · t0001 Read session groups",
         "Dependent · t0003 Publish the report",
+        "+ Add a prerequisite…",
     ]
     screen.on_result(session, menu.MenuResult("select", 0))
     assert session.current_view.title == "Edit t0001"
@@ -8226,10 +8227,10 @@ def test_workspace_navigates_dependencies_and_refreshes_from_buffer(tmp_path: Pa
             assert screen.rows[0].status == "PROBLEM"
             assert "nowhere" in screen.rows[0].text
         elif task_id == "t0006":
-            assert screen.rows == []
+            assert [row.text for row in screen.rows] == ["+ Add a prerequisite…"]
         else:
-            assert "(Org heading, line 2)" in screen.rows[-1].text
-            screen.on_result(session, menu.MenuResult("select", len(screen.rows) - 1))
+            assert "(Org heading, line 2)" in screen.rows[-2].text
+            screen.on_result(session, menu.MenuResult("select", len(screen.rows) - 2))
             assert session.current_view is screen
             assert notices == ["This heading has no task workspace"]
         session.pop_view()
@@ -8273,6 +8274,61 @@ def test_dependency_control_opens_at_80_columns(tmp_path: Path, monkeypatch) -> 
     assert opened[1].rows[opened[1].selected_index].status == "BLOCKER"
     assert all(control.render_info is not None for control in workspace.focus_targets[:4])
     assert org_file.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_blocker_picker_keyboard_stages_both_directions_and_saves(tmp_path: Path, monkeypatch) -> None:
+    # Filter, add in both directions, remove, undo/redo, and save through actual keys.
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    original = (
+        "* Tasks\r\n"
+        "** TODO t0001 Publish\r\nBody stays\r\n"
+        "** TODO t0002 Backlog review\r\n"
+        "** TODO t0003 Backlog record\r\n"
+        "** TODO t0004 Ship\r\n"
+    )
+    org_file = tmp_path / "tasks.org"
+    org_file.write_bytes(original.encode())
+    buf = taskui.OrgBuffer(org_file, project="demo")
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, org_file), buf, include_done=True,
+    )
+    workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
+    saves = []
+    save = buf.save
+
+    def record_save():
+        reopened = taskui.OrgBuffer(org_file)
+        saves.append((org_file.read_bytes(), buf.undo_count, taskui.recovery_text(reopened)))
+        return save()
+
+    monkeypatch.setattr(buf, "save", record_save)
+    with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
+        session = menu.InlineMenuSession(
+            workspace, exit_name="orti", action_keys=controller.action_keys(),
+        )
+        pin.send_text(
+            "\x1b[Z\x1b[Z\r"     # Open Deps.
+            "ano match\x1b"         # Cancel an empty filtered picker.
+            "\rbacklog\x1b[B\r"  # Enter on Add; filter and select the second match.
+            "bship\r"               # Add a dependent with the same picker.
+            "d\x1f\x12\x1f"    # Remove selected dependent; undo, redo, undo.
+            "\x13\x18"            # Save and exit.
+        )
+        session.run()
+
+    assert saves == [(original.encode(), 2, buf.read())]
+    assert org_file.read_bytes() == (
+        "* Tasks\r\n"
+        "** TODO t0001 Publish\r\n:PROPERTIES:\r\n:BLOCKER: ids(demo-t0003)\r\n"
+        ":ID: demo-t0001\r\n:END:\r\nBody stays\r\n"
+        "** TODO t0002 Backlog review\r\n"
+        "** TODO t0003 Backlog record\r\n:PROPERTIES:\r\n:ID: demo-t0003\r\n:END:\r\n"
+        "** TODO t0004 Ship\r\n:PROPERTIES:\r\n:BLOCKER: ids(demo-t0001)\r\n:END:\r\n"
+    ).encode()
 
 
 METADATA_FIXTURE = (

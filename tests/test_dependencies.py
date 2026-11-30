@@ -210,3 +210,80 @@ def test_dependencies_by_line_links_tasks_and_non_task_headings() -> None:
     assert [link.task_id for link in by_line[6].dependents] == ["t0002"]
     assert by_line[6].has_details is True
     assert by_line[14].has_details is False
+
+
+def test_blocker_edit_preserves_drawer_source_and_reuses_org_ids() -> None:
+    # Each edit touches only the necessary drawers and leaves existing Org IDs verbatim.
+    original = (
+        fixture_text("ids(proj-a) !done?").replace(
+            ":BLOCKER:", ":other: unchanged\n  :blocker:  "
+        )
+        + "** TODO t0003 Third\nDEADLINE: <2026-11-30 Mon>\nBody stays\n"
+    )
+    added = dependencies.BlockerEditor(original, "My Project").edit("t0002", "t0003")
+    expected = original.replace(
+        "ids(proj-a) !done?", "ids(proj-a My-Project-t0003) !done?"
+    ).replace(
+        "Body stays\n", ":PROPERTIES:\n:ID: My-Project-t0003\n:END:\nBody stays\n",
+    )
+    assert added == expected
+    removed = dependencies.BlockerEditor(added, "renamed").edit("t0002", "t0001", remove=True)
+    assert removed == added.replace("ids(proj-a My-Project-t0003)", "ids(My-Project-t0003)")
+    final = dependencies.BlockerEditor(removed, "renamed").edit("t0002", "t0003", remove=True)
+    assert final == removed.replace("  :blocker:   ids(My-Project-t0003) !done?\n", "")
+
+
+def test_blocker_picker_excludes_cycles_existing_links_and_unusable_targets() -> None:
+    # The same safety checks filter candidates and validate the final edit.
+    original = (
+        fixture_text()
+        + "** TODO Without a task ID\n"
+        + "** TODO t0003 Third\n"
+        + "** TODO t0004 Own ID\n:PROPERTIES:\n:ID: 123-other\n:END:\n"
+    )
+    editor = dependencies.BlockerEditor(original, "proj")
+    assert [task.ref for task in editor.candidates("t0002", add_dependent=False)] == ["t0003", "t0004"]
+    assert [task.ref for task in editor.candidates("t0002", add_dependent=True)] == [
+        task.ref for task in editor.tasks.values() if task.id not in {"t0001", "t0002"}
+    ]
+    with pytest.raises(ValueError, match="would create a cycle"):
+        editor.edit("t0001", "t0002")
+    with pytest.raises(ValueError, match="already linked"):
+        editor.edit("t0002", "t0001")
+    with pytest.raises(ValueError, match="cannot depend on itself"):
+        editor.edit("t0002", "t0002")
+    assert ":BLOCKER: ids(proj-a 123-other)" in editor.edit("t0002", "t0004")
+
+
+@pytest.mark.parametrize("expression", ["previous-sibling", "ids(proj-a)\n:BLOCKER: ids(proj-a)"])
+def test_blocker_edit_refuses_unsupported_or_repeated_metadata(expression: str) -> None:
+    # A structured edit cannot silently reinterpret an unsafe drawer.
+    original = fixture_text(expression) + "** TODO t0003 Third\n"
+    editor = dependencies.BlockerEditor(original, "proj")
+    with pytest.raises(ValueError, match="unsupported BLOCKER|duplicate BLOCKER"):
+        editor.edit("t0002", "t0003")
+
+
+def test_creating_org_id_cannot_activate_a_cycle_through_a_dangling_link() -> None:
+    # Creating an ID resolves all references to it, including ones elsewhere.
+    original = (
+        fixture_text("ids(proj-t0003)")
+        + "** TODO t0003 Third\n:PROPERTIES:\n:BLOCKER: ids(proj-a)\n:END:\n"
+        + "** TODO t0004 Fourth\n"
+    ).replace(":ID: proj-a", ":ID: proj-a\n:BLOCKER: ids(proj-t0003)")
+    editor = dependencies.BlockerEditor(original, "proj")
+    with pytest.raises(ValueError, match="would create a cycle"):
+        editor.edit("t0004", "t0003")
+
+
+def test_remove_link_can_address_a_plain_org_heading() -> None:
+    # Existing explicit links can be removed even when a heading lacks a task workspace.
+    original = (
+        "* Reference\n:PROPERTIES:\n:ID: doc\n:END:\n"
+        "* Tasks\n** TODO t0001 First\n"
+        ":PROPERTIES:\n:BLOCKER: ids(doc)\n:END:\nBody\n"
+    )
+    editor = dependencies.BlockerEditor(original, "demo")
+    assert editor.remove_link("t0001", 0, prerequisite=True) == original.replace(
+        ":PROPERTIES:\n:BLOCKER: ids(doc)\n:END:\n", "",
+    )

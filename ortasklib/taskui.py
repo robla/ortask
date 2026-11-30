@@ -627,6 +627,7 @@ class _DependencyRow:
     text: str
     link: dependencies.DependencyLink | None = None
     opens_properties: bool = False
+    prerequisite: bool = False
 
 
 def _dependency_rows(details: dependencies.TaskDependencies) -> list[_DependencyRow]:
@@ -648,7 +649,10 @@ def _dependency_rows(details: dependencies.TaskDependencies) -> list[_Dependency
             heading = link.text
             if link.task_id is None:
                 heading += f" (Org heading, line {link.line_num + 1})"
-            rows.append(_DependencyRow(link.state or "ORG", f"{relation} · {heading}", link))
+            rows.append(_DependencyRow(
+                link.state or "ORG", f"{relation} · {heading}", link,
+                prerequisite=prerequisite,
+            ))
     return rows
 
 
@@ -958,7 +962,8 @@ def recovery_text(buf: OrgBuffer) -> str | None:
     if not buf.autosave_path.exists():
         return None
     try:
-        recovered = buf.autosave_path.read_text(encoding="utf-8")
+        with buf.autosave_path.open(encoding="utf-8", newline="") as handle:
+            recovered = handle.read()
     except OSError:
         return None
     if recovered == buf.read():
@@ -2470,9 +2475,13 @@ class InteractiveTaskController:
 
         def dependency_view() -> menu.MenuView:
             rows: list[_DependencyRow] = []
+            prefix = self.buf.project or self.buf.path.parent.name
+            source = self.buf.read()
 
             def refresh(_session: menu.InlineMenuSession | None = None) -> None:
+                nonlocal source
                 refresh_subtasks(_session)
+                source = self.buf.read()
                 details = current_dependencies()
                 rows[:] = _dependency_rows(details) if details is not None else []
                 view.summary = f"Dependencies: {dependency_status()}"
@@ -2480,12 +2489,134 @@ class InteractiveTaskController:
                     menu.MenuRow(index, row.status, row.text)
                     for index, row in enumerate(rows, start=1)
                 ]
+                if task_exists:
+                    view.rows.append(menu.MenuRow(len(rows) + 1, "", "+ Add a prerequisite…"))
                 view.clamp_selection()
 
-            def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
-                if result.action != "select" or result.index is None:
+            def edit_link(
+                session: menu.InlineMenuSession,
+                other_ref: _TrackedRef,
+                *,
+                add_dependent: bool,
+            ) -> None:
+                origin, other = task_ref(), other_ref()
+                dependent, prerequisite = (other, origin) if add_dependent else (origin, other)
+                editor = dependencies.BlockerEditor(self.buf.read(), prefix)
+                try:
+                    revised = editor.edit(dependent, prerequisite)
+                except ValueError as exc:
+                    session.set_transient_message(str(exc))
                     return
+                if add_dependent:
+                    description = f"Added {dependent} as a dependent of {prerequisite}"
+                else:
+                    description = f"Added {prerequisite} as a prerequisite for {dependent}"
+                self.buf.apply_text(revised, description=description)
+                session.pop_view()
+                selected_ref = other_ref()
+                view.selected_index = next(
+                    (index for index, row in enumerate(rows)
+                     if row.link is not None and row.link.task_id == selected_ref
+                     and row.prerequisite != add_dependent),
+                    view.selected_index,
+                )
+                session.set_message(f"{description} · Ctrl-S save · C-/ undo")
+
+            def remove_link(session: menu.InlineMenuSession, row: _DependencyRow) -> None:
+                if row.link is None:
+                    session.set_transient_message("Select a prerequisite or dependent to remove")
+                    return
+                if self.buf.read() != source:
+                    refresh(session)
+                    session.set_transient_message("Dependencies changed; select the link again")
+                    return
+                origin = task_ref()
+                editor = dependencies.BlockerEditor(source, prefix)
+                try:
+                    revised = editor.remove_link(
+                        origin, row.link.line_num, prerequisite=row.prerequisite,
+                    )
+                except ValueError as exc:
+                    session.set_transient_message(str(exc))
+                    return
+                other = row.link.task_id or core.line_ref(row.link.line_num)
+                dependent, prerequisite = (origin, other) if row.prerequisite else (other, origin)
+                description = f"Removed {prerequisite} as a prerequisite for {dependent}"
+                self.buf.apply_text(revised, description=description)
+                refresh(session)
+                session.set_message(f"{description} · Ctrl-S save · C-/ undo")
+
+            def open_picker(session: menu.InlineMenuSession, *, add_dependent: bool) -> None:
+                editor = dependencies.BlockerEditor(self.buf.read(), prefix)
+                ref = task_ref()
+                try:
+                    candidates = editor.candidates(ref, add_dependent=add_dependent)
+                except ValueError as exc:
+                    session.set_transient_message(str(exc))
+                    return
+                options = [(task, _TrackedRef(self.buf, task.ref)) for task in candidates]
+
+                def filter_rows(query: str) -> list[menu.MenuRow]:
+                    terms = query.casefold().split()
+                    matches = []
+                    for index, (task, _) in enumerate(options, start=1):
+                        heading = f"{core.display_id(task)} {task.text}"
+                        if all(term in heading.casefold() for term in terms):
+                            matches.append(menu.MenuRow(index, task.state, heading))
+                    return matches
+
+                def select(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+                    if result.action == "select" and result.index is not None:
+                        number = picker.rows[result.index].number
+                        edit_link(session, options[number - 1][1], add_dependent=add_dependent)
+
+                origin = editor.tasks[ref]
+                heading = f"{core.display_id(origin)} {origin.text}"
+                title = (
+                    f"Add a task that depends on {heading}" if add_dependent
+                    else f"Add a prerequisite for {heading}"
+                )
+                picker = menu.MenuView(
+                    rows=filter_rows(""),
+                    on_result=select,
+                    title=title,
+                    instruction="Enter add · ↑↓ select · Esc cancel",
+                    empty_text="(no eligible tasks match)",
+                    select_help="Stage the selected dependency",
+                    back_help="Cancel adding a dependency",
+                    filter_rows=filter_rows,
+                    filter_prompt="Filter by task ID or title: ",
+                )
+                session.push_view(picker)
+
+            def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+                if result.action in {"undo", "redo"}:
+                    step = self.buf.undo if result.action == "undo" else self.buf.redo
+                    description = step()
+                    refresh(session)
+                    verb = "Undid" if result.action == "undo" else "Redid"
+                    message = f"{verb}: {description}" if description else f"Nothing to {result.action}"
+                    session.set_message(message)
+                    return
+                if result.action == "save":
+                    self._save_buffer(session)
+                    return
+                if result.action in {"add_prerequisite", "add_dependent"}:
+                    open_picker(session, add_dependent=result.action == "add_dependent")
+                    return
+                if result.index is None:
+                    return
+                if result.index == len(rows):
+                    if result.action == "select":
+                        open_picker(session, add_dependent=False)
+                    return
+
                 row = rows[result.index]
+                if result.action == "remove":
+                    remove_link(session, row)
+                    return
+                if result.action != "select":
+                    return
                 if row.opens_properties:
                     open_properties(session, "BLOCKER", refresh)
                     return
@@ -2500,9 +2631,17 @@ class InteractiveTaskController:
                 on_result=handle,
                 title=f"Dependencies: {task_ref()}",
                 title_right=self._file_context(),
-                instruction="↑↓/jk · ↵ open · C-g help · Esc/b/q back",
-                empty_text="(no prerequisites or dependents)",
-                select_help="Open the related task or its blocker properties",
+                instruction="Enter open · a add prerequisite · b add dependent · d remove · Esc back",
+                empty_text="(task no longer available)",
+                actions={
+                    "a": menu.MenuAction("add_prerequisite", "a", "Add a prerequisite"),
+                    "b": menu.MenuAction("add_dependent", "b", "Add a dependent"),
+                    "d": menu.MenuAction("remove", "d", "Remove the selected dependency"),
+                    "c-s": _SAVE_MENU_ACTION,
+                    "c-_": _UNDO_MENU_ACTION,
+                    "c-r": _REDO_MENU_ACTION,
+                },
+                select_help="Open the related task, blocker properties, or task picker",
                 back_help="Return to the originating task workspace",
                 on_resume=refresh,
                 status_text=self._buffer_status,
