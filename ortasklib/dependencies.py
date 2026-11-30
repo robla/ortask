@@ -10,7 +10,7 @@ from orglib.syntax import HEADING_RE, TASK_STATES, TERMINAL_STATES
 
 from orglib.properties import PropertyValue, property_values, replace_properties
 
-from .core import AmbiguousTask, TodoItem, display_id, find_by_id, line_ref
+from .core import AmbiguousTask, TodoItem, display_id, find_by_id, line_ref, normalize_id
 
 #: The task-list marker for an open task that is not ready, shared by
 #: ``orti``/``ptui`` and ``pmgr report``.
@@ -29,6 +29,8 @@ class DependencyStatus:
     open_subtasks: tuple[int, ...]
     ordered_predecessors: tuple[int, ...]
     problems: tuple[str, ...]
+    local_problems: tuple[str, ...]
+    explicit_targets: tuple[int | str, ...]
 
 
 @dataclass(frozen=True)
@@ -107,6 +109,7 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
         return states[index] in terminal and not workflow_errors
 
     edges: list[list[int]] = [[] for _ in entries]
+    explicit_targets: list[list[int | str]] = [[] for _ in entries]
     open_subtasks: list[list[int]] = [[] for _ in entries]
     predecessors: list[list[int]] = [[] for _ in entries]
     for i, entry in enumerate(entries):
@@ -129,10 +132,12 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
             for word in words:
                 targets = ids.get(word, [])
                 if len(targets) != 1:
+                    explicit_targets[i].append(word)
                     errors[i].append(
                         f"{'missing or outside this file' if not targets else 'duplicate'} Org ID: {word}"
                     )
                 else:
+                    explicit_targets[i].append(targets[0])
                     edges[i].append(targets[0])
         if structural and not enabled(i, "NOBLOCKING"):
             edges[i].extend(open_subtasks[i])
@@ -186,9 +191,163 @@ def inspect_dependencies(text: str, *, structural: bool = False) -> DependencyRe
             reasons, tuple(edges[i]),
             tuple(j for j, targets in enumerate(edges) if i in targets),
             tuple(open_subtasks[i]), tuple(predecessors[i]), tuple(dict.fromkeys(unknown)),
+            tuple(dict.fromkeys(errors[i])), tuple(dict.fromkeys(explicit_targets[i])),
         ))
     return DependencyReport(
         entries, states, tuple(results), completion, tuple(dict.fromkeys(workflow_errors)),
+    )
+
+
+
+@dataclass(frozen=True)
+class RoadmapStep:
+    ref: str
+    title: str
+    state: str | None
+    line: int | None
+    needed_by: tuple[str, ...]
+    goal: bool = False
+    unresolved: bool = False
+
+    def description(self) -> str:
+        why = ["goal"] if self.goal else []
+        if self.needed_by:
+            why.append("needed by " + ", ".join(self.needed_by))
+        heading = f"{self.ref} {self.title}"
+        return f"{heading} ({'; '.join(why)})" if why else heading
+
+
+@dataclass(frozen=True)
+class Roadmap:
+    goals: tuple[str, ...]
+    steps: tuple[RoadmapStep, ...]
+    warnings: tuple[str, ...]
+    omitted_finished: int
+    not_on_roadmap: int | None
+
+    @property
+    def complete(self) -> bool:
+        return not self.warnings
+
+    @property
+    def summary(self) -> str:
+        if not self.goals:
+            return "No open :goal: tasks"
+        heading = "Work order" if self.complete else "Incomplete roadmap"
+        return f"{heading} · {self.omitted_finished} finished prerequisite(s) omitted"
+
+
+def trace_roadmap(
+    text: str, goal_refs: tuple[str, ...] = (), *, include_done: bool = False,
+) -> Roadmap:
+    """Plan one file's work in prerequisite-first order without editing it."""
+    report = inspect_dependencies(text)
+    tasks = orglib.parse(text).tasks()
+    by_line = {task.line_num: task for task in tasks}
+    indices = {entry.heading_span.start_line: i for i, entry in enumerate(report.entries)}
+
+    def goal_order(task: TodoItem) -> tuple[str, tuple[str | int, ...]]:
+        priority = task.priority or "Z"
+        parts = re.split(r"(\d+)", display_id(task))
+        return priority, tuple(int(part) if i % 2 else part for i, part in enumerate(parts))
+
+    if goal_refs:
+        goal_tasks = []
+        for ref in goal_refs:
+            task = find_by_id(tasks, normalize_id(ref))
+            if task is None:
+                raise ValueError(f"Task {ref} not found")
+            goal_tasks.append(task)
+    else:
+        goal_tasks = sorted(
+            (task for task in tasks if task.state not in TERMINAL_STATES
+             and "goal" in (task.tags or "").split(":")),
+            key=goal_order,
+        )
+    goals = tuple(dict.fromkeys(indices[task.line_num] for task in goal_tasks))
+    goal_set = set(goals)
+
+    # A grouping heading can sit between a task and its nearest task parent.
+    children: dict[int, list[int]] = {}
+    for i, entry in enumerate(report.entries):
+        if report.states[i] is None:
+            continue
+        parent = next((a for a in reversed(entry.ancestors) if report.states[a] is not None), None)
+        if parent is not None:
+            children.setdefault(parent, []).append(i)
+
+    def ref_for(node: int | str) -> str:
+        if isinstance(node, str):
+            return node
+        line = report.entries[node].heading_span.start_line
+        task = by_line.get(line)
+        return task.ref if task is not None else line_ref(line)
+
+    warnings = list(report.workflow_errors) if goals else []
+    needed_by: dict[int | str, dict[str, None]] = {}
+    order: list[int | str] = []
+    done: set[int | str] = set()
+    omitted: set[int] = set()
+    visiting: set[int | str] = set()
+    path: list[int | str] = []
+    for goal in goals:
+        stack: list[tuple[int | str, int | None, bool]] = [(goal, None, False)]
+        while stack:
+            node, parent, leaving = stack.pop()
+            if leaving:
+                path.pop()
+                visiting.remove(node)
+                done.add(node)
+                order.append(node)
+                continue
+            if (isinstance(node, int) and node not in goal_set and not include_done
+                    and report.completion[node] is True):
+                omitted.add(node)
+                continue
+            if parent is not None:
+                needed_by.setdefault(node, {})[ref_for(parent)] = None
+            if node in done:
+                continue
+            if node in visiting:
+                cycle = (*path[path.index(node):], node)
+                warnings.append("Dependency cycle: " + " → ".join(map(ref_for, cycle)))
+                continue
+            if isinstance(node, str):
+                done.add(node)
+                order.append(node)
+                continue
+
+            ref = ref_for(node)
+            status = report.results[node]
+            warnings.extend(f"{ref}: {problem}" for problem in status.local_problems)
+            if report.completion[node] is None and not report.workflow_errors:
+                warnings.append(f"{ref}: no declared TODO state")
+            visiting.add(node)
+            path.append(node)
+            stack.append((node, parent, True))
+            targets = dict.fromkeys((*status.explicit_targets, *children.get(node, ())))
+            stack.extend((target, node, False) for target in reversed(targets))
+
+    def make_step(node: int | str) -> RoadmapStep:
+        parents = tuple(needed_by.get(node, ()))
+        if isinstance(node, str):
+            return RoadmapStep(node, "Unresolved Org ID", None, None, parents, unresolved=True)
+        entry = report.entries[node]
+        line = entry.heading_span.start_line
+        task = by_line.get(line)
+        state = report.states[node]
+        title = task.text if task is not None else entry.title
+        if task is None and state is not None:
+            title = title[len(state):].lstrip()
+        return RoadmapStep(ref_for(node), title, state, line + 1, parents, node in goal_set)
+
+    unplanned = sum(
+        task.state not in TERMINAL_STATES and indices[task.line_num] not in done
+        for task in tasks
+    ) if not goal_refs else None
+    return Roadmap(
+        tuple(map(ref_for, goals)), tuple(map(make_step, order)),
+        tuple(dict.fromkeys(warnings)), len(omitted), unplanned,
     )
 
 

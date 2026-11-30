@@ -36,6 +36,9 @@ Tasks use standard org-mode =TODO= / =DONE= keywords with stable IDs:
 # show a single task with body, subtasks, and read-only dependency status
 ./ortask.py show t0001
 
+# show a goal's prerequisite-first work order
+./ortask.py roadmap t0001
+
 # add a task
 ./ortask.py add "Research FooCorp"
 

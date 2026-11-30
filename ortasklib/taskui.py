@@ -2736,6 +2736,64 @@ class InteractiveTaskController:
                 return
             session.push_view(properties_view(key, on_done))
 
+        def roadmap_view() -> menu.MenuView:
+            report: dependencies.Roadmap
+            source: str
+
+            def refresh(_session: menu.InlineMenuSession | None = None) -> None:
+                nonlocal report, source
+                source = self.buf.read()
+                ref = task_ref()
+                try:
+                    report = dependencies.trace_roadmap(source, (ref,))
+                except (ValueError, core.AmbiguousTask) as exc:
+                    view.rows = []
+                    view.summary = str(exc)
+                    view.preamble = ""
+                    return
+                view.title = f"Roadmap: {ref}"
+                view.summary = report.summary
+                view.preamble = "\n".join(f"Warning: {warning}" for warning in report.warnings)
+                view.rows = [
+                    menu.MenuRow(i, step.state or "?", step.description())
+                    for i, step in enumerate(report.steps, start=1)
+                ]
+                view.clamp_selection()
+
+            def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+                if result.action != "select" or result.index is None:
+                    return
+                if source != self.buf.read():
+                    refresh(session)
+                    session.set_transient_message("Roadmap changed; select the step again")
+                    return
+                step = report.steps[result.index]
+                item = next(
+                    (item for item in load_menu_items(self.buf)
+                     if item.task is not None and item.task.ref == step.ref
+                     and item.line_num is not None and item.line_num + 1 == step.line),
+                    None,
+                )
+                if item is None:
+                    session.set_transient_message("This step has no task workspace")
+                else:
+                    session.push_view(self._focus_view(item))
+
+            view = menu.MenuView(
+                rows=[],
+                on_result=handle,
+                title=f"Roadmap: {task_ref()}",
+                title_right=self._file_context(),
+                instruction="↑↓/jk · Enter open task · Esc back",
+                empty_text="(no roadmap steps)",
+                select_help="Open the highlighted roadmap step",
+                back_help="Return to Dependencies",
+                status_text=self._buffer_status,
+                on_resume=refresh,
+            )
+            refresh()
+            return view
+
         def dependency_view() -> menu.MenuView:
             rows: list[_DependencyRow] = []
             prefix = self.buf.project or self.buf.path.parent.name
@@ -2864,6 +2922,9 @@ class InteractiveTaskController:
                 if result.action == "save":
                     self._save_buffer(session)
                     return
+                if result.action == "roadmap":
+                    session.push_view(roadmap_view())
+                    return
                 if result.action in {"add_prerequisite", "add_dependent"}:
                     open_picker(session, add_dependent=result.action == "add_dependent")
                     return
@@ -2894,12 +2955,13 @@ class InteractiveTaskController:
                 on_result=handle,
                 title=f"Dependencies: {task_ref()}",
                 title_right=self._file_context(),
-                instruction="Enter open · a add prerequisite · b add dependent · d remove · Esc back",
+                instruction="Enter open · a prerequisite · b dependent · d remove · r roadmap · Esc back",
                 empty_text="(task no longer available)",
                 actions={
                     "a": menu.MenuAction("add_prerequisite", "a", "Add a prerequisite"),
                     "b": menu.MenuAction("add_dependent", "b", "Add a dependent"),
                     "d": menu.MenuAction("remove", "d", "Remove the selected dependency"),
+                    "r": menu.MenuAction("roadmap", "r", "Show a work order for this task"),
                     "c-s": _SAVE_MENU_ACTION,
                     "c-_": _UNDO_MENU_ACTION,
                     "c-r": _REDO_MENU_ACTION,

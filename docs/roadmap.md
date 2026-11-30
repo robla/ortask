@@ -71,6 +71,14 @@ section 3's display and editing in `orti`, not just on the resolver. A roadmap
 is only as good as its graph, and the graph only gets recorded and corrected
 where blockers can be seen and edited. Enforcement (`t0056.4`) is not needed.
 
+**Implemented (t0061):** `ort roadmap [ID ...]` reports a single-file work
+order with text and JSON output. With no IDs it uses open, directly tagged
+`:goal:` tasks. In `orti`, press `r` in Dependencies to open the current
+task's roadmap and Enter to navigate to a step. See
+[CLI usage](ortask.md#roadmap) and [interactive usage](interactive.md#goal-roadmap-t0061).
+The staged plan below records additional proposals for CLI editing, graph
+repair, and cross-project resolution.
+
 ### Plan (Claude, revised 2026-11-26)
 
 This plan merges Gemini's and Codex's recommendations below and RobLa's

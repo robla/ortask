@@ -970,6 +970,15 @@ The numbered fallback prints the same summary block as `ort show` before
 the task context and offers read-only numbered relationship navigation.
 `ptui` shares the task UI.
 
+### Goal roadmap (t0061)
+
+Press `r` in **Deps** to see the work order for the current task. It uses
+the current buffer, including staged blocker edits. Enter on a step opens
+that task's workspace, and Esc returns through the roadmap to Dependencies.
+Cycles and unresolved IDs appear in an **Incomplete roadmap** with details.
+See [the CLI reference](ortask.md#roadmap) for multiple goals, finished
+prerequisites, and JSON output.
+
 ### Completing a blocked task (t0056.4)
 
 Shift-Right on the task list, `d` in the numbered fallback, and selecting

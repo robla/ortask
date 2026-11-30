@@ -20,6 +20,7 @@ ortask.py [--file FILE] list [--todo | --done | --all] [--root-only] [--items N]
 ortask.py [--file FILE] log [--since WHEN] [--until WHEN] [--all] [--limit N] [--day-start HH:MM] [--format FORMAT | --json]
 ortask.py open <id> [--file FILE]
 ortask.py repair [--dry-run | --fix] [--file FILE]
+ortask.py [--file FILE] roadmap [ID ...] [--all] [--format plain|json | --json]
 ortask.py show <id> [--file FILE]
 ortask.py -i | --interactive [--file FILE] [list --todo | --done | --all]
 ```
@@ -381,6 +382,38 @@ wrong. `--dry-run` fixes nothing, so any problem leaves it at 2.
 
 > This replaces the earlier behavior where bare `repair` exited 0 with problems
 > outstanding while `--dry-run` exited 2 — the same condition reported two ways.
+
+### roadmap
+
+```sh
+ort roadmap t0061
+ort roadmap t0056 t0061 --all --format json
+ort roadmap
+```
+
+Report a work order within the selected Org file. Each step gives the task
+state and the immediate tasks that need it. Shared prerequisites appear once.
+The planner visits explicit `ids(...)` prerequisites in their listed order
+and then subtasks in outline order, at every level. A single named goal
+appears last. Multiple named goals are visited in argument order, with
+prerequisites still preceding their dependents.
+
+With no IDs, use open tasks with a direct `:goal:` tag. Visit those goals by
+priority cookie and then task ID, and count open tasks outside the result.
+A parent goal's tag does not make its descendants goals.
+
+Finished prerequisites are omitted by default, along with the branches
+below them. The summary counts each omitted finished prerequisite once.
+Use `--all` to include and follow them. **Working default (Codex):** use
+explicit blockers and subtask links for the roadmap. `ORDERED` sibling
+semantics remain a separate policy choice.
+
+Unresolved or ambiguous Org IDs, unsupported blocker metadata, and cycles
+make the result incomplete. The command prints the identifiable steps and
+warnings and exits with status 2. Missing goal selectors or unreadable files
+exit with status 1. Complete reports exit with status 0. JSON output contains
+`complete`, `goals`, `steps`, `warnings`, `omitted_finished`, and
+`not_on_roadmap` (a count for the project view, null for explicit goals).
 
 ### show
 

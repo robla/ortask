@@ -1540,6 +1540,7 @@ def test_cli_subcommands_are_registered_alphabetically() -> None:
             "log",
             "open",
             "repair",
+            "roadmap",
             "show",
         ],
         "pmgr": [
@@ -1653,6 +1654,8 @@ def test_bash_show_completes_task_ids_in_the_first_argument(tmp_path: Path) -> N
     assert complete(["ort", "show", "t0001"]) == ["t0001", "t0001.1"]
     assert complete(["ort", "show", "--", "t0001."]) == ["t0001.1"]
     assert complete(["ort", "show", "t0001", ""]) == []
+    assert complete(["ort", "roadmap", "t0002", "t0001."]) == ["t0001.1"]
+    assert complete(["ort", "roadmap", "--format", ""]) == ["plain", "json"]
     assert complete(["ort", "show", ""], "env.org") == ["t0020"]
     for file_args in (
         ["--file", "selected file.org"],
@@ -1876,6 +1879,7 @@ def test_bash_completion_lists_subcommands_alphabetically() -> None:
                 "log",
                 "open",
                 "repair",
+                "roadmap",
                 "show",
             ],
         ),

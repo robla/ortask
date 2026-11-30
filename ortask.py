@@ -25,6 +25,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import orglib
+from ortask_cmds import roadmap
 from ortasklib import core
 from ortasklib.taskcreation import (
     BOOTSTRAP_TASK_FILE_NAMES,
@@ -917,6 +918,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="apply all available fixes without prompting")
     p_repair.set_defaults(dry_run=False, force=False)
 
+    roadmap.register(sub)
+
     p_show = sub.add_parser("show", help="show a single task by ID")
     p_show.add_argument("id", metavar="ID")
 
@@ -1011,7 +1014,7 @@ def main() -> int:
         "show": cmd_show,
     }
 
-    handler = dispatch.get(cmd)
+    handler = getattr(args, "func", None) or dispatch.get(cmd)
     if handler is None:
         parser.print_help()
         return 1

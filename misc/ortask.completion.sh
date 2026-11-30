@@ -11,7 +11,7 @@
 # misc/cdproj.func.sh uses.
 
 # Use the CLI's own task-file discovery and Org parsing.
-_ortask_show_ids()
+_ortask_task_ids()
 {
     local executable="$1" prefix="$2"
     shift 2
@@ -84,22 +84,19 @@ _ortask_complete()
         cword=$COMP_CWORD
     fi
 
-    local subcommands="add apply archive done help info init list log open repair show"
+    local subcommands="add apply archive done help info init list log open repair roadmap show"
     local global_opts="-i --interactive --file --help --version"
     local list_opts="--todo --done --all --root-only --items --format --json --file --help"
     local log_opts="--since --until --all --limit --day-start --format --json --file --help"
     local add_opts="--parent --file --help"
     local info_opts="--file --format --json --help"
     local repair_opts="--dry-run --force --file --help"
+    local roadmap_opts="--all --format --json --help"
     local apply_opts="--template --week --date --dry-run --file --help"
     local id_opts="--file --help"
     local done_opts="--remove-blockers --file --help"
 
     case "$prev" in
-        --format)
-            COMPREPLY=( $(compgen -W "plain json org" -- "$cur") )
-            return 0
-            ;;
         --template)
             COMPREPLY=( $(compgen -W "weekly" -- "$cur") )
             return 0
@@ -143,6 +140,15 @@ _ortask_complete()
         esac
     done
 
+    if [[ "$prev" == --format ]]; then
+        local formats="plain json org"
+        if [[ "$command" == roadmap ]]; then
+            formats="plain json"
+        fi
+        COMPREPLY=( $(compgen -W "$formats" -- "$cur") )
+        return 0
+    fi
+
     if [[ -z "$command" ]]; then
         if [[ "$cur" == -* ]]; then
             COMPREPLY=( $(compgen -W "$global_opts" -- "$cur") )
@@ -178,10 +184,15 @@ _ortask_complete()
             repair)
                 COMPREPLY=( $(compgen -W "$repair_opts" -- "$cur") )
                 ;;
+            roadmap)
+                COMPREPLY=( $(compgen -W "$roadmap_opts" -- "$cur") )
+                ;;
             *)
                 COMPREPLY=()
                 ;;
         esac
+    elif [[ "$command" == roadmap ]]; then
+        mapfile -t COMPREPLY < <(_ortask_task_ids "${words[0]}" "$cur" "${file_opts[@]}")
     elif [[ "$command" == show ]]; then
         local id_index=$((i + 1))
         if [[ "${words[id_index]}" == -- ]]; then
@@ -189,7 +200,7 @@ _ortask_complete()
         fi
         if ((cword == id_index)); then
             compopt +o default 2>/dev/null || :
-            mapfile -t COMPREPLY < <(_ortask_show_ids "${words[0]}" "$cur" "${file_opts[@]}")
+            mapfile -t COMPREPLY < <(_ortask_task_ids "${words[0]}" "$cur" "${file_opts[@]}")
         fi
     fi
 }
