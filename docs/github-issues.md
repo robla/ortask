@@ -179,6 +179,10 @@ or `Decision (RobLa): ...` bullets under each question.)*
       optionally reachable via `ort gh` if `ort-<name>` PATH dispatch is added),
       importing `ortasklib` / `orglib` / `textbuffer` rather than baking GitHub
       network logic into `ortask.py` core.
+    - Recommendation (Codex): Ship `ortask-gh` as a separate executable. Reuse
+      ortask's task-editing APIs for local writes and keep GitHub transport,
+      configuration, and sync snapshots in the extension. Revisit `ort gh` once
+      the standalone commands are working.
     - Decision (RobLa):
 
 2. **What is the mapping between a `tasks.org` file and GitHub repositories?**
@@ -191,6 +195,14 @@ or `Decision (RobLa): ...` bullets under each question.)*
       (1:1), while allowing an explicit repo list in config (or `projects.org`
       extension section per `docs/extensions.md`) and always storing the
       qualified `owner/repo#N` in `:GH_ISSUE:`.
+    - Recommendation (Codex): Use one GitHub repository per `tasks.org` in v1.
+      Default to an unambiguous GitHub origin and allow an explicit override.
+      On the first import, seed local IDs from issue numbers (`#123` → `t0123`)
+      and preserve gaps. Reserve all available matches for the batch before
+      allocating fallback IDs, treat previously used IDs (including archived
+      ones) as occupied, and show exceptions in the preview. Record `:GH_ISSUE:
+      owner/repo#123` on every linked task. Use that reference for subsequent
+      syncs and keep existing local IDs stable.
     - Decision (RobLa):
 
 3. **What sync filter governs which remote issues are pulled into `tasks.org`?**
@@ -203,6 +215,11 @@ or `Decision (RobLa): ...` bullets under each question.)*
       with query filters such as `assignee:@me` or label filters), *plus* always
       refreshing any issue IDs already linked in `tasks.org` so remote closures
       propagate locally.
+    - Recommendation (Codex): Discover open issues by default and allow
+      explicit label and assignee filters. Refresh already-linked issues
+      regardless of state or filter membership, including links held in the
+      archive. Report inaccessible issues separately and preserve their local
+      state. Make historical closed-issue discovery opt-in.
     - Decision (RobLa):
 
 4. **How should issue descriptions (`body`) and comment threads relate to Org
@@ -217,6 +234,11 @@ or `Decision (RobLa): ...` bullets under each question.)*
       description region so local Org notes are preserved), and keep comments
       read-only via `show`/`fetch` or posted explicitly via a separate `comment`
       command rather than mixing comments into the synced `body`.
+    - Recommendation (Codex): Keep the GitHub description in a dedicated region
+      that round-trips Markdown and protects Org structure. Keep local notes,
+      drawers, and subtasks outside that region. If a reversible representation
+      is unavailable, ship title and state sync first and defer body writes.
+      Leave comment sync for a follow-up.
     - Decision (RobLa):
 
 5. **How should a local `tasks.org` task opt in to being published as a new
@@ -229,6 +251,12 @@ or `Decision (RobLa): ...` bullets under each question.)*
       tag (or `:GH_REPO:` property) on the task, or an explicit `push --new <id>`
       command—and print a confirmation/dry-run plan before creating remote
       issues.
+    - Recommendation (Codex): Require `push --new <task-id>` for each new
+      issue. Show the target repository and exact outbound title, description,
+      and labels in the preview. Send only the dedicated GitHub description
+      region as the issue body. Record the returned issue reference after
+      creation. If the remote outcome is uncertain, require reconciliation
+      before retrying creation.
     - Decision (RobLa):
 
 6. **How should 3-way merge conflicts be presented and resolved?**
@@ -241,6 +269,12 @@ or `Decision (RobLa): ...` bullets under each question.)*
       writing `tasks.org`, print a clear 3-way diff (`base` / `local` /
       `remote`), and let the user resolve with `--ours`, `--theirs`, or an
       interactive per-field prompt.
+    - Recommendation (Codex): Compute the full merge plan before writing. If
+      any field conflicts, show the task ID, GitHub reference, field, and
+      base/local/remote values, then leave the task file and merge base
+      untouched. Resolve by explicit field selection and recompute the plan
+      against current inputs before applying it. Keep conflict output outside
+      the Org source.
     - Decision (RobLa):
 
 7. **Which GitHub transport and authentication mechanism should v1 use?**
@@ -254,6 +288,11 @@ or `Decision (RobLa): ...` bullets under each question.)*
       abstraction that prefers `GH_TOKEN` + `urllib` when set and falls back to
       `gh api`, or vice versa) so auth and Enterprise host config work cleanly
       without reinventing credential storage.
+    - Recommendation (Codex): Use `gh api` as the sole v1 transport and let
+      GitHub CLI manage authentication. Check authentication for the selected
+      host and distinguish authentication, permission, and rate-limit failures
+      in diagnostics. See the [GitHub CLI
+      reference](https://cli.github.com/manual/gh_help_reference).
     - Decision (RobLa):
 
 8. **Should v1 map anything beyond `state`/`state_reason` and `:tags:` (such as
@@ -265,4 +304,9 @@ or `Decision (RobLa): ...` bullets under each question.)*
     - Recommendation (Gemini): Keep v1 minimal: `title`, `state`/`state_reason`,
       `labels` ↔ `:tags:`, and `body`. Defer assignees, milestones, Projects v2
       `Status`, Issue Fields, and sub-issues/`blocked_by` to `t0060.5`.
+    - Recommendation (Codex): Sync title and state first, with opt-in label
+      mappings and description sync once it can round-trip safely. Preserve
+      local-only tags and remote labels outside the mapping. Defer priorities,
+      assignees, milestones, Projects status, Issue Fields, sub-issues, and
+      dependencies to follow-up work.
     - Decision (RobLa):
