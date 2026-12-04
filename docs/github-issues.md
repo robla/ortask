@@ -218,15 +218,59 @@ their issue-level behavior for sparse batches.
 
     - Updates `base.json` on success.
 
+## Prerequisites for two-way sync
+
+RobLa filed two native features for `ort` and `orti` that block `t0060` and
+`t0060.5`. Both should work for local tasks and account for imported data.
+
+- **`t0062` — Add native task attribution metadata to ort and orti.**
+  Keep authors and timestamps with the task.
+- **`t0063` — Add native task comments with attribution to ort and orti.**
+  Keep comment text, authors, timestamps, and stable source references with
+  the task.
+
+**Recommendation (Codex):** Store issue attribution in the task's property
+drawer and comments as plain child headings under a comments heading, with
+a property drawer per comment. For GitHub imports, retain the login and UTC
+timestamps and use the GitHub comment ID to match updates to existing
+comments. The native tasks will define the storage format.
+
+**Additional recommendations (Codex):**
+
+- **Shared description and local notes.** Give the linked task a description
+  that round-trips GitHub Markdown and a separate place for Org-only notes.
+  Show both in `ort` and `orti`. Only the shared description is eligible for
+  publication.
+- **Visible issue link.** Show the linked repository and issue number in the
+  task view. Detect duplicate links before syncing. Retain the association
+  through archiving so a reopened issue can be matched to its existing task.
+- **Per-task preview and conflict resolution.** Show incoming and outgoing
+  changes by field. For conflicts, show the base, local, and GitHub values and
+  let the user select or edit the result. Start with the CLI preview and reuse
+  its change plan for a later `orti` view.
+- **Safe application and retries.** Protect unsaved `orti` edits when a pull
+  updates the task file. Check remote freshness before a push and record
+  results per issue so a retry after a partial batch can resume from the
+  completed work.
+
 ## Implementation sequence
 
-**Recommendation (Codex):** Implement import first, then single-issue sync,
-then sparse batch sync. The remaining design questions are below.
+**Recommendation (Codex):** After the initial import, implement native
+attribution and comments and extend import to use them. Start write-capable
+sync with title and state on a single linked issue. Enable description writes
+once the shared description round-trips safely. Stage labels, comment posting,
+and batch writes as later work.
 
 - **`t0060.2` — Create a new tasks.org from GitHub Issues**
 
     - Add the GitHub transport, issue selection, initial ID mapping and
       preview, link properties, and initial sync snapshots.
+
+- **`t0060.5` — Import GitHub issue attribution and comments into the native Org format**
+
+    - After `t0062` and `t0063`, map issue attribution and comments into the
+      native format for reading. Keep imported descriptions, comments, and
+      local notes distinct.
 
 - **`t0060.3` — Pull and push a single linked GitHub issue**
 
@@ -239,9 +283,9 @@ then sparse batch sync. The remaining design questions are below.
     - Share discovery filters with import, refresh linked issues, and apply
       pull and push to the configured set. Report sync status for that set.
 
-Explicit publication and optional metadata and graph interoperability remain
-follow-up scope. The latter includes comments, sub-issues, dependency mapping,
-and GitHub Projects fields.
+Explicit publication, posting comments, and optional metadata and graph
+interoperability remain follow-up scope. The latter includes sub-issues,
+dependency mapping, and GitHub Projects fields.
 
 ## Open questions
 
