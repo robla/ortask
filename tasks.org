@@ -1064,6 +1064,9 @@ See docs/report.md for more
 ** TODO t0059 Add a machine-friendly output format to pmgr report
 See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
 ** TODO t0060 Implement git-like two-way sync with GitHub Issues
+:PROPERTIES:
+:BLOCKER: ids(ortask-t0062 ortask-t0063)
+:END:
 See =docs/github-issues.md= for the design, implementation sequence, and open questions.
 *** TODO t0060.1 Finalize specification for basic GitHub Issues interoperability
 *** DONE t0060.2 Create a new tasks.org from GitHub Issues
@@ -1078,6 +1081,14 @@ See [[file:docs/github-issues.md][docs/github-issues.md]].
 Use configured discovery filters for import and batch pull. Refresh linked
 issues in scope, push only pending changes to that set, and report sync
 status. See [[file:docs/github-issues.md][docs/github-issues.md]].
+*** TODO t0060.5 Import GitHub issue attribution and comments into the native Org format
+:PROPERTIES:
+:BLOCKER: ids(ortask-t0062 ortask-t0063)
+:END:
+Extend =ort import= to map issue authors and timestamps into native task
+attribution and import issue comments with their own attribution and stable
+GitHub comment references. Preserve the distinction between issue
+descriptions, imported comments, and local notes.
 ** DONE t0061 Trace and report a roadmap from an end-goal task
 Given an end-goal task, follow its explicit prerequisites recursively and
 report one valid work order with each prerequisite before its dependents and
@@ -1102,3 +1113,20 @@ editing and ready-task filtering in both ort and orti (reusing t0016.5.1's
 direct OrgBuffer model without reintroducing More…); then ship single-goal
 "ort trace <id>" and an orti trace view before project-wide :goal: markers or
 cross-file resolution.
+
+** TODO t0062 Add native task attribution metadata to ort and orti
+:PROPERTIES:
+:ID: ortask-t0062
+:END:
+Define how attribution is stored in Org tasks and expose it in =ort= and
+=orti=. Support authors and timestamps for locally created tasks and for
+imported tasks. Keep GitHub import in mind when designing the native fields.
+
+** TODO t0063 Add native task comments with attribution to ort and orti
+:PROPERTIES:
+:ID: ortask-t0063
+:END:
+Define how comments are stored with a task and support reading and adding
+attributed comments in =ort= and =orti=. Keep comment text distinct from the
+task description. Account for authors, timestamps, and stable source
+references when designing for future GitHub comment import.
