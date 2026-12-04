@@ -2,9 +2,8 @@
 
 **Status: proposed (`t0060` filed; `t0060.1` open to finalize this specification).**
 
-This document captures an initial design analysis for a git-like (`fetch`,
-`merge`, `pull`, `push`, `status`) interface synchronizing `ortask` tasks with
-GitHub Issues, along with open questions to resolve before implementation.
+This document proposes git-like sync commands on `ort` for synchronizing
+`tasks.org` with GitHub Issues. GitHub is the upstream in scope for v1.
 
 ## GitHub Issues Data Model & Customizability
 
@@ -72,6 +71,26 @@ remote-tracking branch model solves this with a **3-way merge** over three
 snapshots: **Base** (at last sync), **Local** (`tasks.org`), and **Remote**
 (cached from GitHub).
 
+### CLI and upstream interface
+
+**RobLa's current preference:** Route `fetch`, `merge`, `pull`, and `push`
+through `ort`, with a convention for talking to an upstream. Keep v1 focused
+on GitHub. The module names below are tentative.
+
+**Recommendation (Codex):** Start with two modules and one configured upstream
+per task file.
+
+- `ortasklib/upstreams.py` defines the issue records and operations the sync
+  commands need, starting with fetching issues, creating issues, and updating
+  changed fields. Test the sync commands with a fake upstream.
+- `ortasklib/upstream_github.py` calls `gh api`, handles pagination and
+  GitHub issue references, and translates GitHub fields to and from the
+  shared records.
+
+The sync commands own the three-way merge, local ID allocation, and Org edits.
+Select GitHub directly in v1. Revisit the shared interface if a second upstream
+is implemented.
+
 ### Storage and identity boundaries
 
 - **In `tasks.org` (human-visible identity):** Link synced tasks using standard
@@ -81,11 +100,20 @@ snapshots: **Base** (at last sync), **Local** (`tasks.org`), and **Remote**
 - **In `$XDG_STATE_HOME/ortask/ext/gh/<repo>/` (machine sync state):** Store
   `remote.json` (last fetched snapshot), `base.json` (last synced snapshot),
   and HTTP `ETag` / `since` cursors. Keeping sync snapshots out of `tasks.org`
-  avoids noisy diffs in the Org file (consistent with `docs/extensions.md`).
+  avoids noisy diffs in the Org file. The state directory is provisional.
+
+**RobLa's preference for import:** Align local task numbers with GitHub issue
+numbers where possible on the first import.
+
+**Recommendation (Codex):** For the initial import from one repository, map
+`#123` to `t0123` when that ID is available. Preserve gaps and reserve all
+available matches in the batch before assigning fallback IDs. Treat previously
+used IDs, including archived ones, as occupied and show fallback assignments in
+the import preview. Match future syncs by `:GH_ISSUE:` and keep local IDs stable.
 
 ### Command surface
 
-1. **`fetch`** *(read-only against `tasks.org`)*
+1. **`ort fetch`** *(read-only against `tasks.org`)*
 
     - Queries GitHub for issues matching the configured sync scope (using
       `If-None-Match` / `since` to minimize API cost) plus any already-linked
@@ -95,12 +123,14 @@ snapshots: **Base** (at last sync), **Local** (`tasks.org`), and **Remote**
     - Updates `remote.json` and prints a concise summary of remote changes
       (e.g., `#42 closed (not_planned)`, `#45 opened`, `#12 title updated`).
 
-2. **`status` / `diff`**
+2. **`ort status`** *(Recommendation (Codex))*
 
     - Compares `local` vs. `base` (unpushed local edits) and `remote` vs. `base`
       (unmerged remote edits), analogous to `git status -sb`.
+    - Shows the configured upstream. The separate `diff` command is still
+      an option.
 
-3. **`merge`** (and **`pull`** = `fetch` + `merge`)
+3. **`ort merge`** (and **`ort pull`** = `ort fetch` + `ort merge`)
 
     - Performs a **field-level 3-way merge** (`title`, `state`/`state_reason`,
       `labels` ↔ `:tags:`, `body`, etc.) for each linked issue:
@@ -119,7 +149,7 @@ snapshots: **Base** (at last sync), **Local** (`tasks.org`), and **Remote**
       via explicit `--ours` / `--theirs` / interactive prompt) rather than
       silently writing conflict markers into `tasks.org`.
 
-4. **`push`**
+4. **`ort push`**
 
     - **Non-fast-forward guard:** Verify that `remote` has not diverged from
       `base` for any issue being pushed (checking live `updated_at` / `ETag` if
@@ -167,22 +197,19 @@ design below, the remaining work naturally splits into:
 *(Conventions: RobLa and assisting models may add `Recommendation (<Name>): ...`
 or `Decision (RobLa): ...` bullets under each question.)*
 
-1. **Where should this live: an external extension (`ortask-gh` / separate repo),
-   an `ort gh ...` subcommand, or `ort-<name>` PATH dispatch?**
+1. **How should the sync commands and GitHub-specific code be organized?**
 
-    - Context: `docs/extensions.md` states that `ortask` core does not run
-      extension code and keeps network/service integrations outside core, while
-      `ort <name>` → `ort-<name>` dispatch was left as an open option. Keeping it
-      as an extension using `ortasklib` / `textbuffer` keeps `ortask.py` local
-      and offline-only.
+    - Context: `docs/extensions.md` describes independently invoked
+      extensions and leaves `ort <name>` → `ort-<name>` dispatch open.
     - Recommendation (Gemini): Build it as an extension command (`ortask-gh`,
       optionally reachable via `ort gh` if `ort-<name>` PATH dispatch is added),
       importing `ortasklib` / `orglib` / `textbuffer` rather than baking GitHub
       network logic into `ortask.py` core.
-    - Recommendation (Codex): Ship `ortask-gh` as a separate executable. Reuse
-      ortask's task-editing APIs for local writes and keep GitHub transport,
-      configuration, and sync snapshots in the extension. Revisit `ort gh` once
-      the standalone commands are working.
+    - Current preference (RobLa): Put the verbs directly on `ort` and route
+      them through core. Keep the design focused on GitHub and consider a small
+      upstream interface.
+    - Recommendation (Codex, revised): Use the module split above. Reconcile
+      the extension guidance in `docs/extensions.md` when finalizing this design.
     - Decision (RobLa):
 
 2. **What is the mapping between a `tasks.org` file and GitHub repositories?**
@@ -197,12 +224,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       qualified `owner/repo#N` in `:GH_ISSUE:`.
     - Recommendation (Codex): Use one GitHub repository per `tasks.org` in v1.
       Default to an unambiguous GitHub origin and allow an explicit override.
-      On the first import, seed local IDs from issue numbers (`#123` → `t0123`)
-      and preserve gaps. Reserve all available matches for the batch before
-      allocating fallback IDs, treat previously used IDs (including archived
-      ones) as occupied, and show exceptions in the preview. Record `:GH_ISSUE:
-      owner/repo#123` on every linked task. Use that reference for subsequent
-      syncs and keep existing local IDs stable.
+      Follow the initial-import ID allocation and stable link rules under
+      “Storage and identity boundaries.”
     - Decision (RobLa):
 
 3. **What sync filter governs which remote issues are pulled into `tasks.org`?**
