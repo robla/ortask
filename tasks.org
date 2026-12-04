@@ -1066,7 +1066,7 @@ See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
 ** TODO t0060 Implement git-like two-way sync with GitHub Issues
 See =docs/github-issues.md= for the design, implementation sequence, and open questions.
 *** TODO t0060.1 Finalize specification for basic GitHub Issues interoperability
-*** TODO t0060.2 Create a new tasks.org from GitHub Issues
+*** DONE t0060.2 Create a new tasks.org from GitHub Issues
 Implement =ort import= to preview and create a new task file from selected
 issues. Align IDs where available, record issue links, and initialize sync
 snapshots. See [[file:docs/github-issues.md][docs/github-issues.md]].

@@ -84,7 +84,7 @@ per task file.
 - `ortasklib/upstreams.py` defines the issue records and operations the sync
   commands need, starting with fetching issues, creating issues, and updating
   changed fields. Test the sync commands with a fake upstream.
-- `ortasklib/upstream_github.py` calls `gh api`, handles pagination and
+- `ortasklib/upstream_github.py` handles GitHub API requests, pagination and
   GitHub issue references, and translates GitHub fields to and from the
   shared records.
 
@@ -122,6 +122,17 @@ tracker.
 filter, preview the issue-to-task mapping, and require a new destination file.
 Record each imported issue's link and initialize its sync base from the same
 snapshot so later pulls and pushes can detect changes on either side.
+
+Run `ort import --dry-run` from a clone to preview, then `ort import` to
+create `tasks.org` at the worktree root. The command discovers a GitHub
+remote or accepts an explicit repository. It defaults to open issues and
+supports `--state`, `--label`, and `--assignee` filters. It stores
+descriptions as Org fixed-width text.
+
+The initial remote and merge base share a JSON snapshot in
+`$XDG_STATE_HOME/ortask/imports/` (default `~/.local/state/ortask/imports/`).
+The `#+ORTASK_IMPORT_BASE:` keyword in the task file identifies that snapshot
+by its SHA-256 digest. A preview writes neither file.
 
 Reserve `ort export` for writing a standalone file if a use case emerges.
 Publishing a task to GitHub belongs to `ort push --new <task-id>`.
@@ -351,11 +362,10 @@ or `Decision (RobLa): ...` bullets under each question.)*
       abstraction that prefers `GH_TOKEN` + `urllib` when set and falls back to
       `gh api`, or vice versa) so auth and Enterprise host config work cleanly
       without reinventing credential storage.
-    - Recommendation (Codex): Use `gh api` as the sole v1 transport and let
-      GitHub CLI manage authentication. Check authentication for the selected
-      host and distinguish authentication, permission, and rate-limit failures
-      in diagnostics. See the [GitHub CLI
-      reference](https://cli.github.com/manual/gh_help_reference).
+    - Recommendation (Codex, revised): Use the public GitHub REST API directly
+      for the initial read-only import so it works without `gh`. For
+      authenticated sync, consider `gh api` to reuse GitHub CLI authentication.
+      See the [GitHub CLI reference](https://cli.github.com/manual/gh_help_reference).
     - Decision (RobLa):
 
 8. **Should v1 map anything beyond `state`/`state_reason` and `:tags:` (such as

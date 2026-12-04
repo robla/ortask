@@ -14,6 +14,7 @@ ortask.py apply [--template NAME] [--week WEEK] [--date YYYY-MM-DD] [--dry-run] 
 ortask.py archive [<id>] [--file FILE]
 ortask.py done [--remove-blockers] <id> [--file FILE]
 ortask.py help
+ortask.py [--file FILE] import [REPOSITORY] [--dry-run] [--state all|closed|open] [--label LABEL] [--assignee LOGIN]
 ortask.py [--file FILE] info [--file | --format FORMAT | --json]
 ortask.py [--file FILE] init
 ortask.py [--file FILE] list [--todo | --done | --all] [--root-only] [--items N] [--format FORMAT | --json]
@@ -155,6 +156,35 @@ note.
 
 Print the top-level command help. Bare `ortask.py` still defaults to `list`;
 use `ortask.py help` or `ortask.py --help` to display the command inventory.
+
+### import
+
+From a Git checkout with a public GitHub remote:
+
+```sh
+ort import --dry-run
+ort import
+```
+
+The command prefers a GitHub `origin` and otherwise uses the sole GitHub
+repository among the fetch remotes. Specify `owner/repo` or a GitHub repository
+or issues URL to select a source explicitly.
+
+```sh
+ort --file github.task.org import https://github.com/electorama/awt/issues --state all
+```
+
+The default destination is `tasks.org` at the Git worktree root, or in the
+current directory outside Git. Override it with `--file` or `ORTASK_FILE`.
+The destination must be new. By default, import selects open issues. Use
+`--state` for closed issues, repeat `--label` to require multiple labels, or
+pass `--assignee LOGIN` to filter by assignee. Pull requests are skipped.
+
+The command shows the issue-to-task mapping and preserves issue numbers where
+the local ID is available. It stores GitHub links in the task properties and
+descriptions as literal text. The API access is read-only and requires no
+`gh` installation for public repositories. See
+[GitHub issue sync](github-issues.md#initial-import) for snapshot storage.
 
 ### info
 
@@ -464,10 +494,9 @@ is tracked in `t0056.4`.
     6. Exactly one generic `*.org` in the original current directory only
 
     Ambiguous tiers produce an error instead of silently choosing
-    alphabetically. `init` is the exception to automatic discovery: absent an
-    explicit or environment override, it uses `./tasks.org` directly. `log
-    --all` is the other exception and needs no task file because it reads the
-    registry-wide activity stream.
+    alphabetically. `import` and `init` choose their output paths without
+    existing-file discovery. `log --all` needs no task file because it reads
+    the registry-wide activity stream.
 
 **-i, --interactive**
 :   Open the shared `taskui` task menu for the resolved local Org file instead of
@@ -570,7 +599,7 @@ filtering with `--state` or `--root-only`).
 
 ## FILE MODIFICATION
 
-Write operations (`add`, `apply`, `archive`, `done`, `init`, `open`,
+Write operations (`add`, `apply`, `archive`, `done`, `import`, `init`, `open`,
 `repair --fix`)
 follow these rules:
 
@@ -580,6 +609,8 @@ follow these rules:
 - For state changes, only the matched heading line is rewritten.
 - For `add`, the new heading is appended at the end of the task subtree
   (or after the last sibling under the parent for subtasks).
+- For `import`, the task file is created exclusively after the initial
+  snapshot is written.
 - For `init`, a missing file is created exclusively; only an existing empty
   dedicated task file may be replaced.
 - For `archive`, complete subtrees move to the adjacent `.org_archive` file;

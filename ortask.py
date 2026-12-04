@@ -25,7 +25,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import orglib
-from ortask_cmds import roadmap
+from ortask_cmds import import_issues, roadmap
 from ortasklib import core
 from ortasklib.taskcreation import (
     BOOTSTRAP_TASK_FILE_NAMES,
@@ -860,6 +860,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("help", help="show this help message")
 
+    import_issues.register(sub)
+
     p_info = sub.add_parser(
         "info", help="report task file metadata and database status"
     )
@@ -935,6 +937,9 @@ def main() -> int:
         return 0
 
     cmd = args.command or "list"
+
+    if cmd == "import":
+        return args.func(args)
 
     if cmd == "init" and args.interactive:
         print("init: --interactive is not supported", file=sys.stderr)

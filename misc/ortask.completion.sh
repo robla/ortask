@@ -84,12 +84,13 @@ _ortask_complete()
         cword=$COMP_CWORD
     fi
 
-    local subcommands="add apply archive done help info init list log open repair roadmap show"
+    local subcommands="add apply archive done help import info init list log open repair roadmap show"
     local global_opts="-i --interactive --file --help --version"
     local list_opts="--todo --done --all --root-only --items --format --json --file --help"
     local log_opts="--since --until --all --limit --day-start --format --json --file --help"
     local add_opts="--parent --file --help"
     local info_opts="--file --format --json --help"
+    local import_opts="--assignee --dry-run --label --state --help"
     local repair_opts="--dry-run --force --file --help"
     local roadmap_opts="--all --format --json --help"
     local apply_opts="--template --week --date --dry-run --file --help"
@@ -106,6 +107,11 @@ _ortask_complete()
             return 0
             ;;
         --items|--parent|--week|--date|--since|--until|--limit|--day-start)
+            return 0
+            ;;
+        --state)
+            [[ " ${words[*]} " == *" import "* ]] &&
+                COMPREPLY=( $(compgen -W "all closed open" -- "$cur") )
             return 0
             ;;
     esac
@@ -171,6 +177,9 @@ _ortask_complete()
                 ;;
             done)
                 COMPREPLY=( $(compgen -W "$done_opts" -- "$cur") )
+                ;;
+            import)
+                COMPREPLY=( $(compgen -W "$import_opts" -- "$cur") )
                 ;;
             info)
                 COMPREPLY=( $(compgen -W "$info_opts" -- "$cur") )
