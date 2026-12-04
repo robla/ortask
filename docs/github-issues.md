@@ -2,8 +2,9 @@
 
 **Status: proposed (`t0060` filed; `t0060.1` open to finalize this specification).**
 
-This document proposes git-like sync commands on `ort` for synchronizing
-`tasks.org` with GitHub Issues. GitHub is the upstream in scope for v1.
+This document proposes commands on `ort` to create a `tasks.org` from GitHub
+Issues and then synchronize individual issues or a configured set. GitHub is
+the upstream in scope for v1.
 
 ## GitHub Issues Data Model & Customizability
 
@@ -111,6 +112,45 @@ available matches in the batch before assigning fallback IDs. Treat previously
 used IDs, including archived ones, as occupied and show fallback assignments in
 the import preview. Match future syncs by `:GH_ISSUE:` and keep local IDs stable.
 
+### Initial import
+
+**RobLa's first milestone:** Create a new `tasks.org` from an upstream issue
+tracker.
+
+**Recommendation (Codex):** Call the command `ort import`, for example
+`ort import https://github.com/owner/repo`. Apply the configured discovery
+filter, preview the issue-to-task mapping, and require a new destination file.
+Record each imported issue's link and initialize its sync base from the same
+snapshot so later pulls and pushes can detect changes on either side.
+
+Reserve `ort export` for writing a standalone file if a use case emerges.
+Publishing a task to GitHub belongs to `ort push --new <task-id>`.
+
+### Single-issue and sparse sync
+
+**RobLa's requirements:** A user can pull or push an individual issue. Users
+also need sparse sync for issues relevant to their local task file.
+
+**Recommendation (Codex):** Use the same verbs for both scopes.
+
+| Invocation | Scope |
+|---|---|
+| `ort pull t0123` | Fetch and merge only the issue linked to `t0123`. |
+| `ort push t0123` | Check and update only the issue linked to `t0123`. |
+| `ort pull` | Refresh linked issues in scope and discover new issues matching the configured filter. |
+| `ort push` | Push pending changes to linked issues in scope. |
+
+Resolve an explicit task ID through its `:GH_ISSUE:` reference and address
+that issue directly. Update only that issue's cached snapshot or merge base
+as appropriate. An unlinked task requires explicit publication via
+`ort push --new <task-id>`.
+
+Use the same discovery filter for initial import and batch pull. A linked
+issue stays eligible for sync after it closes or stops matching the filter,
+for example after reassignment. Let users explicitly exclude linked issues
+from batch sync. Build single-issue pull and push after import, then reuse
+their issue-level behavior for sparse batches.
+
 ### Command surface
 
 1. **`ort fetch`** *(read-only against `tasks.org`)*
@@ -167,30 +207,30 @@ the import preview. Match future syncs by `:GH_ISSUE:` and keep local IDs stable
 
     - Updates `base.json` on success.
 
-## Candidate Follow-Up Subtasks (Proposed, Not Yet Filed)
+## Implementation sequence
 
-Only `t0060.1` is filed in `tasks.org` so far. Once `t0060.1` resolves the
-design below, the remaining work naturally splits into:
+**Recommendation (Codex):** Implement import first, then single-issue sync,
+then sparse batch sync. The remaining design questions are below.
 
-- **`t0060.2` (proposed): Implement read-only GitHub client, `fetch`, and `status`**
+- **Create a new tasks.org from GitHub Issues**
 
-    - Auth/transport adapter, PR filtering, `$XDG_STATE_HOME` snapshot cache,
-      ETag/`since` incremental fetch, and `status`/`diff` reporting.
+    - Add the GitHub transport, issue selection, initial ID mapping and
+      preview, link properties, and initial sync snapshots.
 
-- **`t0060.3` (proposed): Implement 3-way `merge` and `pull` into `tasks.org`**
+- **Pull and push a single linked GitHub issue**
 
-    - Field-level 3-way merge, new-issue heading insertion, surgical property and
-      heading/body updates, `--dry-run`, and conflict handling.
+    - Read the linked issue directly, merge with its own base, check remote
+      freshness before pushing, and constrain writes to the selected issue
+      and task.
 
-- **`t0060.4` (proposed): Implement `push` with non-fast-forward protection**
+- **Synchronize a sparse set of GitHub issues**
 
-    - Remote freshness check, `PATCH` updates for linked tasks, opt-in `POST`
-      issue creation with `:GH_ISSUE:` writeback, and `--dry-run`.
+    - Share discovery filters with import, refresh linked issues, and apply
+      pull and push to the configured set. Report sync status for that set.
 
-- **`t0060.5` (proposed): Optional metadata & graph interoperability**
-
-    - Comments workflow, GitHub sub-issues ↔ subtasks, `blocked_by` ↔ `:BLOCKER:`,
-      or optional GitHub Projects `Status` / Issue Fields mapping (if desired).
+Explicit publication and optional metadata and graph interoperability remain
+follow-up scope. The latter includes comments, sub-issues, dependency mapping,
+and GitHub Projects fields.
 
 ## Open questions
 
@@ -326,7 +366,7 @@ or `Decision (RobLa): ...` bullets under each question.)*
       `Priority` Issue Fields—none of which exist consistently across repos.
     - Recommendation (Gemini): Keep v1 minimal: `title`, `state`/`state_reason`,
       `labels` ↔ `:tags:`, and `body`. Defer assignees, milestones, Projects v2
-      `Status`, Issue Fields, and sub-issues/`blocked_by` to `t0060.5`.
+      `Status`, Issue Fields, and sub-issues/`blocked_by` to follow-up work.
     - Recommendation (Codex): Sync title and state first, with opt-in label
       mappings and description sync once it can round-trip safely. Preserve
       local-only tags and remote labels outside the mapping. Defer priorities,
