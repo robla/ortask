@@ -23,8 +23,8 @@ def register(subparsers) -> None:
     parser.add_argument("--assignee", help="import only issues for this GitHub login")
     parser.add_argument("--dry-run", action="store_true", help="show the mapping without writing")
     parser.add_argument("--label", action="append", default=[], help="require a label (repeatable)")
-    parser.add_argument("--state", choices=("all", "closed", "open"), default="open",
-                        help="upstream issue state (default: open)")
+    parser.add_argument("--state", choices=("all", "closed", "open"), default="all",
+                        help="upstream issue state (default: all)")
     parser.set_defaults(func=run_import)
 
 

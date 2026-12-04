@@ -125,9 +125,9 @@ snapshot so later pulls and pushes can detect changes on either side.
 
 Run `ort import --dry-run` from a clone to preview, then `ort import` to
 create `tasks.org` at the worktree root. The command discovers a GitHub
-remote or accepts an explicit repository. It defaults to open issues and
-supports `--state`, `--label`, and `--assignee` filters. It stores
-descriptions as Org fixed-width text.
+remote or accepts an explicit repository. It defaults to importing open and
+closed issues and supports `--state`, `--label`, and `--assignee` filters.
+It stores descriptions as Org fixed-width text.
 
 The initial remote and merge base share a JSON snapshot in
 `$XDG_STATE_HOME/ortask/imports/` (default `~/.local/state/ortask/imports/`).
@@ -289,12 +289,13 @@ or `Decision (RobLa): ...` bullets under each question.)*
       with query filters such as `assignee:@me` or label filters), *plus* always
       refreshing any issue IDs already linked in `tasks.org` so remote closures
       propagate locally.
-    - Recommendation (Codex): Discover open issues by default and allow
-      explicit label and assignee filters. Refresh already-linked issues
+    - Decision (RobLa): Include open and closed issues by default in the initial
+      import.
+    - Recommendation (Codex): For subsequent batch pulls, discover open issues
+      by default and allow explicit label and assignee filters. Refresh already-linked issues
       regardless of state or filter membership, including links held in the
       archive. Report inaccessible issues separately and preserve their local
       state. Make historical closed-issue discovery opt-in.
-    - Decision (RobLa):
 
 4. **How should issue descriptions (`body`) and comment threads relate to Org
    task bodies?**

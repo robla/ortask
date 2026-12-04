@@ -171,13 +171,14 @@ repository among the fetch remotes. Specify `owner/repo` or a GitHub repository
 or issues URL to select a source explicitly.
 
 ```sh
-ort --file github.task.org import https://github.com/electorama/awt/issues --state all
+ort --file github.task.org import https://github.com/electorama/awt/issues --state open
 ```
 
 The default destination is `tasks.org` at the Git worktree root, or in the
 current directory outside Git. Override it with `--file` or `ORTASK_FILE`.
-The destination must be new. By default, import selects open issues. Use
-`--state` for closed issues, repeat `--label` to require multiple labels, or
+The destination must be new. By default, import includes open and closed issues.
+Use `--state open` or `--state closed` to limit the import by state. Repeat
+`--label` to require multiple labels, or
 pass `--assignee LOGIN` to filter by assignee. Pull requests are skipped.
 
 The command shows the issue-to-task mapping and preserves issue numbers where

@@ -71,7 +71,7 @@ def test_import_from_github_remote(project, monkeypatch, capsys):
         ], '<https://api.github.com/repositories/12/issues?page=2>; rel="next"')
 
     monkeypatch.setattr(upstream_github, "urlopen", request)
-    argv = ["ortask.py", "import", "--state", "all", "--label", "needs review", "--assignee", "robla"]
+    argv = ["ortask.py", "import", "--label", "needs review", "--assignee", "robla"]
     monkeypatch.setattr(sys, "argv", [*argv, "--dry-run"])
     assert ortask.main() == 0
     assert "#6 → t0002" in capsys.readouterr().out
