@@ -19,12 +19,13 @@ arbitrary workflow states like `IN_REVIEW` or `QA`:
 
 - **`state`** is strictly **`open`** or **`closed`**.
 - **`state_reason`** refines transitions and closure cause:
-  - `completed` — fixed or finished (`closed`)
-  - `not_planned` — won't fix / out of scope (`closed`)
-  - `duplicate` — duplicate of another issue, optionally linked via
-    `duplicate_issue_id` (`closed`)
-  - `reopened` — previously closed and reopened (`open`)
-  - `null` — newly opened (`open`)
+
+    - `completed` — fixed or finished (`closed`)
+    - `not_planned` — won't fix / out of scope (`closed`)
+    - `duplicate` — duplicate of another issue, optionally linked via
+      `duplicate_issue_id` (`closed`)
+    - `reopened` — previously closed and reopened (`open`)
+    - `null` — newly opened (`open`)
 
 This maps cleanly onto `ortask`'s standard keywords:
 
@@ -85,48 +86,56 @@ snapshots: **Base** (at last sync), **Local** (`tasks.org`), and **Remote**
 ### Command surface
 
 1. **`fetch`** *(read-only against `tasks.org`)*
-   - Queries GitHub for issues matching the configured sync scope (using
-     `If-None-Match` / `since` to minimize API cost) plus any already-linked
-     issues.
-   - Filters out Pull Requests (GitHub's REST `/issues` endpoint returns PRs
-     with a `pull_request` object).
-   - Updates `remote.json` and prints a concise summary of remote changes
-     (e.g., `#42 closed (not_planned)`, `#45 opened`, `#12 title updated`).
+
+    - Queries GitHub for issues matching the configured sync scope (using
+      `If-None-Match` / `since` to minimize API cost) plus any already-linked
+      issues.
+    - Filters out Pull Requests (GitHub's REST `/issues` endpoint returns PRs
+      with a `pull_request` object).
+    - Updates `remote.json` and prints a concise summary of remote changes
+      (e.g., `#42 closed (not_planned)`, `#45 opened`, `#12 title updated`).
 
 2. **`status` / `diff`**
-   - Compares `local` vs. `base` (unpushed local edits) and `remote` vs. `base`
-     (unmerged remote edits), analogous to `git status -sb`.
+
+    - Compares `local` vs. `base` (unpushed local edits) and `remote` vs. `base`
+      (unmerged remote edits), analogous to `git status -sb`.
 
 3. **`merge`** (and **`pull`** = `fetch` + `merge`)
-   - Performs a **field-level 3-way merge** (`title`, `state`/`state_reason`,
-     `labels` ↔ `:tags:`, `body`, etc.) for each linked issue:
-     - Unchanged on both sides, or changed identically → no-op.
-     - Changed on **remote only** → fast-forward locally using surgical
-       Org-preserving edits (`ortasklib` / `textbuffer`).
-     - Changed on **local only** → keep local edit pending for `push`.
-     - Changed differently on **both sides** → **conflict**.
-   - **New remote issues:** Create new `TODO` headings under `* Tasks` (or a
-     configured target subtree) with `:GH_ISSUE:` recorded.
-   - Updates `base.json` for fields now matching `remote.json`.
-   - **Recommendation (Gemini):** Support `--dry-run` everywhere, and default to
-     refusing a conflicting merge with a clear field-level diff (or resolving
-     via explicit `--ours` / `--theirs` / interactive prompt) rather than
-     silently writing conflict markers into `tasks.org`.
+
+    - Performs a **field-level 3-way merge** (`title`, `state`/`state_reason`,
+      `labels` ↔ `:tags:`, `body`, etc.) for each linked issue:
+
+        - Unchanged on both sides, or changed identically → no-op.
+        - Changed on **remote only** → fast-forward locally using surgical
+          Org-preserving edits (`ortasklib` / `textbuffer`).
+        - Changed on **local only** → keep local edit pending for `push`.
+        - Changed differently on **both sides** → **conflict**.
+
+    - **New remote issues:** Create new `TODO` headings under `* Tasks` (or a
+      configured target subtree) with `:GH_ISSUE:` recorded.
+    - Updates `base.json` for fields now matching `remote.json`.
+    - **Recommendation (Gemini):** Support `--dry-run` everywhere, and default to
+      refusing a conflicting merge with a clear field-level diff (or resolving
+      via explicit `--ours` / `--theirs` / interactive prompt) rather than
+      silently writing conflict markers into `tasks.org`.
 
 4. **`push`**
-   - **Non-fast-forward guard:** Verify that `remote` has not diverged from
-     `base` for any issue being pushed (checking live `updated_at` / `ETag` if
-     needed). If remote changed, refuse and instruct the user to `pull` first
-     (unless `--force`).
-   - Compute `local` vs. `base` diffs and apply:
-     - **Linked issues:** `PATCH` only the modified fields (`title`, `body`,
-       `state`, `state_reason`, `labels`).
-     - **Unlinked local tasks:** **Recommendation (Gemini):** Never
-       auto-publish every local task in `tasks.org` on `push`. Require explicit
-       opt-in (such as a `:gh:` tag, a dedicated subtree, or `push --new <id>`)
-       before `POST`ing a new issue and writing `:GH_ISSUE:` back into the
-       task's `:PROPERTIES:` drawer.
-   - Updates `base.json` on success.
+
+    - **Non-fast-forward guard:** Verify that `remote` has not diverged from
+      `base` for any issue being pushed (checking live `updated_at` / `ETag` if
+      needed). If remote changed, refuse and instruct the user to `pull` first
+      (unless `--force`).
+    - Compute `local` vs. `base` diffs and apply:
+
+        - **Linked issues:** `PATCH` only the modified fields (`title`, `body`,
+          `state`, `state_reason`, `labels`).
+        - **Unlinked local tasks:** **Recommendation (Gemini):** Never
+          auto-publish every local task in `tasks.org` on `push`. Require explicit
+          opt-in (such as a `:gh:` tag, a dedicated subtree, or `push --new <id>`)
+          before `POST`ing a new issue and writing `:GH_ISSUE:` back into the
+          task's `:PROPERTIES:` drawer.
+
+    - Updates `base.json` on success.
 
 ## Candidate Follow-Up Subtasks (Proposed, Not Yet Filed)
 
@@ -134,17 +143,24 @@ Only `t0060.1` is filed in `tasks.org` so far. Once `t0060.1` resolves the
 design below, the remaining work naturally splits into:
 
 - **`t0060.2` (proposed): Implement read-only GitHub client, `fetch`, and `status`**
-  - Auth/transport adapter, PR filtering, `$XDG_STATE_HOME` snapshot cache,
-    ETag/`since` incremental fetch, and `status`/`diff` reporting.
+
+    - Auth/transport adapter, PR filtering, `$XDG_STATE_HOME` snapshot cache,
+      ETag/`since` incremental fetch, and `status`/`diff` reporting.
+
 - **`t0060.3` (proposed): Implement 3-way `merge` and `pull` into `tasks.org`**
-  - Field-level 3-way merge, new-issue heading insertion, surgical property and
-    heading/body updates, `--dry-run`, and conflict handling.
+
+    - Field-level 3-way merge, new-issue heading insertion, surgical property and
+      heading/body updates, `--dry-run`, and conflict handling.
+
 - **`t0060.4` (proposed): Implement `push` with non-fast-forward protection**
-  - Remote freshness check, `PATCH` updates for linked tasks, opt-in `POST`
-    issue creation with `:GH_ISSUE:` writeback, and `--dry-run`.
+
+    - Remote freshness check, `PATCH` updates for linked tasks, opt-in `POST`
+      issue creation with `:GH_ISSUE:` writeback, and `--dry-run`.
+
 - **`t0060.5` (proposed): Optional metadata & graph interoperability**
-  - Comments workflow, GitHub sub-issues ↔ subtasks, `blocked_by` ↔ `:BLOCKER:`,
-    or optional GitHub Projects `Status` / Issue Fields mapping (if desired).
+
+    - Comments workflow, GitHub sub-issues ↔ subtasks, `blocked_by` ↔ `:BLOCKER:`,
+      or optional GitHub Projects `Status` / Issue Fields mapping (if desired).
 
 ## Open questions
 
@@ -153,92 +169,100 @@ or `Decision (RobLa): ...` bullets under each question.)*
 
 1. **Where should this live: an external extension (`ortask-gh` / separate repo),
    an `ort gh ...` subcommand, or `ort-<name>` PATH dispatch?**
-   - Context: `docs/extensions.md` states that `ortask` core does not run
-     extension code and keeps network/service integrations outside core, while
-     `ort <name>` → `ort-<name>` dispatch was left as an open option. Keeping it
-     as an extension using `ortasklib` / `textbuffer` keeps `ortask.py` local
-     and offline-only.
-   - Recommendation (Gemini): Build it as an extension command (`ortask-gh`,
-     optionally reachable via `ort gh` if `ort-<name>` PATH dispatch is added),
-     importing `ortasklib` / `orglib` / `textbuffer` rather than baking GitHub
-     network logic into `ortask.py` core.
-   - Decision (RobLa):
+
+    - Context: `docs/extensions.md` states that `ortask` core does not run
+      extension code and keeps network/service integrations outside core, while
+      `ort <name>` → `ort-<name>` dispatch was left as an open option. Keeping it
+      as an extension using `ortasklib` / `textbuffer` keeps `ortask.py` local
+      and offline-only.
+    - Recommendation (Gemini): Build it as an extension command (`ortask-gh`,
+      optionally reachable via `ort gh` if `ort-<name>` PATH dispatch is added),
+      importing `ortasklib` / `orglib` / `textbuffer` rather than baking GitHub
+      network logic into `ortask.py` core.
+    - Decision (RobLa):
 
 2. **What is the mapping between a `tasks.org` file and GitHub repositories?**
-   - Context: A repo-local `tasks.org` usually maps 1:1 to that git repo's
-     GitHub origin. An umbrella or personal `tasks.org` might track issues from
-     multiple `owner/repo` targets (which `:GH_ISSUE: owner/repo#123` already
-     supports per-task, though `fetch` needs to know which repos to poll).
-   - Recommendation (Gemini): Default to the current repository's GitHub remote
-     (1:1), while allowing an explicit repo list in config (or `projects.org`
-     extension section per `docs/extensions.md`) and always storing the
-     qualified `owner/repo#N` in `:GH_ISSUE:`.
-   - Decision (RobLa):
+
+    - Context: A repo-local `tasks.org` usually maps 1:1 to that git repo's
+      GitHub origin. An umbrella or personal `tasks.org` might track issues from
+      multiple `owner/repo` targets (which `:GH_ISSUE: owner/repo#123` already
+      supports per-task, though `fetch` needs to know which repos to poll).
+    - Recommendation (Gemini): Default to the current repository's GitHub remote
+      (1:1), while allowing an explicit repo list in config (or `projects.org`
+      extension section per `docs/extensions.md`) and always storing the
+      qualified `owner/repo#N` in `:GH_ISSUE:`.
+    - Decision (RobLa):
 
 3. **What sync filter governs which remote issues are pulled into `tasks.org`?**
-   - Context: Pulling every historical closed issue from a large repo would
-     flood `tasks.org`. Conversely, if the filter is `state=open` only, an issue
-     that closes remotely must *still* be fetched individually (or via `since`)
-     so already-linked tasks in `tasks.org` transition to `DONE`/`MOOT`.
-   - Recommendation (Gemini): Default `fetch` scope to open issues (configurable
-     with query filters such as `assignee:@me` or label filters), *plus* always
-     refreshing any issue IDs already linked in `tasks.org` so remote closures
-     propagate locally.
-   - Decision (RobLa):
+
+    - Context: Pulling every historical closed issue from a large repo would
+      flood `tasks.org`. Conversely, if the filter is `state=open` only, an issue
+      that closes remotely must *still* be fetched individually (or via `since`)
+      so already-linked tasks in `tasks.org` transition to `DONE`/`MOOT`.
+    - Recommendation (Gemini): Default `fetch` scope to open issues (configurable
+      with query filters such as `assignee:@me` or label filters), *plus* always
+      refreshing any issue IDs already linked in `tasks.org` so remote closures
+      propagate locally.
+    - Decision (RobLa):
 
 4. **How should issue descriptions (`body`) and comment threads relate to Org
    task bodies?**
-   - Context: A GitHub issue has one editable Markdown `body` plus an
-     append-only stream of comments from multiple authors. An Org task has one
-     body (often holding local notes, links, or subtasks) and optional drawers.
-     Also, GitHub uses Markdown while `tasks.org` uses Org markup.
-   - Recommendation (Gemini): In v1, sync only the issue `body` (keeping raw
-     text without lossy Markdown↔Org auto-conversion, or delimiting a synced
-     description region so local Org notes are preserved), and keep comments
-     read-only via `show`/`fetch` or posted explicitly via a separate `comment`
-     command rather than mixing comments into the synced `body`.
-   - Decision (RobLa):
+
+    - Context: A GitHub issue has one editable Markdown `body` plus an
+      append-only stream of comments from multiple authors. An Org task has one
+      body (often holding local notes, links, or subtasks) and optional drawers.
+      Also, GitHub uses Markdown while `tasks.org` uses Org markup.
+    - Recommendation (Gemini): In v1, sync only the issue `body` (keeping raw
+      text without lossy Markdown↔Org auto-conversion, or delimiting a synced
+      description region so local Org notes are preserved), and keep comments
+      read-only via `show`/`fetch` or posted explicitly via a separate `comment`
+      command rather than mixing comments into the synced `body`.
+    - Decision (RobLa):
 
 5. **How should a local `tasks.org` task opt in to being published as a new
    GitHub issue on `push`?**
-   - Context: Local `tasks.org` files routinely mix private/internal chores with
-     tasks meant for a public issue tracker. Auto-creating GitHub issues for
-     every unlinked `TODO` would be dangerous.
-   - Recommendation (Gemini): Require explicit opt-in—either an explicit `:gh:`
-     tag (or `:GH_REPO:` property) on the task, or an explicit `push --new <id>`
-     command—and print a confirmation/dry-run plan before creating remote
-     issues.
-   - Decision (RobLa):
+
+    - Context: Local `tasks.org` files routinely mix private/internal chores with
+      tasks meant for a public issue tracker. Auto-creating GitHub issues for
+      every unlinked `TODO` would be dangerous.
+    - Recommendation (Gemini): Require explicit opt-in—either an explicit `:gh:`
+      tag (or `:GH_REPO:` property) on the task, or an explicit `push --new <id>`
+      command—and print a confirmation/dry-run plan before creating remote
+      issues.
+    - Decision (RobLa):
 
 6. **How should 3-way merge conflicts be presented and resolved?**
-   - Context: When both `tasks.org` and GitHub modified the same field (e.g.,
-     `title`, `state`, or `body`) since `base.json`, writing `<<<<<<<` markers
-     into `tasks.org` risks breaking Org outline/drawer parsing until manually
-     cleaned up.
-   - Recommendation (Gemini): Abort the conflicting field/task merge before
-     writing `tasks.org`, print a clear 3-way diff (`base` / `local` /
-     `remote`), and let the user resolve with `--ours`, `--theirs`, or an
-     interactive per-field prompt.
-   - Decision (RobLa):
+
+    - Context: When both `tasks.org` and GitHub modified the same field (e.g.,
+      `title`, `state`, or `body`) since `base.json`, writing `<<<<<<<` markers
+      into `tasks.org` risks breaking Org outline/drawer parsing until manually
+      cleaned up.
+    - Recommendation (Gemini): Abort the conflicting field/task merge before
+      writing `tasks.org`, print a clear 3-way diff (`base` / `local` /
+      `remote`), and let the user resolve with `--ours`, `--theirs`, or an
+      interactive per-field prompt.
+    - Decision (RobLa):
 
 7. **Which GitHub transport and authentication mechanism should v1 use?**
-   - Context: Shelling out to `gh api` reuses `gh auth` credentials (OAuth/PAT,
-     Enterprise hosts) with zero auth code, at the cost of requiring the `gh`
-     CLI binary. Using Python stdlib `urllib.request` with `GH_TOKEN` /
-     `GITHUB_TOKEN` keeps zero external runtime dependencies, matching
-     `ortask`'s core philosophy.
-   - Recommendation (Gemini): Wrap `gh api` first (or use a thin transport
-     abstraction that prefers `GH_TOKEN` + `urllib` when set and falls back to
-     `gh api`, or vice versa) so auth and Enterprise host config work cleanly
-     without reinventing credential storage.
-   - Decision (RobLa):
+
+    - Context: Shelling out to `gh api` reuses `gh auth` credentials (OAuth/PAT,
+      Enterprise hosts) with zero auth code, at the cost of requiring the `gh`
+      CLI binary. Using Python stdlib `urllib.request` with `GH_TOKEN` /
+      `GITHUB_TOKEN` keeps zero external runtime dependencies, matching
+      `ortask`'s core philosophy.
+    - Recommendation (Gemini): Wrap `gh api` first (or use a thin transport
+      abstraction that prefers `GH_TOKEN` + `urllib` when set and falls back to
+      `gh api`, or vice versa) so auth and Enterprise host config work cleanly
+      without reinventing credential storage.
+    - Decision (RobLa):
 
 8. **Should v1 map anything beyond `state`/`state_reason` and `:tags:` (such as
    Priority, Assignees, or GitHub Projects `Status`)?**
-   - Context: Ortask has `[#A]`/`[#B]`/`[#C]` priorities and `BLOCKER`
-     properties (`t0056`), while GitHub Projects has `Status` and orgs have
-     `Priority` Issue Fields—none of which exist consistently across repos.
-   - Recommendation (Gemini): Keep v1 minimal: `title`, `state`/`state_reason`,
-     `labels` ↔ `:tags:`, and `body`. Defer assignees, milestones, Projects v2
-     `Status`, Issue Fields, and sub-issues/`blocked_by` to `t0060.5`.
-   - Decision (RobLa):
+
+    - Context: Ortask has `[#A]`/`[#B]`/`[#C]` priorities and `BLOCKER`
+      properties (`t0056`), while GitHub Projects has `Status` and orgs have
+      `Priority` Issue Fields—none of which exist consistently across repos.
+    - Recommendation (Gemini): Keep v1 minimal: `title`, `state`/`state_reason`,
+      `labels` ↔ `:tags:`, and `body`. Defer assignees, milestones, Projects v2
+      `Status`, Issue Fields, and sub-issues/`blocked_by` to `t0060.5`.
+    - Decision (RobLa):
