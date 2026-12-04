@@ -1064,8 +1064,20 @@ See docs/report.md for more
 ** TODO t0059 Add a machine-friendly output format to pmgr report
 See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
 ** TODO t0060 Implement git-like two-way sync with GitHub Issues
-See =docs/github-issues.md= for the design analysis, proposed follow-up subtasks, and open questions.
+See =docs/github-issues.md= for the design, implementation sequence, and open questions.
 *** TODO t0060.1 Finalize specification for basic GitHub Issues interoperability
+*** TODO t0060.2 Create a new tasks.org from GitHub Issues
+Implement =ort import= to preview and create a new task file from selected
+issues. Align IDs where available, record issue links, and initialize sync
+snapshots. See [[file:docs/github-issues.md][docs/github-issues.md]].
+*** TODO t0060.3 Pull and push a single linked GitHub issue
+Support =ort pull <task-id>= and =ort push <task-id>= using the linked issue
+directly. Scope the merge base, freshness check, and writes to that issue.
+See [[file:docs/github-issues.md][docs/github-issues.md]].
+*** TODO t0060.4 Synchronize a sparse set of GitHub issues
+Use configured discovery filters for import and batch pull. Refresh linked
+issues in scope, push only pending changes to that set, and report sync
+status. See [[file:docs/github-issues.md][docs/github-issues.md]].
 ** DONE t0061 Trace and report a roadmap from an end-goal task
 Given an end-goal task, follow its explicit prerequisites recursively and
 report one valid work order with each prerequisite before its dependents and

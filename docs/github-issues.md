@@ -212,18 +212,18 @@ their issue-level behavior for sparse batches.
 **Recommendation (Codex):** Implement import first, then single-issue sync,
 then sparse batch sync. The remaining design questions are below.
 
-- **Create a new tasks.org from GitHub Issues**
+- **`t0060.2` — Create a new tasks.org from GitHub Issues**
 
     - Add the GitHub transport, issue selection, initial ID mapping and
       preview, link properties, and initial sync snapshots.
 
-- **Pull and push a single linked GitHub issue**
+- **`t0060.3` — Pull and push a single linked GitHub issue**
 
     - Read the linked issue directly, merge with its own base, check remote
       freshness before pushing, and constrain writes to the selected issue
       and task.
 
-- **Synchronize a sparse set of GitHub issues**
+- **`t0060.4` — Synchronize a sparse set of GitHub issues**
 
     - Share discovery filters with import, refresh linked issues, and apply
       pull and push to the configured set. Report sync status for that set.
