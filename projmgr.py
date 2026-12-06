@@ -2220,7 +2220,55 @@ def cmd_add(args: argparse.Namespace) -> int:
         subdir, project_dir, org_file, index_note, root_choice
     )[1:]:
         print(line)
+
+    _maybe_commit_add(args, registry, name, subdir, index_plan.path if index_seeded else None)
     return 0
+
+
+def _maybe_commit_add(
+    args: argparse.Namespace,
+    registry: Path,
+    name: str,
+    subdir: Path,
+    index_path: Path | None,
+) -> None:
+    """Offer to commit what `add` just wrote, when the registry is in git.
+
+    `--commit` commits without asking, `--no-commit` skips, and otherwise a
+    person at a terminal is asked (default No). `--yes` alone never commits.
+    Only the paths `add` wrote are committed; other staged work is left alone.
+    """
+    choice = getattr(args, "commit", None)
+    if choice is False:
+        return
+    top = manager.git_toplevel(registry)
+    if top is None:
+        if choice:
+            print("warning: registry is not in a git work tree; nothing committed",
+                  file=sys.stderr)
+        return
+    if choice is None:
+        if args.yes or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return
+        try:
+            answer = menu.prompt_text(
+                f"commit the registration in {manager.friendly_path(top)}? [y]es, [N]o"
+            ).lower()
+        except menu.ContextCancelled:
+            return
+        if answer not in {"y", "yes"}:
+            return
+    paths = [subdir] + ([index_path] if index_path is not None else [])
+    message = f"Register project '{name}' (pmgr add)"
+    try:
+        commit = manager.git_commit_paths(top, paths, message)
+    except manager.GitCommitError as exc:
+        print(f"warning: commit failed: {exc}", file=sys.stderr)
+        return
+    if commit is None:
+        print("nothing to commit")
+    else:
+        print(f"committed {commit}: {message}")
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -3153,6 +3201,13 @@ def build_parser() -> argparse.ArgumentParser:
                        help="repoint links in an existing project subdirectory")
     p_add.add_argument("-y", "--yes", action="store_true",
                        help="register without asking; needed when there is no terminal")
+    p_add_commit = p_add.add_mutually_exclusive_group()
+    p_add_commit.add_argument(
+        "--commit", dest="commit", action="store_true", default=None,
+        help="commit the registration when the registry is a git work tree")
+    p_add_commit.add_argument(
+        "--no-commit", dest="commit", action="store_false",
+        help="do not offer to commit the registration")
     p_add.add_argument("--dry-run", action="store_true",
                        help="show what would be created without changing anything")
 

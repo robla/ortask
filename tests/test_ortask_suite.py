@@ -2484,6 +2484,87 @@ def test_add_refuses_to_register_unattended_without_yes(
     assert not (registry / "demo").exists()
 
 
+def _git_registry(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    for var in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"):
+        monkeypatch.setenv(var, "Test")
+    for var in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+        monkeypatch.setenv(var, "test@example.invalid")
+    registry = tmp_path / "projects"
+    manager.write_ortask_registry(manager.ortask_config_path(), str(registry))
+    registry.mkdir()
+    index = registry / manager.PROJECTS_INDEX_NAME
+    index.write_text(manager.PROJECTS_INDEX_HEADER, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(registry)], check=True)
+    subprocess.run(["git", "-C", str(registry), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(registry), "commit", "-qm", "init"], check=True)
+    project = tmp_path / "src" / "demo"
+    write(project / "tasks.org", "* Tasks\n** TODO t0001 Work\n")
+    return registry, project
+
+
+def _git_log(registry: Path) -> list[str]:
+    return subprocess.run(
+        ["git", "-C", str(registry), "log", "--format=%s"],
+        capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+
+
+def test_add_commit_commits_only_what_add_wrote(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    registry, project = _git_registry(tmp_path, monkeypatch)
+    (registry / "unrelated.txt").write_text("staged\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(registry), "add", "unrelated.txt"], check=True)
+
+    assert projmgr.cmd_add(_add_args(project, commit=True)) == 0
+    assert "committed" in capsys.readouterr().out
+    assert _git_log(registry)[0] == "Register project 'demo' (pmgr add)"
+    shown = subprocess.run(
+        ["git", "-C", str(registry), "show", "--name-only", "--format="],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert sorted(shown) == ["demo/demo", "demo/tasks.org", "projects.org"]
+    status = subprocess.run(
+        ["git", "-C", str(registry), "status", "--porcelain"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "A  unrelated.txt" in status
+
+
+def test_add_asks_to_commit_at_a_terminal_and_yes_never_commits(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    registry, project = _git_registry(tmp_path, monkeypatch)
+    assert projmgr.cmd_add(_add_args(project)) == 0      # --yes: not asked
+    assert _git_log(registry) == ["init"]
+
+    asked: list[str] = []
+    answers = iter(["y", "y"])
+    monkeypatch.setattr(projmgr.menu, "prompt_text",
+                        lambda label: asked.append(label) or next(answers))
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    assert projmgr.cmd_add(_add_args(project, name="demo2", yes=False)) == 0
+    assert asked[1].startswith("commit the registration")
+    assert _git_log(registry)[0] == "Register project 'demo2' (pmgr add)"
+
+
+def test_add_commit_outside_git_warns_and_still_registers(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setattr(manager, "git_toplevel", lambda _p: None)
+    registry = tmp_path / "projects"
+    manager.write_ortask_registry(manager.ortask_config_path(), str(registry))
+    project = tmp_path / "src" / "demo"
+    write(project / "tasks.org", "* Tasks\n** TODO t0001 Work\n")
+
+    assert projmgr.cmd_add(_add_args(project, commit=True)) == 0
+    assert "not in a git work tree" in capsys.readouterr().err
+    assert (registry / "demo" / "demo").is_symlink()
+
+
 def test_projadd_links_project_only_when_no_task_file(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:

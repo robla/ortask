@@ -13,6 +13,7 @@ import configparser
 import io
 import os
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -2286,3 +2287,48 @@ def summarize_projects(workspace: Path, include_all: bool = False) -> list[dict]
         ]
         records.append(source.record)
     return records
+
+
+class GitCommitError(Exception):
+    """A git command needed for a registry commit failed."""
+
+
+def git_toplevel(path: Path) -> Path | None:
+    """The git work tree holding `path`, or None (also when git is missing)."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return None
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    return Path(done.stdout.strip())
+
+
+def git_commit_paths(top: Path, paths: list[Path], message: str) -> str | None:
+    """Commit only `paths` in work tree `top`; return the short hash or None.
+
+    Uses `git commit -- PATHS`, so anything else already staged stays staged
+    and out of this commit. None means the paths had no changes to commit.
+    """
+    rel = [os.path.relpath(p, top) for p in paths]
+
+    def git(*argv: str) -> subprocess.CompletedProcess:
+        try:
+            done = subprocess.run(["git", "-C", str(top), *argv],
+                                  capture_output=True, text=True, check=False)
+        except OSError as exc:
+            raise GitCommitError(str(exc)) from exc
+        return done
+
+    added = git("add", "--", *rel)
+    if added.returncode != 0:
+        raise GitCommitError(added.stderr.strip() or "git add failed")
+    if git("diff", "--cached", "--quiet", "--", *rel).returncode == 0:
+        return None
+    committed = git("commit", "-q", "-m", message, "--", *rel)
+    if committed.returncode != 0:
+        raise GitCommitError(committed.stderr.strip() or "git commit failed")
+    return git("rev-parse", "--short", "HEAD").stdout.strip() or "HEAD"

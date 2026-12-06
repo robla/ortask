@@ -125,6 +125,7 @@ projmgr.py add ~/work/newsletter --name newsletter
 projmgr.py --registry ~/Projects add ~/src/atlas
 projmgr.py add ~/src/atlas --file tasks.org
 projmgr.py add ~/src/atlas --dry-run
+projmgr.py add --commit                          # also commit it, if the registry is in git
 ```
 
 Behavior:
@@ -178,6 +179,24 @@ its parent looking like nothing in particular, and the subdirectory you happen
 to be in gets registered under its own basename. It used to be the silent case,
 because the line `add` printed about its choice only appeared when the root
 differed from `$PWD`.
+
+### Committing the registration
+
+When the registry is inside a git work tree, `add` can commit what it just
+wrote: the `<registry>/<name>/` entry and, if it was written, `projects.org`.
+It commits with `git commit -- PATHS`, so anything else already staged stays
+staged and out of the commit. The message is `Register project 'NAME' (pmgr
+add)`.
+
+- **`--commit`** commits without asking. Outside a git work tree it warns and
+  the registration still succeeds.
+- **`--no-commit`** never commits and never asks.
+- With neither, `add` asks `commit the registration in DIR? [y]es, [N]o` at a
+  terminal, defaulting to No. `--yes` alone, or no terminal, does not commit.
+
+A failed commit is a warning; the registration has already happened.
+Working default (Claude, 2026-12-06): ask only at a terminal, default No, and
+never commit unless asked; RobLa has not ruled on these defaults.
 
 ### What it writes
 
