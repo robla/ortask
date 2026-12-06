@@ -295,7 +295,7 @@ _projmgr_complete()
             return 0
             ;;
         --layout)
-            COMPREPLY=( $(compgen -W "standard" -- "$cur") )
+            COMPREPLY=( $(compgen -W "brief standard" -- "$cur") )
             return 0
             ;;
     esac
@@ -334,6 +334,9 @@ _projmgr_complete()
                 ;;
             cdproj)
                 COMPREPLY=( $(compgen -W "$cdproj_opts" -- "$cur") )
+                ;;
+            help)
+                COMPREPLY=( $(compgen -W "report --registry --help" -- "$cur") )
                 ;;
             info)
                 COMPREPLY=( $(compgen -W "$info_opts" -- "$cur") )

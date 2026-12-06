@@ -66,6 +66,8 @@ Status: implemented. Command reference: [`report`](projmgr.md#report).
 pmgr report               # page the report on a terminal
 pmgr report --no-pager    # print it straight to stdout
 pmgr report --layout standard
+pmgr report --layout brief
+pmgr help report           # commands for exploring the report
 ```
 
 `report` is read-only. It writes nothing, not even the activity log. The
@@ -143,8 +145,11 @@ Working defaults (Claude):
   steps: a report model (projects with their navigator inputs, open-task
   trees, and high-priority groups), then a renderer. Renderers
   are named, and `--layout NAME` picks one. The first version ships one
-  layout, `standard`, which is also the default. A new layout is one more
-  renderer over the same model, and `t0059` adds a machine-friendly one.
+  layout, `standard`, which is also the default. The `brief` layout shows
+  the registered project and open task totals (including open subtasks),
+  up to five individual high-priority tasks, a count of any remaining
+  qualifying tasks, the unprioritized project summary, and task-source
+  issues when present. `t0059` tracks machine-friendly output.
 
 ### Code layout
 
@@ -217,8 +222,9 @@ attributed proposals here.
 no Org files. It prints the section of `${ZIMDIR}/TODO.txt` between
 `====== TODO ======` and `* ENDHIGHPRIORITY`, a `file://` link back to that
 page, and the current ISO week (`date +'%gW%V'`), all through `less -F`.
-Replacing that script so that it calls `pmgr report` happens outside this
-repository.
+The replacement in `nowtools` calls `projmgr.py report --layout brief
+--no-pager` and `projmgr.py help report`, then displays both together.
+It forwards an optional `--registry DIR` to both commands.
 
 ### Original gap audit (Gemini, 2026-11-07)
 

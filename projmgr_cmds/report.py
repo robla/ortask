@@ -21,6 +21,7 @@ def register(subparsers) -> None:
     parser = subparsers.add_parser(
         "report",
         help="report every open task, high priority first, then by project",
+        epilog="Run 'pmgr help report' for commands to explore the report.",
     )
     parser.add_argument(
         "--layout",

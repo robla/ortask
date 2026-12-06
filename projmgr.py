@@ -51,6 +51,7 @@ from ortasklib import (
     viewstate,
     viewui,
 )
+from projmgr_cmds import help as help_cmd  # noqa: E402
 from projmgr_cmds import report as report_cmd  # noqa: E402
 
 
@@ -3174,7 +3175,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="optional project name to resolve immediately without TUI",
     )
 
-    sub.add_parser("help", help="show this help message")
+    help_cmd.register(sub, parser)
 
     p_info = sub.add_parser(
         "info",
@@ -3355,7 +3356,7 @@ def main() -> int:
     if args.interactive:
         return cmd_interactive(args)
 
-    if args.command is None or args.command == "help":
+    if args.command is None:
         parser.print_help()
         return 0
 
@@ -3364,6 +3365,7 @@ def main() -> int:
     dispatch = {
         "add": cmd_add,
         "cdproj": cmd_cdproj,
+        "help": help_cmd.run_help,
         "info": cmd_info,
         "init": cmd_init,
         "list": cmd_list,

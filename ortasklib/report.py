@@ -209,6 +209,13 @@ def _title(left: str, right: str) -> str:
 def _task_row(task: ReportTask, depth: int) -> str:
     """The task list's row, without its number, cursor, or disclosure mark."""
     record = task.record
+    left = f"  {record['state']:<6}  {'  ' * depth}{_task_label(task)}"
+    location = f":{record['line']}"
+    return f"{left:<{WIDTH - len(location) - 2}}  {location}"
+
+
+def _task_label(task: ReportTask) -> str:
+    record = task.record
     parts = [task.ref]
     if task.priority:
         parts.append(f"[#{task.priority}]")
@@ -217,9 +224,7 @@ def _task_row(task: ReportTask, depth: int) -> str:
         parts.append(":" + ":".join(record["tags"]) + ":")
     if task.note:
         parts.append(task.note)
-    left = f"  {record['state']:<6}  {'  ' * depth}{' '.join(parts)}"
-    location = f":{record['line']}"
-    return f"{left:<{WIDTH - len(location) - 2}}  {location}"
+    return " ".join(parts)
 
 
 def _tree_rows(tasks: list[ReportTask], depth: int = 0) -> list[str]:
@@ -289,7 +294,49 @@ def render_standard(report: Report) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_brief(report: Report) -> str:
+    """Show the open workload, a limited priority list, and project issues."""
+    open_count = sum(1 for section in report.projects for _ in section.open_tasks())
+    lines = [
+        f"Project report · {len(report.projects)} registered · {open_count} open tasks",
+        "",
+        "High priority",
+    ]
+    groups = report.high_priority()
+    rows = [
+        f"  {_project_label(group.section)}  {_task_label(task)}"
+        for group in groups
+        for task in group.tasks
+    ]
+    limit = 5
+    lines.extend(rows[:limit])
+    if len(rows) > limit:
+        lines.append(f"  … {len(rows) - limit} more high-priority tasks")
+    summary = sum(group.summary_count for group in groups)
+    if summary:
+        noun = "task" if summary == 1 else "tasks"
+        lines.append(f"  {summary} [#A] {noun} in unprioritized projects")
+    if not groups:
+        lines.append("  (none)")
+
+    issue_labels = {
+        "broken": "Broken project or task-file link",
+        "duplicate_ids": "Duplicate task IDs",
+        "no_task_file": "Missing task file",
+        "unreadable": "Unreadable task file",
+    }
+    issues = [
+        f"  {section.name}  {section.project.warning or issue_labels[section.status]}"
+        for section in report.projects
+        if section.status in issue_labels
+    ]
+    if issues:
+        lines.extend(["", "Project issues", *issues])
+    return "\n".join(lines) + "\n"
+
+
 LAYOUTS: dict[str, Callable[[Report], str]] = {
+    "brief": render_brief,
     "standard": render_standard,
 }
 DEFAULT_LAYOUT = "standard"

@@ -280,3 +280,39 @@ def test_parser_registers_report_alphabetically() -> None:
     sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     names = list(sub.choices)
     assert names.index("repair") < names.index("report") < names.index("rm")
+
+
+def test_brief_report(registry: Path, monkeypatch, capsys) -> None:
+    # Brief counts open descendants, limits priority rows, and names issues.
+    source = registry / "zeta" / "tasks.org"
+    with source.open("a") as org:
+        for number in range(5, 9):
+            org.write(f"** TODO [#A] t{number:04d} Extra urgent task\n")
+    monkeypatch.setattr(sys, "argv", [
+        "pmgr", "report", "--registry", str(registry), "--layout", "brief", "--no-pager",
+    ])
+    assert projmgr.main() == 0
+    out = capsys.readouterr().out
+    assert "6 registered · 18 open tasks" in out
+    assert "[A] zeta  t0001 [#A] Zeta urgent" in out
+    assert "… 2 more high-priority tasks" in out
+    assert "2 [#A] tasks in unprioritized projects" in out
+    assert "clash  Duplicate task IDs" in out
+    assert "notasks  Missing task file" in out
+    assert "Still open under closed parent" not in out
+    assert "Beta urgent" not in out
+
+
+def test_report_help_topic(tmp_path: Path, monkeypatch, capsys) -> None:
+    # The topic works with an absent registry and quotes it in drill-down commands.
+    registry = tmp_path / "missing registry"
+    monkeypatch.setattr(sys, "argv", ["pmgr", "help", "report", "--registry", str(registry)])
+    assert projmgr.main() == 0
+    out = capsys.readouterr().out
+    assert f"pmgr --registry '{registry}' report" in out
+    assert f"pmgr --registry '{registry}' -i" in out
+    assert not registry.exists()
+
+    monkeypatch.setattr(sys, "argv", ["pmgr", "help"])
+    assert projmgr.main() == 0
+    assert capsys.readouterr().out.startswith("usage:")

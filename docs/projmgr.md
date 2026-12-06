@@ -256,6 +256,12 @@ index and never falls back to a legacy file.
 initialize or open one project section in an already-migrated registry index
 when explicitly asked to edit the private list.
 
+## `help`
+
+`pmgr help` prints general command help. `pmgr help report` prints a short
+list of commands for exploring a report. If you pass `--registry DIR`,
+the report and navigator examples include that registry.
+
 ## `info`
 
 **Status: implemented (`t0032`).**
@@ -687,7 +693,12 @@ come in registry order: project priority, then name.
 projmgr.py report
 projmgr.py report --no-pager
 projmgr.py report --layout standard
+projmgr.py report --layout brief
 ```
+
+The brief layout shows the open workload, up to five high-priority task
+rows, and any task-source issues. Run `pmgr help report` for commands
+to drill down.
 
 ```text
 Project report                                              Registry: ~/Projects
