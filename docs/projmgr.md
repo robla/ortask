@@ -92,14 +92,14 @@ projmgr.py -i --todo-only
 
 When the navigator exits, it offers to commit each file it saved during the
 session — `projects.org`, and any task file edited from a project — grouped by
-git work tree: `commit FILES in DIR? [y]es, [e]dit message, [N]o`,
-defaulting to No; `e` works as it does for `add`. Only those
+git work tree, using the same one-prompt question and editable message as
+`add` (`commit FILES in DIR?`). Only those
 files go into the commit (`git commit -- PATHS`), with the message
 `Update FILES (pmgr -i)`. Files outside git, or saved back unchanged, are not
 offered. `pmgr -i --commit` commits without asking; `pmgr -i --no-commit` never
 asks. Without a terminal it does not ask or commit.
-Working default (Claude, 2026-12-06): offer at exit rather than on each save,
-default No; RobLa has not ruled on this.
+Working default (Claude, 2026-12-06): offer at exit rather than on each save;
+RobLa has not ruled on this.
 
 `ptui` now uses optional Org priority and description metadata from
 `projects.org` as a project-steering dashboard. Its default order is priority
@@ -214,14 +214,18 @@ add)`.
 - **`--commit`** commits without asking. Outside a git work tree it warns and
   the registration still succeeds.
 - **`--no-commit`** never commits and never asks.
-- With neither, `add` asks `commit the registration in DIR? [y]es, [e]dit
-  message, [N]o` at a terminal, defaulting to No, after printing the message.
-  `e` opens the message for editing on one line, prefilled; an empty message
-  commits nothing. `--yes` alone, or no terminal, does not commit.
+- With neither, `add` asks at a terminal, and the question and the message
+  are one prompt: the proposed message sits on the line, already editable.
+  Enter commits with whatever the line says; Esc, or emptying the line,
+  commits nothing. Without prompt_toolkit the message cannot be edited in
+  place, so `add` prints it and asks `[y]es, [e]dit message, [N]o` instead,
+  defaulting to No. `--yes` alone, or no terminal, does not commit.
 
 A failed commit is a warning; the registration has already happened.
-Working default (Claude, 2026-12-06): ask only at a terminal, default No, and
-never commit unless asked; RobLa has not ruled on these defaults.
+Working default (Claude, 2026-12-06): ask only at a terminal, never commit
+unless asked, and with line editing let Enter commit, since Enter also accepts
+the edited message; RobLa has not ruled on these defaults. RobLa asked
+(2026-12-06) that the message be editable in the same prompt as the question.
 
 ### What it writes
 

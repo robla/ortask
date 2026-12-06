@@ -331,6 +331,11 @@ SELECT_STYLE = (
 )
 
 
+def line_editing_available() -> bool:
+    """True when ``prompt_text`` can prefill a default for in-place editing."""
+    return _prompt_available()
+
+
 def _prompt_available() -> bool:
     return (
         PromptSession is not None

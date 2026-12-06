@@ -2541,6 +2541,7 @@ def test_add_asks_to_commit_at_a_terminal_and_yes_never_commits(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     registry, project = _git_registry(tmp_path, monkeypatch)
+    monkeypatch.setattr(projmgr.menu, "line_editing_available", lambda: False)
     assert projmgr.cmd_add(_add_args(project)) == 0      # --yes: not asked
     assert _git_log(registry) == ["init"]
 
@@ -2601,6 +2602,7 @@ def test_interactive_session_offers_to_commit_what_it_saved(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     registry, project = _git_registry(tmp_path, monkeypatch)
+    monkeypatch.setattr(projmgr.menu, "line_editing_available", lambda: False)
     index = registry / manager.PROJECTS_INDEX_NAME
     untouched = registry / "notes.txt"
     untouched.write_text("dirty\n", encoding="utf-8")
@@ -2634,10 +2636,11 @@ def test_interactive_session_offers_to_commit_what_it_saved(
     assert _git_log(registry)[0] == "Update projects.org (pmgr -i)"
 
 
-def test_add_commit_prompt_offers_to_edit_the_message(
+def test_add_commit_fallback_offers_to_edit_the_message(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
     registry, project = _git_registry(tmp_path, monkeypatch)
+    monkeypatch.setattr(projmgr.menu, "line_editing_available", lambda: False)
     asked: list[tuple[str, str]] = []
 
     def answer(label: str, default: str = "") -> str:
@@ -2658,6 +2661,30 @@ def test_add_commit_prompt_offers_to_edit_the_message(
     assert asked[2][0].endswith("[y]es, [e]dit message, [N]o")
     assert asked[3] == ("commit message", "Register project 'demo' (pmgr add)")
     assert _git_log(registry)[0] == "Track demo in the registry"
+
+
+def test_commit_prompt_edits_the_message_in_the_same_prompt(
+    monkeypatch, capsys
+) -> None:
+    monkeypatch.setattr(projmgr.menu, "line_editing_available", lambda: True)
+    asked: list[tuple[str, str]] = []
+
+    def answer(label: str, default: str = "") -> str:
+        asked.append((label, default))
+        return default.replace("Update", "Revise")
+
+    monkeypatch.setattr(projmgr.menu, "prompt_text", answer)
+    assert projmgr._confirm_commit("commit x?", "Update x") == "Revise x"
+    assert len(asked) == 1 and asked[0][1] == "Update x"
+
+    monkeypatch.setattr(projmgr.menu, "prompt_text", lambda _l, default="": "")
+    assert projmgr._confirm_commit("commit x?", "Update x") is None
+
+    def cancel(_label: str, default: str = "") -> str:
+        raise projmgr.menu.ContextCancelled()
+
+    monkeypatch.setattr(projmgr.menu, "prompt_text", cancel)
+    assert projmgr._confirm_commit("commit x?", "Update x") is None
 
 
 def test_projadd_links_project_only_when_no_task_file(

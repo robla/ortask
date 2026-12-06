@@ -1710,23 +1710,35 @@ COMMIT_CHOICES = "[y]es, [e]dit message, [N]o"
 
 
 def _confirm_commit(question: str, message: str) -> str | None:
-    """Ask whether to commit, offering to edit the message in the same prompt.
+    """Ask whether to commit with the message open for editing in one prompt.
 
-    Returns the message to commit with, or None to skip. Every commit
-    projmgr offers goes through here, so the choices read the same.
+    Returns the message to commit with, or None to skip. With line editing,
+    the prompt is prefilled with ``message``: Enter commits what the line
+    says, Esc or an emptied line skips. Without it, the message cannot be
+    edited in place, so the fallback asks ``[y]es, [e]dit message, [N]o``.
+    Every commit projmgr offers goes through here.
     """
-    print(f"commit message: {message}")
     try:
-        answer = menu.prompt_text(f"{question} {COMMIT_CHOICES}").lower()
-        if answer in {"e", "edit"}:
-            edited = menu.prompt_text("commit message", default=message)
-            if not edited:
-                print("empty commit message; nothing committed")
+        if menu.line_editing_available():
+            edited = menu.prompt_text(
+                f"{question} Enter commits with this message, Esc skips\n",
+                default=message,
+            )
+        else:
+            print(f"commit message: {message}")
+            answer = menu.prompt_text(f"{question} {COMMIT_CHOICES}").lower()
+            if answer in {"e", "edit"}:
+                edited = menu.prompt_text("commit message", default=message)
+            elif answer in {"y", "yes"}:
+                edited = message
+            else:
                 return None
-            return edited
     except menu.ContextCancelled:
         return None
-    return message if answer in {"y", "yes"} else None
+    if not edited:
+        print("empty commit message; nothing committed")
+        return None
+    return edited
 
 
 def _offer_session_commits(saved: list[Path], choice: bool | None) -> None:
