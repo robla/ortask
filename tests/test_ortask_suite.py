@@ -2634,6 +2634,32 @@ def test_interactive_session_offers_to_commit_what_it_saved(
     assert _git_log(registry)[0] == "Update projects.org (pmgr -i)"
 
 
+def test_add_commit_prompt_offers_to_edit_the_message(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    registry, project = _git_registry(tmp_path, monkeypatch)
+    asked: list[tuple[str, str]] = []
+
+    def answer(label: str, default: str = "") -> str:
+        asked.append((label, default))
+        if "priority" in label:
+            return ""
+        if label.startswith("commit the registration"):
+            return "e"
+        if label == "commit message":
+            return "Track demo in the registry"
+        return "y"
+
+    monkeypatch.setattr(projmgr.menu, "prompt_text", answer)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    assert projmgr.cmd_add(_add_args(project, yes=False)) == 0
+
+    assert asked[2][0].endswith("[y]es, [e]dit message, [N]o")
+    assert asked[3] == ("commit message", "Register project 'demo' (pmgr add)")
+    assert _git_log(registry)[0] == "Track demo in the registry"
+
+
 def test_projadd_links_project_only_when_no_task_file(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:

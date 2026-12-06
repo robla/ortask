@@ -92,7 +92,8 @@ projmgr.py -i --todo-only
 
 When the navigator exits, it offers to commit each file it saved during the
 session — `projects.org`, and any task file edited from a project — grouped by
-git work tree: `commit FILES in DIR? [y]es, [N]o`, defaulting to No. Only those
+git work tree: `commit FILES in DIR? [y]es, [e]dit message, [N]o`,
+defaulting to No; `e` works as it does for `add`. Only those
 files go into the commit (`git commit -- PATHS`), with the message
 `Update FILES (pmgr -i)`. Files outside git, or saved back unchanged, are not
 offered. `pmgr -i --commit` commits without asking; `pmgr -i --no-commit` never
@@ -213,8 +214,10 @@ add)`.
 - **`--commit`** commits without asking. Outside a git work tree it warns and
   the registration still succeeds.
 - **`--no-commit`** never commits and never asks.
-- With neither, `add` asks `commit the registration in DIR? [y]es, [N]o` at a
-  terminal, defaulting to No. `--yes` alone, or no terminal, does not commit.
+- With neither, `add` asks `commit the registration in DIR? [y]es, [e]dit
+  message, [N]o` at a terminal, defaulting to No, after printing the message.
+  `e` opens the message for editing on one line, prefilled; an empty message
+  commits nothing. `--yes` alone, or no terminal, does not commit.
 
 A failed commit is a warning; the registration has already happened.
 Working default (Claude, 2026-12-06): ask only at a terminal, default No, and

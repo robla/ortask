@@ -369,12 +369,17 @@ def _message(label: str):
     )
 
 
-def prompt_text(label: str) -> str:
-    """Prompt for one line; Esc cancels the current context when available."""
+def prompt_text(label: str, default: str = "") -> str:
+    """Prompt for one line; Esc cancels the current context when available.
+
+    ``default`` is prefilled for editing when prompt_toolkit is available; the
+    plain fallback shows it and returns it for an empty answer.
+    """
     if _prompt_available():
         try:
             return _prompt_session().prompt(
                 _message(label),
+                default=default,
                 key_bindings=_cancel_bindings(),
                 complete_while_typing=False,
                 enable_history_search=True,
@@ -382,10 +387,11 @@ def prompt_text(label: str) -> str:
         except (EOFError, KeyboardInterrupt) as exc:
             raise ContextCancelled() from exc
 
-    answer = input(f"{label}> ").strip()
+    shown = f" [{default}]" if default else ""
+    answer = input(f"{label}{shown}> ").strip()
     if answer == "\x1b":
         raise ContextCancelled()
-    return answer
+    return answer or default
 
 
 def interactive_select_available() -> bool:

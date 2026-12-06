@@ -1706,6 +1706,29 @@ def cmd_interactive(args: argparse.Namespace) -> int:
     return status
 
 
+COMMIT_CHOICES = "[y]es, [e]dit message, [N]o"
+
+
+def _confirm_commit(question: str, message: str) -> str | None:
+    """Ask whether to commit, offering to edit the message in the same prompt.
+
+    Returns the message to commit with, or None to skip. Every commit
+    projmgr offers goes through here, so the choices read the same.
+    """
+    print(f"commit message: {message}")
+    try:
+        answer = menu.prompt_text(f"{question} {COMMIT_CHOICES}").lower()
+        if answer in {"e", "edit"}:
+            edited = menu.prompt_text("commit message", default=message)
+            if not edited:
+                print("empty commit message; nothing committed")
+                return None
+            return edited
+    except menu.ContextCancelled:
+        return None
+    return message if answer in {"y", "yes"} else None
+
+
 def _offer_session_commits(saved: list[Path], choice: bool | None) -> None:
     """Offer to commit, per git work tree, each file the navigator saved.
 
@@ -1723,18 +1746,16 @@ def _offer_session_commits(saved: list[Path], choice: bool | None) -> None:
         if not manager.git_paths_changed(top, paths):
             continue
         names = ", ".join(os.path.relpath(p, top) for p in paths)
+        message = f"Update {names} (pmgr -i)"
         if choice is None:
             if not (sys.stdin.isatty() and sys.stdout.isatty()):
                 return
-            try:
-                answer = menu.prompt_text(
-                    f"commit {names} in {manager.friendly_path(top)}? [y]es, [N]o"
-                ).lower()
-            except menu.ContextCancelled:
-                return
-            if answer not in {"y", "yes"}:
+            edited = _confirm_commit(
+                f"commit {names} in {manager.friendly_path(top)}?", message
+            )
+            if edited is None:
                 continue
-        message = f"Update {names} (pmgr -i)"
+            message = edited
         try:
             commit = manager.git_commit_paths(top, paths, message)
         except manager.GitCommitError as exc:
@@ -2330,19 +2351,16 @@ def _maybe_commit_add(
             print("warning: registry is not in a git work tree; nothing committed",
                   file=sys.stderr)
         return
+    paths = [subdir] + ([index_path] if index_path is not None else [])
+    message = f"Register project '{name}' (pmgr add)"
     if choice is None:
         if args.yes or not (sys.stdin.isatty() and sys.stdout.isatty()):
             return
-        try:
-            answer = menu.prompt_text(
-                f"commit the registration in {manager.friendly_path(top)}? [y]es, [N]o"
-            ).lower()
-        except menu.ContextCancelled:
+        message = _confirm_commit(
+            f"commit the registration in {manager.friendly_path(top)}?", message
+        )
+        if message is None:
             return
-        if answer not in {"y", "yes"}:
-            return
-    paths = [subdir] + ([index_path] if index_path is not None else [])
-    message = f"Register project '{name}' (pmgr add)"
     try:
         commit = manager.git_commit_paths(top, paths, message)
     except manager.GitCommitError as exc:
