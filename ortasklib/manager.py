@@ -2307,6 +2307,19 @@ def git_toplevel(path: Path) -> Path | None:
     return Path(done.stdout.strip())
 
 
+def git_paths_changed(top: Path, paths: list[Path]) -> bool:
+    """Whether any of `paths` differs from HEAD (or is untracked) in `top`."""
+    rel = [os.path.relpath(p, top) for p in paths]
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(top), "status", "--porcelain", "--", *rel],
+            capture_output=True, text=True, check=False,
+        )
+    except OSError:
+        return False
+    return done.returncode == 0 and bool(done.stdout.strip())
+
+
 def git_commit_paths(top: Path, paths: list[Path], message: str) -> str | None:
     """Commit only `paths` in work tree `top`; return the short hash or None.
 

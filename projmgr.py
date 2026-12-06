@@ -1695,7 +1695,53 @@ def cmd_interactive(args: argparse.Namespace) -> int:
     if not workspace.is_dir():
         print(f"project directory not found: {workspace}", file=sys.stderr)
         return 1
-    return project_menu(workspace, display_path)
+    saved: list[Path] = []
+    listener = saved.append
+    taskui.SAVE_LISTENERS.append(listener)
+    try:
+        status = project_menu(workspace, display_path)
+    finally:
+        taskui.SAVE_LISTENERS.remove(listener)
+    _offer_session_commits(saved, getattr(args, "commit", None))
+    return status
+
+
+def _offer_session_commits(saved: list[Path], choice: bool | None) -> None:
+    """Offer to commit, per git work tree, each file the navigator saved.
+
+    ``choice`` is ``--commit`` (True), ``--no-commit`` (False), or neither
+    (None: ask at a terminal, default No). Only the saved files are committed.
+    """
+    if choice is False or not saved:
+        return
+    by_repo: dict[Path, list[Path]] = {}
+    for path in dict.fromkeys(p.resolve() for p in saved):
+        top = manager.git_toplevel(path.parent)
+        if top is not None:
+            by_repo.setdefault(top, []).append(path)
+    for top, paths in by_repo.items():
+        if not manager.git_paths_changed(top, paths):
+            continue
+        names = ", ".join(os.path.relpath(p, top) for p in paths)
+        if choice is None:
+            if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                return
+            try:
+                answer = menu.prompt_text(
+                    f"commit {names} in {manager.friendly_path(top)}? [y]es, [N]o"
+                ).lower()
+            except menu.ContextCancelled:
+                return
+            if answer not in {"y", "yes"}:
+                continue
+        message = f"Update {names} (pmgr -i)"
+        try:
+            commit = manager.git_commit_paths(top, paths, message)
+        except manager.GitCommitError as exc:
+            print(f"warning: commit in {top} failed: {exc}", file=sys.stderr)
+            continue
+        if commit is not None:
+            print(f"committed {commit} in {manager.friendly_path(top)}: {message}")
 
 
 def _list_note(record: dict) -> str:
@@ -2057,6 +2103,19 @@ def _plan_index_section(
     )
 
 
+def _with_priority(plan: _IndexSectionPlan, name: str, priority: str) -> _IndexSectionPlan:
+    """The same index plan, with the new section's heading carrying a priority."""
+    assert plan.revised is not None
+    revised = manager.change_project_priority(plan.revised, name, priority)
+    heading = f"'* [#{priority}] {name}'"
+    return _IndexSectionPlan(
+        plan.path,
+        revised if revised is not None else plan.revised,
+        plan.note.replace(f"'* {name}'", heading),
+        plan.dry_note.replace(f"'* {name}'", heading),
+    )
+
+
 def _add_plan_lines(
     subdir: Path,
     project_dir: Path,
@@ -2149,6 +2208,30 @@ def cmd_add(args: argparse.Namespace) -> int:
     org_link = (subdir / org_file.name) if org_file is not None else None
 
     index_plan = _plan_index_section(registry, name, project_dir, org_file)
+
+    priority = getattr(args, "priority", None)
+    asking = not args.yes and not args.dry_run and sys.stdin.isatty() and sys.stdout.isatty()
+    if priority is None and asking and index_plan.revised is not None:
+        try:
+            answer = menu.prompt_text(
+                "project priority? [A], [B], [C], or Enter for none"
+            ).strip().upper()
+        except menu.ContextCancelled:
+            print("add: cancelled")
+            return 1
+        if answer not in {"", "A", "B", "C"}:
+            print(f"add: priority must be A, B, C, or empty, not {answer!r}",
+                  file=sys.stderr)
+            return 1
+        priority = answer or None
+    elif priority is not None:
+        priority = None if priority.lower() == "none" else priority.upper()
+    if priority is not None:
+        if index_plan.revised is None:
+            print(f"warning: priority not set; {index_plan.note.strip('()')}",
+                  file=sys.stderr)
+        else:
+            index_plan = _with_priority(index_plan, name, priority)
     plan = _add_plan_lines(
         subdir,
         project_dir,
@@ -3172,6 +3255,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="open the interactive project browser",
     )
+    commit_group = parser.add_mutually_exclusive_group()
+    commit_group.add_argument(
+        "--commit", dest="commit", action="store_true", default=None,
+        help="with -i: on exit, commit files it saved that are in git")
+    commit_group.add_argument(
+        "--no-commit", dest="commit", action="store_false",
+        help="with -i: never offer to commit on exit")
     parser.add_argument(
         "--todo-only",
         action="store_true",
@@ -3201,6 +3291,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="repoint links in an existing project subdirectory")
     p_add.add_argument("-y", "--yes", action="store_true",
                        help="register without asking; needed when there is no terminal")
+    p_add.add_argument("--priority", choices=["A", "B", "C", "a", "b", "c", "none"],
+                       default=None,
+                       help="project priority for the new projects.org section "
+                            "(asked at a terminal when omitted)")
     p_add_commit = p_add.add_mutually_exclusive_group()
     p_add_commit.add_argument(
         "--commit", dest="commit", action="store_true", default=None,

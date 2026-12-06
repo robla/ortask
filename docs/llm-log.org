@@ -361,3 +361,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Codex (GPT-6) [2026-12-04 Fri 00:11 PST]: Document native attribution and comments prerequisites, import compatibility, and recommended safeguards and rollout for GitHub two-way sync in =docs/github-issues.md=. Verify ReText rendering.
 ** Codex (GPT-6) [2026-12-05 Sat 18:38 PST]: Add the =brief= report layout, =pmgr help report= drill-down hints, and shell completion for both.
 ** Claude [2026-12-06 Sun 13:22 PST]: Add =--commit=/=--no-commit= to =pmgr add=, which commits the new registry entry and =projects.org= section when the registry is in git, asking at a terminal by default.
+** Claude [2026-12-06 Sun 13:31 PST]: Add =--priority= and a priority prompt to =pmgr add=, and have =pmgr -i= offer on exit to commit the files it saved (=--commit=/=--no-commit=).

@@ -75,6 +75,11 @@ def autosave_path_for(path: Path) -> Path:
     return path.parent / f"#{path.name}#"
 
 
+# Callables told the path of every OrgBuffer save, so a front-end can learn
+# what a whole interactive session wrote (``pmgr -i`` offers to commit it).
+SAVE_LISTENERS: list = []
+
+
 class OrgBuffer(TextFileBuffer):
     """In-memory editing buffer for one Org file, with Emacs-style auto-save.
 
@@ -121,6 +126,8 @@ class OrgBuffer(TextFileBuffer):
         return super().apply_text(text, description=description)
 
     def _record_save(self, previous: str, current: str, path: Path) -> None:
+        for listener in SAVE_LISTENERS:
+            listener(path)
         eventlog.record_task_edits(
             previous,
             current,

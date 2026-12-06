@@ -88,6 +88,18 @@ cycle visibility through `all -> TODO -> DONE`, or start with:
 projmgr.py -i --todo-only
 ```
 
+### Committing what the navigator saved
+
+When the navigator exits, it offers to commit each file it saved during the
+session — `projects.org`, and any task file edited from a project — grouped by
+git work tree: `commit FILES in DIR? [y]es, [N]o`, defaulting to No. Only those
+files go into the commit (`git commit -- PATHS`), with the message
+`Update FILES (pmgr -i)`. Files outside git, or saved back unchanged, are not
+offered. `pmgr -i --commit` commits without asking; `pmgr -i --no-commit` never
+asks. Without a terminal it does not ask or commit.
+Working default (Claude, 2026-12-06): offer at exit rather than on each save,
+default No; RobLa has not ruled on this.
+
 `ptui` now uses optional Org priority and description metadata from
 `projects.org` as a project-steering dashboard. Its default order is priority
 then project name; press `s` to cycle Priority, Alphabetical, and Modified
@@ -126,6 +138,7 @@ projmgr.py --registry ~/Projects add ~/src/atlas
 projmgr.py add ~/src/atlas --file tasks.org
 projmgr.py add ~/src/atlas --dry-run
 projmgr.py add --commit                          # also commit it, if the registry is in git
+projmgr.py add --priority A                      # [#A] on the new section; else asked
 ```
 
 Behavior:
@@ -179,6 +192,15 @@ its parent looking like nothing in particular, and the subdirectory you happen
 to be in gets registered under its own basename. It used to be the silent case,
 because the line `add` printed about its choice only appeared when the root
 differed from `$PWD`.
+
+### Priority
+
+`add` sets the project's priority on the `projects.org` section it writes:
+`--priority A|B|C|none`, or, when omitted at a terminal without `--yes`, it asks
+`project priority? [A], [B], [C], or Enter for none` before the confirmation.
+The plan then names the heading, for example `'* [#A] atlas'`. Any other answer
+aborts with exit 1. When no section is written (the index already has one, or
+is unavailable), it does not ask, and an explicit `--priority` only warns.
 
 ### Committing the registration
 

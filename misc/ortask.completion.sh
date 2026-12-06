@@ -256,8 +256,8 @@ _projmgr_complete()
 
     # projadd remains a deprecated alias.
     local subcommands="add cdproj help info init list log migrate projadd repair report rm set-dirs"
-    local global_opts="-i --interactive --registry --todo-only --help"
-    local add_opts="--name --file --registry --force --yes --commit --no-commit --dry-run --help"
+    local global_opts="-i --interactive --commit --no-commit --registry --todo-only --help"
+    local add_opts="--name --file --registry --force --priority --yes --commit --no-commit --dry-run --help"
     local info_opts="--name --path --file --format --json --registry --help"
     local repair_opts="--registry --dry-run --force --help"
     local init_opts="--registry --force --dry-run --help"

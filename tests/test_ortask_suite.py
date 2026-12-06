@@ -2394,7 +2394,8 @@ def test_add_asks_before_registering_anything(
 
     asked: list[str] = []
     monkeypatch.setattr(
-        projmgr.menu, "prompt_text", lambda label: asked.append(label) or "n"
+        projmgr.menu, "prompt_text",
+        lambda label: asked.append(label) or ("" if "priority" in label else "n"),
     )
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
@@ -2402,7 +2403,10 @@ def test_add_asks_before_registering_anything(
     assert projmgr.cmd_add(_add_args(project, yes=False)) == 1
     out = capsys.readouterr().out
 
-    assert asked == ["register this project? [y]es, [N]o"]
+    assert asked == [
+        "project priority? [A], [B], [C], or Enter for none",
+        "register this project? [y]es, [N]o",
+    ]
     assert "nothing registered" in out
     assert not (registry / "demo").exists()
     assert index.read_text(encoding="utf-8") == manager.PROJECTS_INDEX_HEADER
@@ -2430,10 +2434,11 @@ def test_add_asks_about_exactly_what_it_would_do(
     assert previewed[0].startswith("entry ")
     assert any("projects.org: would add section '* demo'" in l for l in previewed)
 
-    monkeypatch.setattr(projmgr.menu, "prompt_text", lambda _label: "y")
+    monkeypatch.setattr(projmgr.menu, "prompt_text",
+                        lambda label: "" if "priority" in label else "y")
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    assert projmgr.cmd_add(_add_args(project, yes=False)) == 0
+    assert projmgr.cmd_add(_add_args(project, yes=False, commit=False)) == 0
 
     out = capsys.readouterr().out.splitlines()
     added = next(i for i, line in enumerate(out) if line.startswith("added project"))
@@ -2540,13 +2545,13 @@ def test_add_asks_to_commit_at_a_terminal_and_yes_never_commits(
     assert _git_log(registry) == ["init"]
 
     asked: list[str] = []
-    answers = iter(["y", "y"])
+    answers = iter(["", "y", "y"])
     monkeypatch.setattr(projmgr.menu, "prompt_text",
                         lambda label: asked.append(label) or next(answers))
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     assert projmgr.cmd_add(_add_args(project, name="demo2", yes=False)) == 0
-    assert asked[1].startswith("commit the registration")
+    assert asked[2].startswith("commit the registration")
     assert _git_log(registry)[0] == "Register project 'demo2' (pmgr add)"
 
 
@@ -2563,6 +2568,70 @@ def test_add_commit_outside_git_warns_and_still_registers(
     assert projmgr.cmd_add(_add_args(project, commit=True)) == 0
     assert "not in a git work tree" in capsys.readouterr().err
     assert (registry / "demo" / "demo").is_symlink()
+
+
+def test_add_writes_the_priority_it_is_given_or_asked_for(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    registry = tmp_path / "projects"
+    manager.write_ortask_registry(manager.ortask_config_path(), str(registry))
+    registry.mkdir()
+    index = registry / manager.PROJECTS_INDEX_NAME
+    index.write_text(manager.PROJECTS_INDEX_HEADER, encoding="utf-8")
+    one = tmp_path / "src" / "one"
+    two = tmp_path / "src" / "two"
+    write(one / "tasks.org", "* Tasks\n** TODO t0001 Work\n")
+    write(two / "tasks.org", "* Tasks\n** TODO t0001 Work\n")
+
+    assert projmgr.cmd_add(_add_args(one, priority="b")) == 0
+    assert "projects.org: added section '* [#B] one'" in capsys.readouterr().out
+
+    monkeypatch.setattr(projmgr.menu, "prompt_text",
+                        lambda label: "a" if "priority" in label else "y")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    assert projmgr.cmd_add(_add_args(two, yes=False, commit=False)) == 0
+
+    text = index.read_text(encoding="utf-8")
+    assert "* [#B] one\n" in text and "* [#A] two\n" in text
+
+
+def test_interactive_session_offers_to_commit_what_it_saved(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    registry, project = _git_registry(tmp_path, monkeypatch)
+    index = registry / manager.PROJECTS_INDEX_NAME
+    untouched = registry / "notes.txt"
+    untouched.write_text("dirty\n", encoding="utf-8")
+
+    def fake_menu(_workspace, _display):
+        index.write_text(index.read_text(encoding="utf-8") + "* demo\n",
+                         encoding="utf-8")
+        for listener in list(projmgr.taskui.SAVE_LISTENERS):
+            listener(index)
+        return 0
+
+    monkeypatch.setattr(projmgr, "project_menu", fake_menu)
+    monkeypatch.setattr(projmgr.menu, "prompt_text", lambda _label: "y")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    args = argparse.Namespace(registry=None, commit=None)
+
+    assert projmgr.cmd_interactive(args) == 0
+    assert _git_log(registry)[0] == "Update projects.org (pmgr -i)"
+    assert projmgr.taskui.SAVE_LISTENERS == []
+    status = subprocess.run(
+        ["git", "-C", str(registry), "status", "--porcelain"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "?? notes.txt" in status
+
+    # --no-commit: saved, never asked, never committed.
+    monkeypatch.setattr(projmgr.menu, "prompt_text",
+                        lambda _label: pytest.fail("asked"))
+    assert projmgr.cmd_interactive(argparse.Namespace(registry=None, commit=False)) == 0
+    assert _git_log(registry)[0] == "Update projects.org (pmgr -i)"
 
 
 def test_projadd_links_project_only_when_no_task_file(
