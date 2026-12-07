@@ -93,6 +93,7 @@ Keep registered subcommands, dispatch tables, and help documentation alphabetize
 | `repair` | Implemented | Check registry health, report broken symlinks or missing task files. |
 | `report` | Implemented | Static navigator view: project table, high priority weighted by project priority, then open tasks by project (`t0058`). |
 | `rm <project>` | Implemented | Remove a project entry from the registry. |
+| `set`           | Implemented | Change a project's fields in `projects.org` (so far `--priority`). |
 | `set-dirs [PROJ]`| Implemented | Persist directory stack to `projects.org` (`cdproj -s` backend). |
 
 ## Task Heading & State Conventions

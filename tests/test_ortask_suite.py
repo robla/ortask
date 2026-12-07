@@ -1557,6 +1557,7 @@ def test_cli_subcommands_are_registered_alphabetically() -> None:
             "repair",
             "report",
             "rm",
+            "set",
             "set-dirs",
         ],
     }
@@ -1901,6 +1902,7 @@ def test_bash_completion_lists_subcommands_alphabetically() -> None:
                 "repair",
                 "report",
                 "rm",
+                "set",
                 "set-dirs",
             ],
         ),
@@ -5280,6 +5282,48 @@ def _set_dirs_args(registry: Path, directories: list[str], **kw) -> argparse.Nam
     )
     base.update(kw)
     return argparse.Namespace(**base)
+
+
+def _set_args(registry: Path, **kw) -> argparse.Namespace:
+    base = dict(registry=str(registry), project="myproj", priority=None,
+                dry_run=False, commit=False)
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+def test_set_priority_changes_only_the_heading(tmp_path: Path, monkeypatch, capsys) -> None:
+    # pmgr set rewrites one heading's cookie and leaves every other byte alone.
+    registry, _ = _cdproj_registry(tmp_path, monkeypatch, capsys,
+                                   "* Tasks\n** TODO t0001 task\n")
+    index = _write_private_index(registry, "   - /keep/me\n")
+    original = index.read_text(encoding="utf-8")
+
+    assert projmgr.cmd_set(_set_args(registry, priority="B")) == 0
+    revised = index.read_text(encoding="utf-8")
+    assert revised == original.replace("* myproj\n", "* [#B] myproj\n")
+    assert "priority set to B" in capsys.readouterr().out
+
+    assert projmgr.cmd_set(_set_args(registry, priority="B")) == 0
+    assert "already B" in capsys.readouterr().out
+
+    assert projmgr.cmd_set(_set_args(registry, priority="none")) == 0
+    assert index.read_text(encoding="utf-8") == original
+
+
+def test_set_dry_run_and_missing_field(tmp_path: Path, monkeypatch, capsys) -> None:
+    registry, _ = _cdproj_registry(tmp_path, monkeypatch, capsys,
+                                   "* Tasks\n** TODO t0001 task\n")
+    index = _write_private_index(registry, "   - /keep/me\n")
+    original = index.read_text(encoding="utf-8")
+
+    assert projmgr.cmd_set(_set_args(registry, priority="A", dry_run=True)) == 0
+    assert index.read_text(encoding="utf-8") == original
+    assert "* [#A] myproj" in capsys.readouterr().out
+
+    assert projmgr.cmd_set(_set_args(registry)) == 1
+    assert "nothing to set" in capsys.readouterr().err
+    assert projmgr.cmd_set(_set_args(registry, project="nope", priority="A")) == 1
+    assert "not found" in capsys.readouterr().err
 
 
 def test_set_dirs_replaces_only_selected_directory_section(

@@ -2337,22 +2337,26 @@ def cmd_add(args: argparse.Namespace) -> int:
     )[1:]:
         print(line)
 
-    _maybe_commit_add(args, registry, name, subdir, index_plan.path if index_seeded else None)
+    _maybe_commit(
+        args, registry,
+        [subdir] + ([index_plan.path] if index_seeded else []),
+        f"Register project '{name}' (pmgr add)", "the registration",
+    )
     return 0
 
 
-def _maybe_commit_add(
+def _maybe_commit(
     args: argparse.Namespace,
     registry: Path,
-    name: str,
-    subdir: Path,
-    index_path: Path | None,
+    paths: list[Path],
+    message: str,
+    what: str,
 ) -> None:
-    """Offer to commit what `add` just wrote, when the registry is in git.
+    """Offer to commit what a command just wrote, when the registry is in git.
 
     `--commit` commits without asking, `--no-commit` skips, and otherwise a
     person at a terminal is asked (default No). `--yes` alone never commits.
-    Only the paths `add` wrote are committed; other staged work is left alone.
+    Only ``paths`` are committed; other staged work is left alone.
     """
     choice = getattr(args, "commit", None)
     if choice is False:
@@ -2363,13 +2367,11 @@ def _maybe_commit_add(
             print("warning: registry is not in a git work tree; nothing committed",
                   file=sys.stderr)
         return
-    paths = [subdir] + ([index_path] if index_path is not None else [])
-    message = f"Register project '{name}' (pmgr add)"
     if choice is None:
-        if args.yes or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        if getattr(args, "yes", False) or not (sys.stdin.isatty() and sys.stdout.isatty()):
             return
         message = _confirm_commit(
-            f"commit the registration in {manager.friendly_path(top)}?", message
+            f"commit {what} in {manager.friendly_path(top)}?", message
         )
         if message is None:
             return
@@ -2592,6 +2594,49 @@ def _set_dirs_keep_missing(
             return True
         if answer in {"c", "cancel"}:
             return None
+
+
+def cmd_set(args: argparse.Namespace) -> int:
+    """Change fields of one registered project in projects.org (so far: priority)."""
+    if args.priority is None:
+        print("set: nothing to set (give --priority)", file=sys.stderr)
+        return 1
+    target = None if args.priority == "none" else args.priority
+    registry, _ = manager.resolve_registry(args.registry)
+    if not registry.is_dir():
+        print(f"set: project directory not found: {registry}", file=sys.stderr)
+        return 1
+    projects = manager.discover_projects(registry)
+    try:
+        project = _set_dirs_project(projects, args.project)
+        index_path, text = manager.require_registry_index(registry, projects)
+        revised = manager.change_project_priority(text, project.name, target)
+    except (ValueError, manager.RegistryIndexError) as exc:
+        print(f"set: {exc}", file=sys.stderr)
+        return 1
+
+    shown = target or "none"
+    if revised is None:
+        print(f"{project.name}: priority already {shown}")
+        return 0
+    if args.dry_run:
+        section = orglib.parse(revised).project(project.name)
+        heading = revised[section.heading_span.start:section.heading_span.end]
+        print(f"[dry-run] {project.name} in {manager.friendly_path(index_path)}:")
+        print(heading, end="" if heading.endswith("\n") else "\n")
+        return 0
+
+    core.atomic_write(index_path, revised)
+    eventlog.record(
+        eventlog.make_event("pmgr", "set", project=project.name,
+                            detail={"priority": target}),
+        registry=registry,
+    )
+    print(f"{project.name}: priority set to {shown} in {manager.friendly_path(index_path)}")
+    _maybe_commit(args, registry, [index_path],
+                  f"Set project '{project.name}' priority to {shown} (pmgr set)",
+                  "the change")
+    return 0
 
 
 def cmd_set_dirs(args: argparse.Namespace) -> int:
@@ -3495,6 +3540,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_rm.add_argument("--dry-run", action="store_true",
                       help="show what would be removed without changing anything")
 
+    p_set = sub.add_parser(
+        "set", help="change fields of a registered project in projects.org")
+    p_set.add_argument("--project", default=None,
+                       help="registry project name; default: infer from PWD")
+    p_set.add_argument("--priority", choices=["A", "B", "C", "none"], default=None,
+                       help="project priority; 'none' removes it")
+    p_set.add_argument("--registry", default=argparse.SUPPRESS,
+                       help="registry directory containing projects.org")
+    p_set.add_argument("--dry-run", action="store_true",
+                       help="show the changed heading without writing")
+    set_commit = p_set.add_mutually_exclusive_group()
+    set_commit.add_argument("--commit", dest="commit", action="store_true", default=None,
+                            help="commit projects.org without asking, if it is in git")
+    set_commit.add_argument("--no-commit", dest="commit", action="store_false",
+                            help="never commit or ask")
+
     p_set_dirs = sub.add_parser(
         "set-dirs",
         help="save a directory stack in one projects.org section",
@@ -3554,6 +3615,7 @@ def main() -> int:
         "repair": cmd_repair,
         "report": report_cmd.run_report,
         "rm": cmd_rm,
+        "set": cmd_set,
         "set-dirs": cmd_set_dirs,
     }
 

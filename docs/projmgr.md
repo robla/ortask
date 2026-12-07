@@ -819,6 +819,33 @@ nothing. Anything else in the entry is real data that exists nowhere else:
 
 Removing the entry directory by hand is equally valid.
 
+## `set`
+
+**Status: implemented (priority only).**
+
+`projmgr.py set [--project PROJECT] --priority A|B|C|none` changes fields of one
+registered project in `projects.org`.
+
+```sh
+projmgr.py set --project atlas --priority B
+projmgr.py set --priority none          # infer current project; remove the cookie
+projmgr.py set --project atlas --priority A --dry-run
+```
+
+`--project` is chosen as in `set-dirs`. Each field is a named option, and the
+fields given in one call are written together: one atomic write, one activity
+log event (`set`), one commit. Giving no field is an error. Only the project's
+heading line changes; `none` removes its `[#X]` cookie. `--dry-run` prints the
+changed heading. Committing follows `add`: `--commit`, `--no-commit`, or a
+prompt at a terminal; the message is `Set project 'NAME' priority to X (pmgr
+set)`, and only `projects.org` is committed.
+
+How it may grow (proposal, Claude, 2026-12-06; not implemented):
+`--description TEXT` for the `:DESCRIPTION:` property; `--property KEY=VALUE`,
+repeatable, for other properties; and `--dirs`, which would absorb `set-dirs`
+(kept as a deprecated alias, as `projadd` is for `add`). A rename would need
+its own design, since it touches the registry entry's symlinks.
+
 ## `set-dirs`
 
 **Status: implemented (`t0031.1`).**

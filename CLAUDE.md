@@ -39,6 +39,7 @@ working fallback when absent. `pytest` is needed only to run the tests.
   the navigator: project table, high priority weighted by project priority,
   then open tasks by project; see `docs/report.md`), `rm` (remove one
   registry entry),
+  `set` (change a project's fields in `projects.org`; so far `--priority`),
   `set-dirs` (write a directory stack into one `projects.org` section). `projadd`
   remains a deprecated alias for `add`. `-i` opens the project navigator. Project-level writes are limited to
   config, the registry (including its index), and explicit output files;

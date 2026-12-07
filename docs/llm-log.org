@@ -364,3 +364,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-06 Sun 13:31 PST]: Add =--priority= and a priority prompt to =pmgr add=, and have =pmgr -i= offer on exit to commit the files it saved (=--commit=/=--no-commit=).
 ** Claude [2026-12-06 Sun 13:37 PST]: Let every =projmgr.py= commit prompt offer =[e]dit message=, prefilled with the proposed message.
 ** Claude [2026-12-06 Sun 13:44 PST]: Make the =projmgr.py= commit prompt one question with the message prefilled and editable in place; the two-step =[e]dit message= flow remains only without prompt_toolkit.
+** Claude [2026-12-06 Sun 23:36 PST]: Add =pmgr set --priority A|B|C|none= (one project's heading; =--dry-run=, =--commit=); share =add='s commit helper; completion and docs.

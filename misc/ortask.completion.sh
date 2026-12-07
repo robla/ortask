@@ -255,7 +255,7 @@ _projmgr_complete()
     fi
 
     # projadd remains a deprecated alias.
-    local subcommands="add cdproj help info init list log migrate projadd repair report rm set-dirs"
+    local subcommands="add cdproj help info init list log migrate projadd repair report rm set set-dirs"
     local global_opts="-i --interactive --commit --no-commit --registry --todo-only --help"
     local add_opts="--name --file --registry --force --priority --yes --commit --no-commit --dry-run --help"
     local info_opts="--name --path --file --format --json --registry --help"
@@ -267,6 +267,7 @@ _projmgr_complete()
     local cdproj_opts="--out --registry --help"
     local report_opts="--layout --no-pager --registry --help"
     local rm_opts="--registry --force --dry-run --help"
+    local set_opts="--project --priority --registry --dry-run --commit --no-commit --help"
     local set_dirs_opts="--project --stdin --missing --registry --dry-run --help"
 
     local format_values="plain json org" word
@@ -281,6 +282,10 @@ _projmgr_complete()
             ;;
         --missing)
             COMPREPLY=( $(compgen -W "keep remove" -- "$cur") )
+            return 0
+            ;;
+        --priority)
+            COMPREPLY=( $(compgen -W "A B C none" -- "$cur") )
             return 0
             ;;
         --project)
@@ -304,7 +309,7 @@ _projmgr_complete()
     local i
     for ((i = 1; i < cword; i++)); do
         case "${words[i]}" in
-            --registry|--file|--name|--format|--project|--missing|--since|--until|--limit|--day-start|--layout)
+            --registry|--file|--name|--format|--project|--missing|--priority|--since|--until|--limit|--day-start|--layout)
                 ((i++))
                 ;;
             -i|--interactive|--todo-only|--help|--all|--force|--dry-run|--stdin|-n|-p|-f)
@@ -361,6 +366,9 @@ _projmgr_complete()
                 ;;
             rm)
                 COMPREPLY=( $(compgen -W "$rm_opts" -- "$cur") )
+                ;;
+            set)
+                COMPREPLY=( $(compgen -W "$set_opts" -- "$cur") )
                 ;;
             set-dirs)
                 COMPREPLY=( $(compgen -W "$set_dirs_opts" -- "$cur") )
