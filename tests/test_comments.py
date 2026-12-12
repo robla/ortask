@@ -93,7 +93,7 @@ def _shown(control):
 def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     # t0067: Comments is the workspace's last field; t0068: opening it reads
     # the whole task as one scrolling document.
-    source = SOURCE.replace("Desc\n", ":PROPERTIES:\n:REPORTER: octocat\n:END:\n\n: Desc line\n")
+    source = SOURCE.replace("Desc\n", ":PROPERTIES:\n:REPORTER: octocat\n:CREATED: [2026-12-11 Fri 14:20]\n:END:\n\n: Desc line\n")
     source = text(comments.add_comment(source, "t0001", "Imported", "hubot", WHEN,
                                        extra=(("SOURCE_ID", "9"),)))
     path = tmp_path / "tasks.org"
@@ -104,7 +104,7 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
-    assert workspace.summary.startswith("Reported by octocat · Tags: none")
+    assert workspace.header_detail == "Reported by octocat · 2026-12-11 14:20"
     assert workspace.focus_targets[5].text == "Desc line"  # Body without ": "
     panel = workspace.focus_targets[-1]
     index = len(workspace.focus_targets) - 1
@@ -146,12 +146,24 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     assert _top(panel) <= added < _top(panel) + page  # the new comment is in view
     assert path.read_text() == source
 
-    workspace.editing_index = None  # Esc folds the thread away
+    # A folded thread fits on one page. Select and reopen only the second reply.
+    _press(panel, "-")
+    _press(panel, "home")
+    _press(panel, "n")
+    _press(panel, "n")
+    assert any(line.startswith("▶ ▸ Tester") for line in _shown(panel))
+    _press(panel, "c-i")
+    assert "    From orti" in _shown(panel)
+    assert "    Imported" not in _shown(panel)
+    _press(panel, "p")
+    assert any(line.startswith("▶ ▸ hubot") for line in _shown(panel))
+    _press(panel, "q")
+    assert workspace.editing_index is None
     assert _shown(panel) == ["[ ▸ Comments (2) ]  hubot, Tester"]
 
 
 def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch):
-    # Tab past Body and Subtasks reaches Comments; Enter unfolds, a adds, Esc folds.
+    # Tab past Body and Subtasks reaches Comments; Enter unfolds, a adds, q folds.
     from prompt_toolkit.application import create_app_session
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
@@ -164,7 +176,7 @@ def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch)
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
-        pin.send_text("\r\t\t\t\r-afrom pipe\x13\x1b\x1b\x18y")
+        pin.send_text("\r\t\t\t\r-afrom pipe\x13q\x1b\x18y")
         controller.run()
     notes = comments.task_comments(path.read_text(), "t0001")
     assert [(note.author, note.text) for note in notes] == [
@@ -205,3 +217,25 @@ def test_local_notes_are_their_own_section(tmp_path, capsys):
         "Comments:\n  A · 2026-12-11 14:20 (local, not posted)\n    Noted\n"
         "Local notes:\n  Call Dana first\n"
     ) in out
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_leaf_workspace_header_and_subtasks(tmp_path):
+    # The credit stays pinned in both modes and a leaf needs only a summary count.
+    source = SOURCE.replace("Next\n", "Next\n:PROPERTIES:\n:REPORTER: alex\n"
+                            ":CREATED: [2026-12-11 Fri 14:20]\n:END:\n")
+    path = tmp_path / "tasks.org"
+    path.write_text(source)
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, path), buf, include_done=True,
+    )
+    workspace = controller._focus_view(taskui.load_menu_items(buf)[-1])
+    session = menu.InlineMenuSession(workspace)
+    assert "Subtasks: 0" in workspace.summary
+    fields = workspace.container.children[1].content
+    assert not fields.children[-1].filter()
+    for index in (None, len(workspace.focus_targets) - 1):
+        workspace.editing_index = index
+        assert ("class:field.label", "Reported by alex · 2026-12-11 14:20\n") in session._render_header()
+    assert path.read_text() == source

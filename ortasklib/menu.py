@@ -208,6 +208,7 @@ class WorkspaceView:
     title: str = ""
     title_right: str = ""
     summary: str = ""
+    header_detail: str = ""
     instruction: str = "Tab fields · Ctrl-S save · Esc back · C-g help"
     editing_instruction: str | Callable[[], str] = (
         "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
@@ -1347,7 +1348,8 @@ class InlineMenuSession:
             fragments.append(("class:title", view.title))
             fragments.append(("class:summary", " " * gap + right + "\n"))
         fragments.append(("class:summary", summary + "\n"))
-        fragments.append(("", "\n"))
+        detail = view.header_detail if isinstance(view, WorkspaceView) else ""
+        fragments.append(("class:field.label", detail + "\n"))
         return FormattedText(fragments)
 
     def _right_gap(self, left: str, right: str) -> int | None:

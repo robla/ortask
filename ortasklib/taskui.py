@@ -2293,7 +2293,7 @@ class InteractiveTaskController:
 
         # While Comments is open, the whole task reads as one scrolling
         # document: title, description, subtasks, comments, local notes (t0068).
-        thread: dict = {"folded": set(), "count": 0, "lines": [], "top": 0}
+        thread: dict = {"folded": set(), "count": 0, "lines": [], "top": 0, "selected": None}
 
         def comments_open() -> bool:
             return (
@@ -2353,12 +2353,16 @@ class InteractiveTaskController:
             thread["top"] = max(0, min(top, last))
 
         def current_comment() -> int | None:
-            """The comment at the top of the page, else the first header on it."""
+            """An explicit selection takes precedence while its header is visible."""
             lines = thread["lines"]
             top = thread["top"]
+            visible = lines[top:top + page_rows()]
+            for line in visible:
+                if line.header and line.comment == thread["selected"]:
+                    return line.comment
             if top < len(lines) and lines[top].comment is not None:
                 return lines[top].comment
-            for line in lines[top:top + page_rows()]:
+            for line in visible:
                 if line.header:
                     return line.comment
             return None
@@ -2366,6 +2370,7 @@ class InteractiveTaskController:
         def show_comment(target: int) -> None:
             for index, line in enumerate(thread_lines()):
                 if line.header and line.comment == target:
+                    thread["selected"] = target
                     scroll_to(index)
                     return
 
@@ -2451,38 +2456,55 @@ class InteractiveTaskController:
                 return handler
             return register
 
+        @thread_key("q")
+        def _thread_close(_event) -> None:
+            workspace.editing_index = None
+            self.session.set_message(None)
+
+        def scroll_document(top: int) -> None:
+            thread["selected"] = None
+            scroll_to(top)
+
         @thread_key("up", "k")
         def _thread_up(_event) -> None:
-            scroll_to(thread["top"] - 1)
+            scroll_document(thread["top"] - 1)
 
         @thread_key("down", "j")
         def _thread_down(_event) -> None:
-            scroll_to(thread["top"] + 1)
+            scroll_document(thread["top"] + 1)
 
         @thread_key(" ", "pagedown")
         def _thread_page_down(_event) -> None:
-            scroll_to(thread["top"] + max(page_rows() - 1, 1))
+            scroll_document(thread["top"] + max(page_rows() - 1, 1))
 
         @thread_key("pageup")
         def _thread_page_up(_event) -> None:
-            scroll_to(thread["top"] - max(page_rows() - 1, 1))
+            scroll_document(thread["top"] - max(page_rows() - 1, 1))
 
         @thread_key("home")
         def _thread_home(_event) -> None:
-            scroll_to(0)
+            scroll_document(0)
 
         @thread_key("end")
         def _thread_end(_event) -> None:
-            scroll_to(len(thread["lines"]))
+            scroll_document(len(thread["lines"]))
 
         @thread_key("n", "p")
         def _thread_jump(event) -> None:
             forward = event.key_sequence[0].key == "n"
             top = thread["top"]
-            headers = [i for i, line in enumerate(thread["lines"]) if line.header]
-            later = [i for i in headers if i > top] if forward else [i for i in headers if i < top]
-            if later:
-                scroll_to(later[0] if forward else later[-1])
+            selected = thread["selected"]
+            if selected is not None and selected == current_comment():
+                target = selected + (1 if forward else -1)
+                if 0 <= target < thread["count"]:
+                    show_comment(target)
+                return
+            lines = thread["lines"]
+            indices = range(top + 1, len(lines)) if forward else range(top - 1, -1, -1)
+            for index in indices:
+                if lines[index].header:
+                    show_comment(lines[index].comment)
+                    return
 
         @thread_key("c-i", "enter")
         def _thread_fold(_event) -> None:
@@ -2552,8 +2574,10 @@ class InteractiveTaskController:
                         title_area,
                         label("Body"),
                         body_area,
-                        label("Subtasks"),
-                        subtask_control,
+                        ConditionalContainer(
+                            HSplit([label("Subtasks"), subtask_control]),
+                            filter=Condition(lambda: bool(current_subtasks())),
+                        ),
                     ]),
                     filter=~Condition(comments_open),
                 ),
@@ -2864,6 +2888,7 @@ class InteractiveTaskController:
                 metadata = tasks.task_metadata(text, task_ref())
                 if workspace is not None:
                     workspace.summary = summary(len(descendant_subtasks))
+                    workspace.header_detail = attribution()
                 return tuple(
                     keyvalueui.Field(v.key, v.value, v.source)
                     for v in property_values(latest)
@@ -3287,15 +3312,14 @@ class InteractiveTaskController:
         tags = item.task.tags or "none"
         subtask_count = len(descendant_subtasks)
 
-        def summary(count: int) -> str:
-            parts = []
+        def attribution() -> str:
             try:
-                credit = conversation.attribution(self.buf.read(), task_ref())
+                return conversation.attribution(self.buf.read(), task_ref())
             except (tasks.TaskNotFound, core.AmbiguousTask):
-                credit = ""
-            if credit:
-                parts.append(credit)
-            parts.append(f"Tags: {tags}")
+                return ""
+
+        def summary(count: int) -> str:
+            parts = [f"Tags: {tags}"]
             if metadata.planning is not None:
                 parts.append(metadata.planning)
             parts.extend([
@@ -3319,6 +3343,7 @@ class InteractiveTaskController:
             selected_subtask_index(descendant_subtasks)
             if workspace is not None:
                 workspace.summary = summary(len(descendant_subtasks))
+                workspace.header_detail = attribution()
 
         focus_targets = [
             state_control,
@@ -3345,13 +3370,14 @@ class InteractiveTaskController:
             title=f"Edit {task_ref()}",
             title_right=self._file_context(),
             summary=summary(subtask_count),
+            header_detail=attribution(),
             instruction=(
                 "↑↓←→ fields · Enter edit/open · e editor · "
                 "Ctrl-S save · C-g help · Esc back"
             ),
             editing_instruction=lambda: (
                 "↑↓ PgDn · n/p · Tab fold · +/- all · "
-                "a add · e edit · Esc close"
+                "a add · e edit · q/Esc close"
                 if comments_open() else
                 "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
             ),
@@ -3369,7 +3395,7 @@ class InteractiveTaskController:
                 ("Enter (Deps)", "Show prerequisites, dependents, and evaluation problems"),
                 ("Enter (Properties)", "Open the task's properties list"),
                 ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
-                ("Enter (Comments)", "Unfold the comments below; Esc folds them away"),
+                ("Enter (Comments)", "Open the document; q or Esc closes it"),
                 ("↑↓ Space n/p (comments)", "Scroll; jump to the next or previous comment"),
                 ("Enter/Tab (comments)", "Fold or unfold the comment at the cursor"),
                 ("+/- (comments)", "Unfold or fold every comment"),

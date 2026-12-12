@@ -384,3 +384,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-12 Sat 00:30 PST]: t0067: Unfold comments in place at the bottom of =orti='s task workspace; the session grows to fit the thread.
 ** Codex [2026-12-12 Sat 00:49 PST]: File t0068 proposing continuous scrolling for the task description and comments in =orti=.
 ** Claude [2026-12-12 Sat 00:59 PST]: t0068: Open =orti='s Comments as one scrolling document (title, description, subtasks, all comments expanded, local notes) with page, Home/End, and n/p navigation.
+** Codex [2026-12-12 Sat 01:20 PST]: Pin reporter and filing time, hide empty Subtasks panels, support q and selective unfolding in Comments, and file t0069 for a Subtasks accordion.

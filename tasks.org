@@ -1179,3 +1179,10 @@ and let the workspace grow to the terminal height as needed.
 - Check with ABIF t0003 at 103 × 58. With Comments open, page from the
   description through all 13 replies without switching focus or unfolding
   individual replies. Page back through the same content.
+** TODO t0069 Make Subtasks a collapsible section in orti
+RobLa suggested a Subtasks accordion alongside Comments. Keep the count
+visible when folded and omit the panel entirely for tasks without children.
+
+Recommendation (Codex): Preserve the selected child across folds. Keep
+Enter on a child opening its workspace. Support folding from the section
+heading without interfering with scrolling through the discussion.

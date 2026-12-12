@@ -112,8 +112,8 @@ Selecting a task opens an inline editor over the buffered Org file:
 
 ```text
 Edit t0001.2                                        File: ~/project/tasks.org
-Reported by alex · 2026-12-10 09:15 · Tags: promo · Subtasks: 2 · Line: 18
-
+Tags: promo · Subtasks: 2 · Line: 18
+Reported by alex · 2026-12-10 09:15
  State [TODO]  Priority [B]  [ Deps ready ]  [ Properties (3) ]
 Title
 Publish the announcement
@@ -128,9 +128,10 @@ Subtasks
 ↑↓←→ fields · Enter edit/open · e editor · Ctrl-S save · C-g help · Esc back
 ```
 
-The summary line shows attribution (`Reported by …`, `CREATED`, `GH_ISSUE`)
-when present, tags, any leading planning line (`DEADLINE:`, `SCHEDULED:`,
+The header keeps the reporter, filing time and GitHub issue visible when
+available, including while reading Comments. The summary shows tags, any leading planning line (`DEADLINE:`, `SCHEDULED:`,
 `CLOSED:`) read-only, total descendant subtask count, and 1-based heading line.
+With no subtasks, only the summary count appears.
 
 The workspace separates **navigation mode** from **edit mode** so moving across
 fields never mutates text accidentally:
@@ -184,7 +185,7 @@ intact).
 `[ ▸ Comments (N) ]`, the workspace's last field, names who has commented.
 `Enter` opens the whole task as one scrolling document: title, description,
 subtasks, then every comment in order, then local notes. The field rows give
-way to it, `orti` grows up to the full terminal height, and `Esc` closes it
+way to it, `orti` grows up to the full terminal height, and `q` or `Esc` closes it
 again. The description shows the workspace's current draft. Fixed-width `: `
 prefixes are never shown, and `ort show` prints comments with the same
 headers.
@@ -210,13 +211,14 @@ headers.
 
   ── Local notes ──────────────────────────────────────────────
     Check file-descriptor cleanup first.
-↑↓ PgDn · n/p · Tab fold · +/- all · a add · e edit · Esc close
+↑↓ PgDn · n/p · Tab fold · +/- all · a add · e edit · q/Esc close
 ```
 
 - Every comment starts expanded. Folds last for the session, and folding or
   adding a comment keeps it in view.
-- `▶` marks the current comment: the one at the top of the page, else the
-  first one on it. `Tab`, `e`, and the reading position follow it.
+- `▶` marks the current comment. After scrolling, this is the comment at
+  the top or the first header in view. To read selected replies, press
+  `-`, choose a header with `n` or `p`, then press `Tab` to expand it.
 - Folded comments retain a one-line preview. When every comment is folded, a
   summary line reports total and per-author counts (for example
   `── 3 comments: hubot, octocat (2) (+ to unfold all)`).
@@ -229,12 +231,12 @@ headers.
 | `Up` / `Down`, `j` / `k` | Scroll one line. |
 | `Space`, `PgDn` / `PgUp` | Scroll one page, keeping a line of overlap. |
 | `Home` / `End` | Go to the start or end of the document. |
-| `n` / `p` | Bring the next or previous comment to the top. |
+| `n` / `p` | Select the next or previous comment, scrolling as needed. |
 | `Tab`, `Enter` | Fold or unfold the current comment. |
 | `+` / `-` | Expand or collapse every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
 | `e` | Open `$VISUAL` or `$EDITOR` at the current comment's heading line (or at the task heading when no comment is in view). |
-| `Esc` | Close the document and return to field navigation. |
+| `q`, `Esc` | Close the document and return to field navigation. |
 
 `C-s` saves as everywhere (see [GLOBAL KEYS](#global-keys)); an added comment
 stays staged until saved.
