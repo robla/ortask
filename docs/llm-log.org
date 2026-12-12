@@ -371,3 +371,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-11 Fri 19:48 PST]: t0060.5: Add a task's =Local notes= heading for Org-only notes, shown by =ort show= and never imported or published.
 ** Claude [2026-12-11 Fri 20:05 PST]: Plan t0060.3 in =docs/github-issues.md=: single-issue =ort pull= and =ort push=, per-issue merge bases, and three open decisions.
 ** Claude [2026-12-11 Fri 20:07 PST]: Plan t0060.4 in =docs/github-issues.md=: batch =ort pull=/=ort push=, offline =ort status=, a =#+ORTASK_GITHUB:= scope keyword, and four open decisions.
+** Claude [2026-12-11 Fri 20:53 PST]: Record RobLa's decisions on GitHub sync open questions 1-8 and the t0060.3/t0060.4 plans in =docs/github-issues.md=; two-way description and labels revise the t0060.3 plan.

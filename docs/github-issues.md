@@ -294,8 +294,8 @@ dependency mapping, and GitHub Projects fields.
 
 ## Plan for `t0060.3`: single-issue pull and push
 
-**Recommendation (Claude, 2026-12-11):** not yet approved; the decisions at the
-end are open.
+**Recommendation (Claude, 2026-12-11),** revised for RobLa's decisions of the
+same day (open questions 4, 6, 7, and 8).
 
 **Commands.** `ort pull ID` and `ort push ID` are new verbs, each in its own
 module, registered alphabetically in the parser, help, and completion. Both
@@ -310,7 +310,8 @@ written. A task without `GH_ISSUE` is an error; publishing a new issue
 |---|---|---|
 | Title | yes | yes |
 | State | yes | yes |
-| Description (fixed-width block) | yes | no, until it round-trips safely |
+| Description (fixed-width block) | yes | yes |
+| Labels ↔ `:tags:` | yes | yes |
 | Comments | appends new ones by `SOURCE_ID`; reports remote edits | no |
 
 - Title: strip import's tag-protection character so it never reaches GitHub.
@@ -340,8 +341,8 @@ only that issue's file; the Org header does not change.
 
 1. Fetch the issue live. If any synced field changed on GitHub since the base,
    refuse and tell the user to pull first.
-2. `PATCH` only the title and state that changed locally, then store GitHub's
-   response as the new base.
+2. `PATCH` only the fields that changed locally (title, state, description,
+   labels), then store GitHub's response as the new base.
 3. GitHub has no conditional writes for issues, so a narrow race remains
    between the check and the `PATCH`; the command reference says so.
 
@@ -359,26 +360,26 @@ and set exit codes.
 - a conflict leaves the file and the base untouched
 - push refuses when GitHub changed since the base
 - push sends only changed fields
-- the state mappings, and tag-protected titles round-tripping
+- the state mappings, label/tag mapping, and tag-protected titles round-tripping
+- a description round-trips through the fixed-width block unchanged
 - new comments are appended once; `--dry-run` writes nothing
 
 **Docs.** `pull` and `push` sections in `docs/ortask.md`; status here.
 
-**Open decisions:**
+**Decisions (RobLa, 2026-12-11):**
 
-1. **Push authentication** (open question 7). Recommendation (Claude):
-   `GH_TOKEN` or `GITHUB_TOKEN` from the environment, falling back to
-   `gh auth token` when the `gh` CLI is installed. No new runtime dependency.
-2. **Conflict resolution** (open question 6). Recommendation (Claude): refuse
-   with a field-by-field report, and add `--ours`/`--theirs` so a conflict can
-   be resolved without hand-editing the file.
-3. **What pull reads.** Recommendation (Claude): pull updates the description
-   and appends new comments; push sends only title and state.
+1. **Push authentication** (open question 7): `GH_TOKEN` or `GITHUB_TOKEN`,
+   falling back to `gh auth token`.
+2. **Conflict resolution** (open question 6): refuse with a field-by-field
+   report, with `--ours`/`--theirs`.
+3. **What syncs** (open questions 4 and 8): title, state, description, and
+   labels both ways; comments pull-only. This replaces Claude's
+   recommendation that push send only title and state.
 
 ## Plan for `t0060.4`: sparse batch sync
 
-**Recommendation (Claude, 2026-12-11):** not yet approved; the decisions at the
-end are open. Builds on the `t0060.3` plan above: per-issue bases, the
+**Recommendation (Claude, 2026-12-11),** with RobLa's decisions of the same day
+at the end. Builds on the `t0060.3` plan above: per-issue bases, the
 field-level merge, and push's freshness check are reused unchanged.
 
 **Scope.** One Org keyword at the top of the task file names the repository
@@ -413,7 +414,7 @@ push. Explicit `ort pull ID` and `ort push ID` still act on it.
 6. Linked tasks in the archive are reported when their issue changes (for
    example "#12 reopened"); the archive is not written.
 
-**`ort push` (no ID).** Push each linked task whose title or state differs from
+**`ort push` (no ID).** Push each linked task whose synced fields differ from
 its base, with the same freshness check as `push ID`. Each issue's base is
 updated as soon as its push succeeds, so after a partial failure a rerun
 resumes with what remains. List failures and exit nonzero. Unlinked tasks are
@@ -439,15 +440,12 @@ writes `#+ORTASK_GITHUB:`.
 - a partial push failure resumes
 - `status` makes no network calls
 
-**Open decisions:**
+**Decisions (RobLa, 2026-12-11):**
 
-1. **Where the scope lives.** Recommendation (Claude): the `#+ORTASK_GITHUB:`
-   keyword. Alternatives: `ortask.ini`, or a section in `projects.org`.
-2. **The exclusion property's name.** Recommendation (Claude): `GH_SYNC: no`.
-3. **Conflicts in a batch.** Recommendation (Claude): apply clean issues and
-   skip conflicting ones, rather than all-or-nothing.
-4. **Pull's default state filter** (open question 3). Recommendation (Claude):
-   open, rather than open and closed like the initial import.
+1. **Where the scope lives:** the `#+ORTASK_GITHUB:` keyword.
+2. **The exclusion property:** `:GH_SYNC: no`.
+3. **Conflicts in a batch:** apply clean issues and skip conflicting ones.
+4. **Pull's default state filter** (open question 3): open issues.
 
 ## Open questions
 
@@ -467,7 +465,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       upstream interface.
     - Recommendation (Codex, revised): Use the module split above. Reconcile
       the extension guidance in `docs/extensions.md` when finalizing this design.
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): Put the sync verbs directly on `ort`, using the module split
+      above.
 
 2. **What is the mapping between a `tasks.org` file and GitHub repositories?**
 
@@ -483,7 +482,7 @@ or `Decision (RobLa): ...` bullets under each question.)*
       Default to an unambiguous GitHub origin and allow an explicit override.
       Follow the initial-import ID allocation and stable link rules under
       “Storage and identity boundaries.”
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): One GitHub repository per task file in v1.
 
 3. **What sync filter governs which remote issues are pulled into `tasks.org`?**
 
@@ -502,6 +501,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       regardless of state or filter membership, including links held in the
       archive. Report inaccessible issues separately and preserve their local
       state. Make historical closed-issue discovery opt-in.
+    - Decision (RobLa, 2026-12-11): Batch pull discovers open issues by default; closed-issue
+      discovery is opt-in. Linked issues refresh regardless.
 
 4. **How should issue descriptions (`body`) and comment threads relate to Org
    task bodies?**
@@ -520,7 +521,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       drawers, and subtasks outside that region. If a reversible representation
       is unavailable, ship title and state sync first and defer body writes.
       Leave comment sync for a follow-up.
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): The description syncs both ways, from the fixed-width block.
+      Comments are pull-only.
 
 5. **How should a local `tasks.org` task opt in to being published as a new
    GitHub issue on `push`?**
@@ -538,7 +540,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       region as the issue body. Record the returned issue reference after
       creation. If the remote outcome is uncertain, require reconciliation
       before retrying creation.
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): Publish with an explicit `ort push --new <task-id>` per task,
+      as Codex recommends.
 
 6. **How should 3-way merge conflicts be presented and resolved?**
 
@@ -556,7 +559,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       untouched. Resolve by explicit field selection and recompute the plan
       against current inputs before applying it. Keep conflict output outside
       the Org source.
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): Refuse and report base, local, and remote per field; allow
+      resolution with `--ours` and `--theirs`.
 
 7. **Which GitHub transport and authentication mechanism should v1 use?**
 
@@ -573,7 +577,8 @@ or `Decision (RobLa): ...` bullets under each question.)*
       for the initial read-only import so it works without `gh`. For
       authenticated sync, consider `gh api` to reuse GitHub CLI authentication.
       See the [GitHub CLI reference](https://cli.github.com/manual/gh_help_reference).
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): `GH_TOKEN` or `GITHUB_TOKEN`, falling back to `gh auth
+      token` when the `gh` CLI is installed.
 
 8. **Should v1 map anything beyond `state`/`state_reason` and `:tags:` (such as
    Priority, Assignees, or GitHub Projects `Status`)?**
@@ -589,4 +594,5 @@ or `Decision (RobLa): ...` bullets under each question.)*
       local-only tags and remote labels outside the mapping. Defer priorities,
       assignees, milestones, Projects status, Issue Fields, sub-issues, and
       dependencies to follow-up work.
-    - Decision (RobLa):
+    - Decision (RobLa, 2026-12-11): Map GitHub labels to Org `:tags:` in v1, beyond title and
+      state. Defer the rest.
