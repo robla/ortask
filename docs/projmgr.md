@@ -919,8 +919,8 @@ turn its rows gray.
 
 The second line is shared: whichever project is highlighted, both menus name
 its directory and its task file there, and the registry sits right-aligned on
-the title line. See "Do not obscure the location of stuff" in
-`docs/interactive.md`. `cdproj` shows the directory in its rows as well, which
+the title line (dropped whole on narrow terminals; see `docs/orti.md`).
+`cdproj` shows the directory in its rows as well, which
 is a little redundant — but the task file is not redundant there, since it is
 one of the two files that can define a `* Directories` section.
 

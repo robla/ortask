@@ -266,7 +266,7 @@ files").
 - `docs/properties.md` — separating the `:PROPERTIES:` drawer from `Body` in
   `orti` (`t0016.5.1`)
 - `docs/roadmap.md` — proposed milestones, linked to feature docs and task IDs
-- `docs/interactive.md` — spec for the interactive TUI
+- `docs/orti.md` — man-page-style `orti` (`ortask.py -i`) interactive reference
 - `docs/format.md` — Org format conventions and file-discovery direction ("wiki way")
 - `docs/architecture.md` — package layout, layer boundaries, script responsibilities
 - `docs/orglib.md` — the parser boundary, a survey of external Org libraries,

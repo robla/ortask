@@ -15,14 +15,14 @@ Make `orti` and `ptui` restore the terminal after failures and keep task
 editing predictable through save, cancellation, and recovery. Finish direct
 state and priority actions, including for subtasks, and add tag editing.
 Measure responsiveness on large task files.
-(`t0009.6.2`, `t0013`, `t0015`, `t0016`; [interactive workflow](interactive.md))
+(`t0009.6.2`, `t0013`, `t0015`, `t0016`; [orti reference](orti.md))
 
 ## 2. Make busy lists easier to work through
 
 Fit short views to their contents, offer fixed-height and full-screen modes,
 and finish shared sorting and filtering so users can triage tasks and
 projects without losing their place.
-(`t0018`, `t0039`; [interactive workflow](interactive.md), [project navigator](ptui.md))
+(`t0018`, `t0039`; [orti reference](orti.md), [project navigator](ptui.md))
 
 ## 3. Show and manage what blocks a task
 
@@ -75,7 +75,7 @@ where blockers can be seen and edited. Enforcement (`t0056.4`) is not needed.
 order with text and JSON output. With no IDs it uses open, directly tagged
 `:goal:` tasks. In `orti`, press `r` in Dependencies to open the current
 task's roadmap and Enter to navigate to a step. See
-[CLI usage](ortask.md#roadmap) and [interactive usage](interactive.md#goal-roadmap-t0061).
+[CLI usage](ortask.md#roadmap) and [interactive usage](orti.md#goal-roadmap).
 The staged plan below records additional proposals for CLI editing, graph
 repair, and cross-project resolution.
 

@@ -425,7 +425,7 @@ def interactive_select_available() -> bool:
 
 
 #: Row labels that mark a project rather than a task. The surfaces that list
-#: projects label their rows differently on purpose — see ``docs/interactive.md``
+#: projects label their rows differently on purpose — see ``docs/projmgr.md``
 #: — so the styling keys off the category, not off one spelling.
 PROJECT_ROW_LABELS = frozenset({"PROJECT", "PROJ", "CD"})
 

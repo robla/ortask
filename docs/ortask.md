@@ -180,7 +180,7 @@ The drawer is what tools read; the heading text is for people. `AUTHOR` comes
 from the same place as `add`'s `REPORTER`. Comment text cannot contain an Org
 heading. Comment headings carry no TODO keyword, so they are never tasks.
 `orti` reads and adds comments from `[ Comments (N) ]` in the task workspace;
-see `docs/interactive.md`.
+see [orti(1)](orti.md#comments).
 
 ### done
 
@@ -664,7 +664,7 @@ line names the repository, the filter, and when the last batch pull ran.
 
     `list`'s state flags also reach the menu when both are given —
     `ortask.py -i list --all` starts showing every state, and `--done` starts on
-    terminal ones.
+    terminal ones. See [orti(1)](orti.md) for views and keybindings.
 
 ## TASK ID FORMAT
 

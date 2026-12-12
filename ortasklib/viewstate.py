@@ -11,7 +11,7 @@ Org, no task states, no registry, no ``prompt_toolkit``, not even
 presentation; project axes live beside project presentation. Keeping the state
 machine free of both is what lets one screen drive either list.
 
-See the sort-and-filter section of ``docs/interactive.md``.
+See ``docs/orti.md`` and ``docs/ptui.md``.
 """
 
 from __future__ import annotations

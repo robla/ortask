@@ -364,6 +364,13 @@ pop switches erasure off after placing the latest save/discard/recovery/no-op
 outcome in the footer. Prompt_toolkit's final render restores terminal modes
 and leaves the next shell prompt below that one retained bounded frame.
 
+`menu.py` builds directly on `prompt_toolkit` (`full_screen=False`) rather than
+select-only wrappers so hotkeys can act on the live cursor row while preserving
+scrollback. Keep it bounded to single-column inline views: if a screen ever
+requires multiple focusable panes, a live detail-preview pane, scrolling
+columns, or mouse layout, adopt `Textual` for that screen instead of growing
+`menu.py` into a custom layout framework.
+
 ## Test compatibility
 
 `docs/testing.md`'s suite imports the scripts and calls names like

@@ -4,11 +4,14 @@
 ** TODO t0004 Test the 'ort repair' subcommand, particularly for adding identifiers to task lists without them
 ** DONE t0008 Make ortask.py work with .org files with tasks that don't have ids on them
 ** TODO [#A] t0009 Keep interactive sessions inside one bounded application
-See =docs/interactive.md= for the persistent inline application.
+See =docs/orti.md= for the persistent inline application.
 *** TODO [#B] t0009.6 Define and test controlled final-frame and failure behavior
 Retain at most one factual final frame, erase misleading failure output, and
 restore the terminal after signals, exceptions, and resize failures.
 **** TODO [#B] t0009.6.2 Harden signal, exception, and terminal-failure cleanup
+Cover signals, unexpected exceptions, editor-launch failures, and terminals
+resized below the minimum. Restore terminal modes and erase partial UI output
+before reporting a session failure; cover these paths with real PTY tests.
 ** DONE t0011 Remove obsolete one-shot interactive selector code
 Delete =_run_selector=, =select_menu=, =select_project_menu=, and their
 compatibility-only tests after confirming no supported production path uses
@@ -37,7 +40,7 @@ Keep Shift-arrow aligned with Org while providing discoverable alternatives
 for terminals that do not reliably report those chords.
 ** TODO [#A] t0016 Build the full orti issue-editing workspace
 Turn =ortask.py -i= into the compact Org-backed issue editor described in
-=docs/interactive.md=, with the external editor retained as a secondary escape
+=docs/orti.md=, with the external editor retained as a secondary escape
 hatch.
 *** TODO [#A] t0016.4 Add a hierarchical subtask mini-list
 Show all descendants in Org source order with indentation, independent
@@ -91,8 +94,11 @@ Cover long bodies and subtask lists, narrow and resized terminals, focus,
 Help, cancellation, save/discard/recovery, and PTY lifecycle behavior.
 ** TODO [#A] t0018 Make the orti viewport adaptive and optionally full-screen
 Fit short views to their content, grow richer views to the normal 20-row
-inline ceiling, and support deliberate fixed-height and full-screen modes as
-specified in =docs/interactive.md= under Adaptive Viewport.
+inline ceiling, and support deliberate fixed-height and full-screen modes.
+Each view reports minimum and preferred body rows; auto-sizing adds header and
+footer, caps inline height at 20 rows, leaves at least one terminal row free,
+and reports a clear error if the minimum layout cannot fit. =Ctrl-^= (byte
+=0x1e=), =Enter=, or Back leaves Resize mode.
 *** TODO [#A] t0018.1 Extract and test a view-driven viewport policy
 :PROPERTIES:
 :ID: ortask-t0018.1
@@ -607,7 +613,7 @@ Give each interactive surface the view control the other already has, behind one
 shared model: =orti= cycles a visibility filter on =C-t= but has no sort, and
 =ptui= cycles a sort mode on =s= but has no filter. Keep the quick toggles as the
 fast path and add a discoverable =v= screen after hardening the shared-state
-boundary. See the sort-and-filter section of =docs/interactive.md=. Treat the
+boundary. See =docs/orti.md= and =docs/ptui.md=. Treat the
 existing =TASK_FILTERS= and =PROJECT_SORT_MODES= cycles and their tests as
 behavior to preserve, and do not turn shared view state into a new dependency
 hub inside =ortasklib=.

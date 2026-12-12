@@ -5,7 +5,7 @@
 the task workspace's top metadata row and supports navigation and explicit
 blocker edits in both directions. Completing a blocked task asks first, and
 completing it anyway removes the blockers ([Completion](#completion-t00564)). See
-[interactive use](interactive.md#dependencies-in-the-task-ui-t00562),
+[interactive use](orti.md#dependencies-and-roadmap),
 [property syntax](format.md), and [CLI usage](ortask.md).
 
 Codex proposed the original design on 2026-10-29 (commit `02c479d`).
@@ -510,7 +510,7 @@ withdraws the prototype nor implements new controls, fields, or enforcement.
    Properties, as RobLa approved in the roadmap.
 3. **`t0056.3` (implemented):** add and remove explicit `ids(...)` blockers in
    the Dependencies screen, creating `:ID:` as needed. See the
-   [editing controls](interactive.md#edit-blockers).
+   [editing controls](orti.md#editing-blockers).
 4. **`t0056.4` (implemented):** completion checks that ask before ignoring
    a blocker, per [Completion](#completion-t00564).
 
@@ -534,7 +534,7 @@ regions and edit conformance).
 ## When it ships
 
 Move the shipped contract into `docs/format.md` (properties and examples),
-`docs/interactive.md` (presentation and editing), `docs/ortask.md` and
+`docs/orti.md` (presentation and editing), `docs/ortask.md` and
 `README.org` (`show`, enforcement scope), `docs/architecture.md`/`docs/orglib.md`
 (property parsing vs. resolution), `docs/testing.md`, and `docs/config.md` if a
 setting is added. Then cut this document down to the remaining rationale.

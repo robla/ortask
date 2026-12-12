@@ -21,7 +21,8 @@ open-task count, and task-file navigation. It adds priority and a short
 description without hiding the canonical project and task-file paths.
 Registered projects appear even when they have no task file. `ptui` and
 `cdproj` share the base project rows and selection behavior. Enter opens
-the project's tasks in `ptui` and selects its directory stack in `cdproj`.
+the project's tasks in `ptui` (using the task views and keybindings in
+[`docs/orti.md`](orti.md)) and selects its directory stack in `cdproj`.
 A representative row is:
 
 ```text
@@ -183,7 +184,7 @@ so it also checks the loaded source revision before handing the file to
 
 ## Global Exit in `ptui`
 
-The suite-wide `C-x` contract is defined in `docs/interactive.md`; its ptui
+The suite-wide `C-x` contract is defined in [`docs/orti.md`](orti.md#global-keys); its ptui
 coordination is implemented by `t0046.3`. The exit request accounts for more
 than the visible view: the project navigator retains its session-wide
 `projects.org` buffer

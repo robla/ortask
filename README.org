@@ -147,6 +147,6 @@ Ortask is licensed under the [[file:LICENSE][MIT License]].
 - [[file:docs/gemini-ortask-design.org][Gemini design notes]]
 - [[file:docs/adjacent-trackers.md][Adjacent trackers]] — survey of related tools
 - [[file:docs/naming.md][Naming analysis]] — how we picked the name
-- [[file:docs/interactive.md][Interactive workflow]] — local and project task menus
+- [[file:docs/orti.md][orti(1) man page]] — interactive task workspace and menus
 - [[file:docs/logging.md][Activity logging]] — opt-in event writer and log readers
 - [[file:docs/ecosystem.md][Ortask ecosystem]] — shared direction for ortask, castabout, and related tools

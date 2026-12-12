@@ -32,7 +32,7 @@ This file provides guidance and repository context for Gemini when working in th
 - `misc/`: Shell integration (`cdproj.func.sh`, `ortask-completion.bash`, `projmgr.aliases.sh`).
 - `tasks.org`: The repository's active task tracking file.
 - `tests/test_ortask_suite.py`: Comprehensive pytest test suite and refactor gate.
-- `docs/`: Specs, design references, and documentation (`docs/ortask.md`, `docs/projmgr.md`, `docs/projects.md`, `docs/config.md`, `docs/cdproj.md`, `docs/orglib.md`, `docs/testing.md`).
+- `docs/`: Specs, design references, and documentation (`docs/ortask.md`, `docs/orti.md`, `docs/projmgr.md`, `docs/ptui.md`, `docs/projects.md`, `docs/config.md`, `docs/cdproj.md`, `docs/orglib.md`, `docs/testing.md`).
 - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`: Sibling instruction files kept aligned across agents.
 
 ## Running & Testing
