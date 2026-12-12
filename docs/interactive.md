@@ -1012,6 +1012,77 @@ select the new state. Your choice stays with the other field drafts until
 different decision. A malformed `BLOCKER` leaves State unchanged. Rationale:
 [dependencies](dependencies.md#completion-t00564).
 
+## Comments in the Task UI (t0066)
+
+**Status:** planned. Today `[ Comments (N) ]`, the last workspace control,
+lists each comment's author, time, and first line; Enter flashes the text as a
+one-line message. Threads are unreadable without the external editor, and the
+reporter is visible only under Properties.
+
+**Recommendation (Claude, 2026-12-11),** with RobLa's decisions of the same
+day folded in (marked below).
+
+### Comments view
+
+A read-only, scrollable view of the whole task, top to bottom, as Emacs shows
+it: heading, attribution, description, each comment, then local notes.
+
+```text
+t0012 Crash on save                                    TODO · bug
+Reported by octocat · 2026-11-03 09:15 · electorama/awt#12
+────────────────────────────────────────────────────────────────
+The issue description, wrapped to the terminal.
+
+▾ hubot · 2026-11-04 10:02
+  First comment, full text, wrapped.
+
+▸ octocat · 2026-11-05 08:40 · "Still happens on 2.1 when…"
+
+▾ robla · 2026-12-11 14:20 (local, not posted)
+  My reply.
+
+── Local notes ──────────────────────────────────────────────────
+  Call Dana first.
+```
+
+- Each comment header folds and unfolds; a folded one keeps a one-line
+  preview.
+- With every comment folded, the view summarizes the thread by count and by
+  author, for example `3 comments: hubot, octocat (2)` (Decision (RobLa)).
+- Keys: ↑↓ and Space scroll; `n`/`p` next and previous comment; Enter or Tab
+  folds the comment at the cursor; `+`/`-` unfold or fold all; `a` adds a
+  comment in place; `e` opens the external editor at that comment's line;
+  Esc returns.
+- Comments without `SOURCE_ID` are marked `local, not posted`; `Local notes`
+  is a separate section. What is shared with GitHub stays visible.
+- Fixed-width `: ` prefixes are never shown in `orti`: they are Org delimiters
+  for Emacs readers (Decision (RobLa)). Text is wrapped for display only;
+  the file is unchanged.
+
+### Workspace changes
+
+- The entry is named `Comments` (Decision (RobLa)): `[ Comments (N) ]`, moved
+  to the top row beside Deps and Properties. The terminal tests that count
+  focus moves are updated to match.
+- `[ Open in external editor ]` is removed; `e` does the same.
+- The summary line shows attribution when the task has it:
+  `Reported by octocat · 2026-11-03 · electorama/awt#12`.
+- Body shows an imported description without its `: ` prefixes (Decision
+  (RobLa)), and edits write the prefixes back, so the description still
+  round-trips with `ort pull`/`ort push`.
+
+### Shared renderer
+
+One function lays out the linear view. `ort show` prints it unfolded, and
+the numbered fallback (no prompt_toolkit) pages it, so the CLI, the TUI, and
+the fallback agree.
+
+### Open
+
+- Whether a thread opens fully expanded, or with all but the newest few
+  folded. Recommendation (Claude): expanded, folding older comments only in
+  long threads.
+
 ## Operations
 
 Initial operations should map to existing or planned CLI behavior:

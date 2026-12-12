@@ -1141,3 +1141,10 @@ Send comments under a linked task's =Comments= heading that have no
 =SOURCE_ID= to its GitHub issue, then record the returned ID as =SOURCE_ID=.
 =Local notes= are never posted. Decide first how locally or remotely edited
 comments are handled. See =docs/github-issues.md=, FOLLOW-UP WORK.
+** TODO t0066 Make task comments readable in orti
+Replace the comment list and its one-line message with a scrollable Comments
+view of the whole task: description, foldable comments summarized by count
+and author when folded, and local notes. Show the reporter in the workspace
+summary, move =[ Comments (N) ]= to the top row, remove the external-editor
+button, and never show fixed-width =: = prefixes in =orti=. Share the
+renderer with =ort show=. See =docs/interactive.md=, "Comments in the Task UI".
