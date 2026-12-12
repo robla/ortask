@@ -25,7 +25,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import orglib
-from ortask_cmds import import_issues, roadmap
+from ortask_cmds import comment, import_issues, roadmap
 from ortasklib import core
 from ortasklib.taskcreation import (
     BOOTSTRAP_TASK_FILE_NAMES,
@@ -35,7 +35,7 @@ from ortasklib.taskcreation import (
     is_dedicated_task_file as _is_dedicated_task_file,
 )
 from ortasklib import log as eventlog
-from ortasklib import dependencies, identifiers, manager, tasks
+from ortasklib import comments, dependencies, identifiers, manager, tasks
 from ortasklib.core import (  # noqa: F401 — re-exported for tooling/tests
     TASKS_HEADING_RE,
     OrgFileDiscoveryError,
@@ -136,6 +136,13 @@ def cmd_show(args: argparse.Namespace) -> int:
         return _report_ambiguous(exc)
     for line in lines:
         print(line)
+    notes = comments.task_comments(text, args.id)
+    if notes:
+        print("Comments:")
+    for note in notes:
+        print(f"  {note.author} {note.created}".rstrip())
+        for line in note.text:
+            print(f"    {line}" if line else "")
     for line in dependencies.show_dependency_lines(text, args.id):
         print(line)
     return 0
@@ -852,6 +859,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_archive = sub.add_parser(
         "archive", help="move DONE tasks or one task subtree to the archive")
     p_archive.add_argument("id", metavar="ID", nargs="?", default=None)
+
+    comment.register(sub)
 
     p_done = sub.add_parser("done", help="mark a task DONE")
     p_done.add_argument("id", metavar="ID")

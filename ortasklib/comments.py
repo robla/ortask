@@ -1,0 +1,130 @@
+"""Task comments (t0063): child headings under a task's ``Comments`` heading.
+
+A comment is a heading one level below ``Comments``; its drawer holds
+``AUTHOR`` and ``CREATED``, and its text is the heading's body.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+import orglib
+
+from .core import ORG_HEADING_RE, subtree_end
+from .tasks import ensure_task_id, resolve_task
+
+COMMENTS_TITLE = "Comments"
+_PROPERTY_RE = re.compile(r"^\s*:(?P<name>[^:\s]+):\s*(?P<value>.*?)\s*$")
+
+
+@dataclass(frozen=True)
+class Comment:
+    author: str
+    created: str
+    text: tuple[str, ...]
+    line_num: int
+
+
+def _level(line: str) -> int:
+    return len(line) - len(line.lstrip("*"))
+
+
+def _comments_heading(lines: list[str], line_num: int, level: int) -> int | None:
+    """Index of the task's own ``Comments`` child heading, if any."""
+    end = subtree_end(lines, line_num, level)
+    for index in range(line_num + 1, end):
+        line = lines[index]
+        if (
+            ORG_HEADING_RE.match(line)
+            and _level(line) == level + 1
+            and line[level + 1:].strip() == COMMENTS_TITLE
+        ):
+            return index
+    return None
+
+
+def task_comments(text: str, task_id: str) -> list[Comment]:
+    """The comments on one task, in file order. Raises ``TaskNotFound``."""
+    item = resolve_task(orglib.parse(text).tasks(), task_id)
+    lines = text.splitlines()
+    section = _comments_heading(lines, item.line_num, item.level)
+    if section is None:
+        return []
+    end = subtree_end(lines, section, item.level + 1)
+    starts = [
+        index for index in range(section + 1, end)
+        if ORG_HEADING_RE.match(lines[index]) and _level(lines[index]) == item.level + 2
+    ]
+    comments = []
+    for start, stop in zip(starts, [*starts[1:], end]):
+        body = lines[start + 1:stop]
+        props: dict[str, str] = {}
+        if body and body[0].strip().upper() == ":PROPERTIES:":
+            close = next(
+                (i for i, line in enumerate(body) if line.strip().upper() == ":END:"),
+                None,
+            )
+            if close is not None:
+                for line in body[1:close]:
+                    match = _PROPERTY_RE.match(line)
+                    if match:
+                        props[match.group("name").upper()] = match.group("value")
+                body = body[close + 1:]
+        comments.append(Comment(
+            author=props.get("AUTHOR", ""),
+            created=props.get("CREATED", ""),
+            text=tuple(body),
+            line_num=start,
+        ))
+    return comments
+
+
+def add_comment(
+    text: str,
+    task_id: str,
+    body: str,
+    author: str,
+    created: datetime | None = None,
+) -> list[str]:
+    """Append an attributed comment to a task and return the new lines.
+
+    Creates the task's ``Comments`` heading when it has none. Raises
+    ``TaskNotFound``, or ``ValueError`` for empty text or text with a heading.
+    """
+    body_lines = body.strip("\n").split("\n")
+    if not body.strip():
+        raise ValueError("comment text must not be empty")
+    if "\r" in body or any(ORG_HEADING_RE.match(line) for line in body_lines):
+        raise ValueError("comment text cannot contain Org headings")
+    items = orglib.parse(text).tasks()
+    item = resolve_task(items, task_id)
+    lines = text.splitlines()
+    ensure_task_id(lines, items, item)
+    stamp = (created or datetime.now().astimezone()).strftime("[%Y-%m-%d %a %H:%M]")
+    level = item.level
+    block = [
+        "*" * (level + 2) + f" {author} {stamp}",
+        ":PROPERTIES:",
+        f":AUTHOR: {author}",
+        f":CREATED: {stamp}",
+        ":END:",
+        *body_lines,
+    ]
+    section = _comments_heading(lines, item.line_num, level)
+    if section is None:
+        # Before the task's first child heading, so subtasks keep their place.
+        insert_at = next(
+            (
+                index
+                for index in range(item.line_num + 1, len(lines))
+                if ORG_HEADING_RE.match(lines[index])
+            ),
+            len(lines),
+        )
+        block.insert(0, "*" * (level + 1) + f" {COMMENTS_TITLE}")
+    else:
+        insert_at = subtree_end(lines, section, level + 1)
+    lines[insert_at:insert_at] = block
+    return lines

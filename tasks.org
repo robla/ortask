@@ -1122,7 +1122,7 @@ Define how attribution is stored in Org tasks and expose it in =ort= and
 =orti=. Support authors and timestamps for locally created tasks and for
 imported tasks. Keep GitHub import in mind when designing the native fields.
 
-** TODO t0063 Add native task comments with attribution to ort and orti
+** DONE t0063 Add native task comments with attribution to ort and orti
 :PROPERTIES:
 :ID: ortask-t0063
 :END:

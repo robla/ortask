@@ -46,7 +46,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     Window = None
     TextArea = None
 
-from . import core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
+from . import comments, core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
 import orglib
 from orglib.properties import PropertyValue, property_values, replace_properties, validate_property
 from .taskcreation import archive_path, can_create_tasks_section, default_reporter
@@ -2055,6 +2055,7 @@ class InteractiveTaskController:
         descendant_subtasks = _descendant_subtasks(self.buf, item)
         subtask_focus_index = 6 if descendant_subtasks else None
         editor_focus_index = 7 if descendant_subtasks else 6
+        comments_focus_index = editor_focus_index + 1
         selected_subtask_id = [
             descendant_subtasks[0].task.ref
             if descendant_subtasks and descendant_subtasks[0].task is not None
@@ -2281,6 +2282,19 @@ class InteractiveTaskController:
             properties_focus_index,
             20,
         )
+
+        def comments_button_label() -> str:
+            try:
+                count = len(comments.task_comments(self.buf.read(), task_ref()))
+            except (tasks.TaskNotFound, core.AmbiguousTask):
+                count = 0
+            return f"Comments ({count})"
+
+        comments_control = compact_button(
+            comments_button_label,
+            comments_focus_index,
+            27,
+        )
         compact_controls = VSplit(
             [
                 state_control,
@@ -2304,6 +2318,7 @@ class InteractiveTaskController:
                 label("Subtasks"),
                 subtask_control,
                 editor_control,
+                comments_control,
             ]
         )
 
@@ -2982,6 +2997,89 @@ class InteractiveTaskController:
             refresh()
             return view
 
+        def comments_view() -> menu.MenuView:
+            notes: list[comments.Comment] = []
+
+            def refresh(_session: menu.InlineMenuSession | None = None) -> None:
+                nonlocal notes
+                try:
+                    notes = comments.task_comments(self.buf.read(), task_ref())
+                except (tasks.TaskNotFound, core.AmbiguousTask):
+                    notes = []
+                view.rows = [
+                    menu.MenuRow(
+                        number,
+                        "",
+                        f"{note.author} {note.created}",
+                        note=next((line.strip() for line in note.text if line.strip()), ""),
+                    )
+                    for number, note in enumerate(notes, start=1)
+                ]
+                view.selected_index = min(view.selected_index, max(len(notes) - 1, 0))
+
+            def add(session: menu.InlineMenuSession, body: str) -> None:
+                author = default_reporter()
+                if not author:
+                    session.set_transient_message("No author name; set [user] name in ortask.ini")
+                    return
+                try:
+                    lines = comments.add_comment(self.buf.read(), task_ref(), body, author)
+                except (ValueError, tasks.TaskNotFound, core.AmbiguousTask) as exc:
+                    session.set_transient_message(f"Cannot add comment: {exc}")
+                    return
+                self.buf.apply(lines, description=f"Comment on {task_ref()}")
+                session.pop_view()
+                refresh()
+                view.selected_index = max(len(notes) - 1, 0)
+                session.set_message("Added comment (unsaved) · Ctrl-S save · C-/ undo")
+
+            def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+                if result.action in {"undo", "redo"}:
+                    step = self.buf.undo if result.action == "undo" else self.buf.redo
+                    description = step()
+                    refresh()
+                    verb = "Undid" if result.action == "undo" else "Redid"
+                    session.set_message(
+                        f"{verb}: {description}" if description else f"Nothing to {result.action}"
+                    )
+                    return
+                if result.action == "save":
+                    self._save_buffer(session)
+                    return
+                if result.action == "add":
+                    session.push_view(menu.MultilineInputView(
+                        text="",
+                        on_accept=add,
+                        title=f"Comment on {task_ref()}",
+                        accept_help="Add the comment",
+                        cancel_help="Cancel without adding a comment",
+                    ))
+                    return
+                if result.action == "select" and result.index is not None and notes:
+                    note = notes[result.index]
+                    session.set_transient_message(" ".join(line.strip() for line in note.text))
+
+            view = menu.MenuView(
+                rows=[],
+                on_result=handle,
+                title=f"Comments: {task_ref()}",
+                title_right=self._file_context(),
+                instruction="Enter read · a add · Esc back",
+                empty_text="(no comments; press a to add one)",
+                actions={
+                    "a": menu.MenuAction("add", "a", "Add a comment"),
+                    "c-s": _SAVE_MENU_ACTION,
+                    "c-_": _UNDO_MENU_ACTION,
+                    "c-r": _REDO_MENU_ACTION,
+                },
+                select_help="Show the selected comment's text",
+                back_help="Return to the task workspace",
+                on_resume=refresh,
+                status_text=self._buffer_status,
+            )
+            refresh()
+            return view
+
         def workspace_external(session: menu.InlineMenuSession) -> None:
             if workspace is not None and workspace.focused_index == properties_focus_index:
                 try:
@@ -3014,6 +3112,9 @@ class InteractiveTaskController:
                 return
             if focus_index == properties_focus_index:
                 open_properties(session)
+                return
+            if focus_index == comments_focus_index:
+                session.push_view(comments_view())
                 return
             if focus_index == subtask_focus_index:
                 subtasks = current_subtasks()
@@ -3072,8 +3173,10 @@ class InteractiveTaskController:
         if subtask_focus_index is not None:
             focus_targets.append(subtask_control)
         focus_targets.append(editor_control)
+        focus_targets.append(comments_control)
         activate_focus_indices = {
-            dependencies_focus_index, properties_focus_index, editor_focus_index,
+            dependencies_focus_index, properties_focus_index, comments_focus_index,
+            editor_focus_index,
         }
         edit_focus_indices = {0, 1, title_focus_index, body_focus_index}
         if subtask_focus_index is not None:

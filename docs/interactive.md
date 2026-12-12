@@ -873,6 +873,12 @@ editor at the selected property line. A drawer problem shows
 `[ Properties ! ]`, leaves the drawer text in Body, and asks "Continue?" before
 opening the external editor at the problem line. See `docs/properties.md`.
 
+`[ Comments (N) ]`, the last control after `[ Open in external editor ]`,
+lists the task's comments (`t0063`) by author and time with each one's first
+line. Enter shows the selected comment's text, and `a` opens a multi-line
+input whose Ctrl-S stages a new comment, attributed as in `ort comment`, into
+`OrgBuffer`.
+
 In workspace navigation mode, pressing `e` opens the task in the external
 editor at its heading (or at the drawer/planning line when `[ Properties (N) ]`
 is focused), using the same terminal handoff and source-line targeting as `e`

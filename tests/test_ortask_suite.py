@@ -1553,6 +1553,7 @@ def test_cli_subcommands_are_registered_alphabetically() -> None:
             "add",
             "apply",
             "archive",
+            "comment",
             "done",
             "help",
             "import",
@@ -1894,6 +1895,7 @@ def test_bash_completion_lists_subcommands_alphabetically() -> None:
                 "add",
                 "apply",
                 "archive",
+                "comment",
                 "done",
                 "help",
                 "import",
@@ -8213,14 +8215,14 @@ def test_task_workspace_exposes_title_body_and_compact_metadata(tmp_path: Path) 
         "Parent",
         "Body line",
     ]
-    assert len(view.focus_targets) == 8
+    assert len(view.focus_targets) == 9
     assert "Subtasks: 1" in view.summary
     assert view.focused_index == 4
     assert view.choice_focus_indices == frozenset({0, 1})
     assert view.edit_focus_indices == frozenset({0, 1, 4, 5, 6})
     assert view.multiline_edit_focus_indices == frozenset({5})
     assert view.list_focus_indices == frozenset({6})
-    assert view.activate_focus_indices == frozenset({2, 3, 6, 7})
+    assert view.activate_focus_indices == frozenset({2, 3, 6, 7, 8})
     assert view.editing_index is None
     assert view.is_dirty is not None and view.is_dirty() is False
     assert view.status_text is not None and view.status_text() == ""

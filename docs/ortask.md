@@ -12,6 +12,7 @@ ortask.py [--interactive] --version
 ortask.py add <title> [--parent ID] [--file FILE]
 ortask.py apply [--template NAME] [--week WEEK] [--date YYYY-MM-DD] [--dry-run] [--file FILE]
 ortask.py archive [<id>] [--file FILE]
+ortask.py comment <id> <text> [--file FILE]
 ortask.py done [--remove-blockers] <id> [--file FILE]
 ortask.py help
 ortask.py [--file FILE] import [REPOSITORY] [--dry-run] [--state all|closed|open] [--label LABEL] [--assignee LOGIN]
@@ -145,6 +146,33 @@ terminal states such as `MOOT` when Emacs opens the archive. Whether adding a
 declaration to an existing archive should require confirmation is open
 (`t0057`). Interactive archiving and custom archive destinations are also
 open questions.
+
+### comment
+
+```
+ortask.py comment t0001 "Reproduced on the second machine"
+```
+
+Add an attributed comment to a task (`t0063`). Comments are child headings
+under the task's own `Comments` heading, which the first comment creates ahead
+of any subtasks:
+
+```org
+** TODO t0001 Some task
+Description.
+*** Comments
+**** RobLa [2026-12-11 Fri 14:20]
+:PROPERTIES:
+:AUTHOR: RobLa
+:CREATED: [2026-12-11 Fri 14:20]
+:END:
+Reproduced on the second machine
+```
+
+The drawer is what tools read; the heading text is for people. `AUTHOR` comes
+from the same place as `add`'s `REPORTER`. Comment text cannot contain an Org
+heading. Comment headings carry no TODO keyword, so they are never tasks.
+`orti` adds and reads comments from `[ Comments (N) ]` in the task workspace.
 
 ### done
 
@@ -468,7 +496,7 @@ ortask.py show t0001
 ```
 
 Print a single task by ID, including its body text, properties drawer,
-deadlines, and any subtasks.
+deadlines, and any subtasks, then its comments (`t0063`) with author and time.
 
 A read-only Dependencies section follows the task (`t0056.1`). It reports
 `ready`, `blocked`, or `unevaluated`, explains unmet or unresolved prerequisites,
