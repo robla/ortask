@@ -17,6 +17,8 @@ from .core import ORG_HEADING_RE, subtree_end
 from .tasks import created_properties, ensure_task_id, resolve_task
 
 COMMENTS_TITLE = "Comments"
+#: A task's Org-only notes: never imported, and never eligible to publish.
+LOCAL_NOTES_TITLE = "Local notes"
 _PROPERTY_RE = re.compile(r"^\s*:(?P<name>[^:\s]+):\s*(?P<value>.*?)\s*$")
 
 
@@ -32,18 +34,30 @@ def _level(line: str) -> int:
     return len(line) - len(line.lstrip("*"))
 
 
-def _comments_heading(lines: list[str], line_num: int, level: int) -> int | None:
-    """Index of the task's own ``Comments`` child heading, if any."""
+def _comments_heading(
+    lines: list[str], line_num: int, level: int, title: str = COMMENTS_TITLE,
+) -> int | None:
+    """Index of the task's own child heading named ``title``, if any."""
     end = subtree_end(lines, line_num, level)
     for index in range(line_num + 1, end):
         line = lines[index]
         if (
             ORG_HEADING_RE.match(line)
             and _level(line) == level + 1
-            and line[level + 1:].strip() == COMMENTS_TITLE
+            and line[level + 1:].strip() == title
         ):
             return index
     return None
+
+
+def local_notes(text: str, task_id: str) -> list[str]:
+    """The lines under a task's own ``Local notes`` heading, subheadings included."""
+    item = resolve_task(orglib.parse(text).tasks(), task_id)
+    lines = text.splitlines()
+    section = _comments_heading(lines, item.line_num, item.level, LOCAL_NOTES_TITLE)
+    if section is None:
+        return []
+    return lines[section + 1:subtree_end(lines, section, item.level + 1)]
 
 
 def comment_block(

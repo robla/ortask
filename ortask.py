@@ -143,6 +143,11 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(f"  {note.author} {note.created}".rstrip())
         for line in note.text:
             print(f"    {line}" if line else "")
+    notes_text = comments.local_notes(text, args.id)
+    if notes_text:
+        print(f"{comments.LOCAL_NOTES_TITLE}:")
+    for line in notes_text:
+        print(f"  {line}" if line else "")
     for line in dependencies.show_dependency_lines(text, args.id):
         print(line)
     return 0

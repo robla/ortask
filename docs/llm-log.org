@@ -368,3 +368,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-11 Fri 18:51 PST]: t0062: =ort add= and =orti= add record =CREATED= and =REPORTER= in the new task's drawer; =[user] name= in =ortask.ini= sets the reporter.
 ** Claude [2026-12-11 Fri 19:13 PST]: t0063: Add =ort comment= and =orti='s =[ Comments (N) ]= for attributed task comments (=AUTHOR=, =CREATED=) under a task's =Comments= heading; =ort show= prints them.
 ** Claude [2026-12-11 Fri 19:46 PST]: Import GitHub issue authors, times, and comments into native =REPORTER=, =CREATED=/=CREATED_TZ=, and =Comments= (=SOURCE_ID=) for t0060.5; =ort add= and =ort comment= also record =CREATED_TZ=.
+** Claude [2026-12-11 Fri 19:48 PST]: t0060.5: Add a task's =Local notes= heading for Org-only notes, shown by =ort show= and never imported or published.

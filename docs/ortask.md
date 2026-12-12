@@ -506,7 +506,13 @@ ortask.py show t0001
 ```
 
 Print a single task by ID, including its body text, properties drawer,
-deadlines, and any subtasks, then its comments (`t0063`) with author and time.
+deadlines, and any subtasks, then its comments (`t0063`) with author and time,
+then its local notes.
+
+A task's own `Local notes` child heading holds Org-only notes (`t0060.5`).
+Import never writes there, and sync will never publish it, which keeps local
+notes apart from an imported description and from comments. Write it by hand
+or with the external editor; it may contain subheadings.
 
 A read-only Dependencies section follows the task (`t0056.1`). It reports
 `ready`, `blocked`, or `unevaluated`, explains unmet or unresolved prerequisites,

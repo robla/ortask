@@ -1081,7 +1081,7 @@ See [[file:docs/github-issues.md][docs/github-issues.md]].
 Use configured discovery filters for import and batch pull. Refresh linked
 issues in scope, push only pending changes to that set, and report sync
 status. See [[file:docs/github-issues.md][docs/github-issues.md]].
-*** TODO t0060.5 Import GitHub issue attribution and comments into the native Org format
+*** DONE t0060.5 Import GitHub issue attribution and comments into the native Org format
 :PROPERTIES:
 :BLOCKER: ids(ortask-t0062 ortask-t0063)
 :END:

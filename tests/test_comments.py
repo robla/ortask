@@ -88,3 +88,22 @@ def test_orti_comments_view_adds_unsaved_comment(tmp_path, monkeypatch):
     assert [row.text for row in view.rows] and view.rows[0].note == "From orti"
     assert path.read_text() == SOURCE
     assert comments.task_comments(buf.read(), "t0001")[0].author == "Tester"
+
+
+def test_local_notes_are_their_own_section(tmp_path, capsys):
+    # t0060.5: Local notes stay apart from the description and from comments.
+    import ortask
+
+    source = SOURCE.replace(
+        "*** TODO t0001.1", "*** Local notes\nCall Dana first\n**** Sub-note\n*** TODO t0001.1"
+    )
+    lines = comments.add_comment(source, "t0001", "Noted", "A", WHEN)
+    updated = text(lines)
+    assert comments.local_notes(updated, "t0001") == ["Call Dana first", "**** Sub-note"]
+    assert [n.text for n in comments.task_comments(updated, "t0001")] == [("Noted",)]
+    assert comments.local_notes(updated, "t0002") == []
+    path = tmp_path / "tasks.org"
+    path.write_text(updated)
+    assert ortask.cmd_show(argparse.Namespace(file=path, id="t0001")) == 0
+    out = capsys.readouterr().out
+    assert "Comments:\n  A [2026-12-11 Fri 14:20]\n    Noted\nLocal notes:\n  Call Dana first\n" in out

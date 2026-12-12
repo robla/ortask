@@ -238,7 +238,7 @@ comments. The native tasks will define the storage format.
 **Decisions (RobLa, 2026-12-11):** the task's requester is `REPORTER` (`t0062`)
 and a comment's writer is `AUTHOR` (`t0063`). An imported comment's GitHub ID
 is `SOURCE_ID`. Timestamps are converted to local time, with the zone kept in
-`CREATED_TZ`. Local notes get a dedicated heading; its name is not yet chosen.
+`CREATED_TZ`. Local notes get a dedicated `Local notes` heading.
 
 **Additional recommendations (Codex):**
 
