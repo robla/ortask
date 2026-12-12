@@ -375,6 +375,80 @@ and set exit codes.
 3. **What pull reads.** Recommendation (Claude): pull updates the description
    and appends new comments; push sends only title and state.
 
+## Plan for `t0060.4`: sparse batch sync
+
+**Recommendation (Claude, 2026-12-11):** not yet approved; the decisions at the
+end are open. Builds on the `t0060.3` plan above: per-issue bases, the
+field-level merge, and push's freshness check are reused unchanged.
+
+**Scope.** One Org keyword at the top of the task file names the repository
+and filters:
+
+```org
+#+ORTASK_GITHUB: electorama/awt state=open label=bug assignee=robla
+```
+
+`ort import` writes it, and editing it by hand changes the scope. It follows
+the existing `#+ORTASK_IMPORT_BASE:` keyword and keeps the scope visible. The
+default state is `open`, per Codex's recommendation for later pulls (the
+initial import's open-and-closed default is RobLa's decision above).
+
+**Exclusion.** `:GH_SYNC: no` on a linked task keeps it out of batch pull and
+push. Explicit `ort pull ID` and `ort push ID` still act on it.
+
+**`ort pull` (no ID).**
+
+1. One listing, `/issues?state=all&since=<cursor>`, returns every issue
+   changed since the last pull, filter or not, so linked issues refresh
+   without a request each. The cursor lives in the sync state directory,
+   seeded from the import time, and advances only after a successful pull.
+2. Sort the results: linked → the `t0060.3` per-issue merge; unlinked and
+   matching the filter → new tasks, using import's rendering and ID allocation
+   (`#123` → `t0123` when free); anything else → ignored.
+3. One repository-wide comment listing with the same `since` appends new
+   comments to linked tasks.
+4. Plan every issue first, then write all clean changes in one atomic write.
+5. Skip any issue with a conflict and print its field-by-field report. Its
+   base does not move, so a later pull retries it. Exit 2 if any were skipped.
+6. Linked tasks in the archive are reported when their issue changes (for
+   example "#12 reopened"); the archive is not written.
+
+**`ort push` (no ID).** Push each linked task whose title or state differs from
+its base, with the same freshness check as `push ID`. Each issue's base is
+updated as soon as its push succeeds, so after a partial failure a rerun
+resumes with what remains. List failures and exit nonzero. Unlinked tasks are
+never published.
+
+**`ort status`.** Offline: no network calls. One line per linked task:
+`ahead` (local changes not pushed), `behind` (remote changes from the last
+pull not merged), `conflict`, or `excluded`, plus the repository, filter, and
+last pull time.
+
+**Code.** `githubsync.py` gains a batch planner around the per-issue merge and
+the cursor. `upstream_github.py` gains `since` on both listings. `pull`, `push`,
+and the new `status` are command modules, registered alphabetically. `import`
+writes `#+ORTASK_GITHUB:`.
+
+**Tests,** using the fake HTTP layer:
+
+- the `since` cursor advances only after a successful pull
+- an out-of-filter linked issue is still refreshed
+- new matching issues get the right IDs
+- mixed conflicting and clean issues apply only the clean ones, in one write
+- excluded tasks are skipped
+- a partial push failure resumes
+- `status` makes no network calls
+
+**Open decisions:**
+
+1. **Where the scope lives.** Recommendation (Claude): the `#+ORTASK_GITHUB:`
+   keyword. Alternatives: `ortask.ini`, or a section in `projects.org`.
+2. **The exclusion property's name.** Recommendation (Claude): `GH_SYNC: no`.
+3. **Conflicts in a batch.** Recommendation (Claude): apply clean issues and
+   skip conflicting ones, rather than all-or-nothing.
+4. **Pull's default state filter** (open question 3). Recommendation (Claude):
+   open, rather than open and closed like the initial import.
+
 ## Open questions
 
 *(Conventions: RobLa and assisting models may add `Recommendation (<Name>): ...`

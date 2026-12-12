@@ -370,3 +370,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-11 Fri 19:46 PST]: Import GitHub issue authors, times, and comments into native =REPORTER=, =CREATED=/=CREATED_TZ=, and =Comments= (=SOURCE_ID=) for t0060.5; =ort add= and =ort comment= also record =CREATED_TZ=.
 ** Claude [2026-12-11 Fri 19:48 PST]: t0060.5: Add a task's =Local notes= heading for Org-only notes, shown by =ort show= and never imported or published.
 ** Claude [2026-12-11 Fri 20:05 PST]: Plan t0060.3 in =docs/github-issues.md=: single-issue =ort pull= and =ort push=, per-issue merge bases, and three open decisions.
+** Claude [2026-12-11 Fri 20:07 PST]: Plan t0060.4 in =docs/github-issues.md=: batch =ort pull=/=ort push=, offline =ort status=, a =#+ORTASK_GITHUB:= scope keyword, and four open decisions.
