@@ -21,6 +21,8 @@ ortask.py [--file FILE] init
 ortask.py [--file FILE] list [--todo | --done | --all] [--root-only] [--items N] [--format FORMAT | --json]
 ortask.py [--file FILE] log [--since WHEN] [--until WHEN] [--all] [--limit N] [--day-start HH:MM] [--format FORMAT | --json]
 ortask.py open <id> [--file FILE]
+ortask.py pull <id> [--dry-run] [--ours | --theirs] [--file FILE]
+ortask.py push <id> [--dry-run] [--file FILE]
 ortask.py repair [--dry-run | --fix] [--file FILE]
 ortask.py [--file FILE] roadmap [ID ...] [--all] [--format plain|json | --json]
 ortask.py show <id> [--file FILE]
@@ -381,6 +383,54 @@ ortask.py open t0002
 ```
 
 Change a task's keyword from DONE back to TODO.
+
+### pull
+
+```
+ortask.py pull t0012
+ortask.py pull t0012 --theirs
+```
+
+Merge the GitHub issue linked by the task's `GH_ISSUE` into the task
+(`t0060.3`). Only that issue is read, and only that task is written. Four
+fields sync: the title, the state (`TODO` ↔ open, `DONE` ↔ closed as completed,
+`MOOT` ↔ closed as not planned or duplicate), the description (the task's
+leading fixed-width block, written by `import`), and labels (the heading's
+tags; labels that are not valid Org tags, such as `needs review`, stay only on
+GitHub). New GitHub comments are appended under the task's `Comments` heading,
+matched by `SOURCE_ID`; comments never sync back.
+
+Each field is compared with the issue's merge base, the values at the last
+sync, kept in `$XDG_STATE_HOME/ortask/ext/gh/<owner>/<repo>/issues/<N>.json`
+and seeded from the import snapshot. A field changed only on GitHub is
+written to the task; one changed only locally is left for `push`. A field
+changed differently on both sides is a conflict: `pull` prints the base,
+local, and remote values, writes nothing, and exits 2. `--ours` keeps the
+local value (for a later `push`), and `--theirs` takes GitHub's. Without a
+merge base, every difference is a conflict. `--dry-run` prints the plan and
+writes nothing.
+
+Pull reads public repositories without credentials, and uses `GH_TOKEN` or
+`GITHUB_TOKEN` when set.
+
+### push
+
+```
+ortask.py push t0012
+```
+
+Send the task's local changes to its linked GitHub issue (`t0060.3`): only
+the synced fields whose value differs from the merge base. Labels that cannot
+be Org tags are kept as they are on GitHub. Before writing, `push` reads the
+issue and refuses if any synced field changed on GitHub since the base; run
+`pull` first. GitHub has no conditional writes for issues, so a change made on
+GitHub between that check and the write can still be overwritten. On success
+the merge base becomes the issue as GitHub returns it. `--dry-run` lists the
+fields that would be sent.
+
+Push needs credentials: `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token`
+when the GitHub CLI is installed and logged in. It never publishes an
+unlinked task.
 
 ### repair
 

@@ -84,7 +84,7 @@ _ortask_complete()
         cword=$COMP_CWORD
     fi
 
-    local subcommands="add apply archive comment done help import info init list log open repair roadmap show"
+    local subcommands="add apply archive comment done help import info init list log open pull push repair roadmap show"
     local global_opts="-i --interactive --file --help --version"
     local list_opts="--todo --done --all --root-only --items --format --json --file --help"
     local log_opts="--since --until --all --limit --day-start --format --json --file --help"
@@ -93,6 +93,8 @@ _ortask_complete()
     local import_opts="--assignee --dry-run --label --state --help"
     local repair_opts="--dry-run --force --file --help"
     local roadmap_opts="--all --format --json --help"
+    local pull_opts="--dry-run --ours --theirs --file --help"
+    local push_opts="--dry-run --file --help"
     local apply_opts="--template --week --date --dry-run --file --help"
     local id_opts="--file --help"
     local done_opts="--remove-blockers --file --help"
@@ -190,6 +192,12 @@ _ortask_complete()
             log)
                 COMPREPLY=( $(compgen -W "$log_opts" -- "$cur") )
                 ;;
+            pull)
+                COMPREPLY=( $(compgen -W "$pull_opts" -- "$cur") )
+                ;;
+            push)
+                COMPREPLY=( $(compgen -W "$push_opts" -- "$cur") )
+                ;;
             repair)
                 COMPREPLY=( $(compgen -W "$repair_opts" -- "$cur") )
                 ;;
@@ -202,7 +210,7 @@ _ortask_complete()
         esac
     elif [[ "$command" == roadmap ]]; then
         mapfile -t COMPREPLY < <(_ortask_task_ids "${words[0]}" "$cur" "${file_opts[@]}")
-    elif [[ "$command" == show || "$command" == comment ]]; then
+    elif [[ "$command" == show || "$command" == comment || "$command" == pull || "$command" == push ]]; then
         local id_index=$((i + 1))
         if [[ "${words[id_index]}" == -- ]]; then
             ((id_index++))

@@ -28,6 +28,7 @@ class Comment:
     created: str
     text: tuple[str, ...]
     line_num: int
+    source_id: str = ""
 
 
 def _level(line: str) -> int:
@@ -111,6 +112,7 @@ def task_comments(text: str, task_id: str) -> list[Comment]:
             created=props.get("CREATED", ""),
             text=tuple(body),
             line_num=start,
+            source_id=props.get("SOURCE_ID", ""),
         ))
     return comments
 
@@ -121,6 +123,7 @@ def add_comment(
     body: str,
     author: str,
     created: datetime | None = None,
+    extra: tuple[tuple[str, str], ...] = (),
 ) -> list[str]:
     """Append an attributed comment to a task and return the new lines.
 
@@ -137,7 +140,7 @@ def add_comment(
     lines = text.splitlines()
     ensure_task_id(lines, items, item)
     level = item.level
-    block = comment_block(level + 2, author, created, body_lines)
+    block = comment_block(level + 2, author, created, body_lines, extra)
     section = _comments_heading(lines, item.line_num, level)
     if section is None:
         # Before the task's first child heading, so subtasks keep their place.

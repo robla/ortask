@@ -25,7 +25,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import orglib
-from ortask_cmds import comment, import_issues, roadmap
+from ortask_cmds import comment, import_issues, pull, push, roadmap
 from ortasklib import core
 from ortasklib.taskcreation import (
     BOOTSTRAP_TASK_FILE_NAMES,
@@ -928,6 +928,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_open = sub.add_parser("open", help="reopen a task (DONE -> TODO)")
     p_open.add_argument("id", metavar="ID")
+
+    pull.register(sub)
+
+    push.register(sub)
 
     p_repair = sub.add_parser("repair", help="diagnose task tree problems and offer safe fixes")
     p_repair.add_argument("--dry-run", action="store_true",

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 import re
+import shutil
+import subprocess
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -27,6 +30,7 @@ class Issue:
     author: str | None = None
     created_at: str | None = None
     comments: int = 0
+    labels: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +76,77 @@ def fetch_issues(
     return sorted(issues.values(), key=lambda issue: issue.number)
 
 
+def fetch_issue(repository: str, number: int) -> Issue:
+    """Read one issue directly."""
+    row = _request(f"https://api.github.com/repos/{repository}/issues/{number}", repository)
+    if not isinstance(row, dict) or "pull_request" in row:
+        raise GitHubError(f"{repository}#{number} is not an issue")
+    return _parse_issue(row)
+
+
+def fetch_issue_comments(repository: str, number: int) -> list[Comment]:
+    """Read one issue's comments, oldest first."""
+    comments = [
+        _parse_comment(row)
+        for row in _rows(repository, f"issues/{number}/comments", {"per_page": "100"})
+    ]
+    return sorted(comments, key=lambda comment: (comment.created_at, comment.id))
+
+
+def update_issue(repository: str, number: int, changes: dict) -> Issue:
+    """PATCH the given fields and return the issue as GitHub now has it."""
+    token = auth_token()
+    if not token:
+        raise GitHubError("push needs GH_TOKEN, GITHUB_TOKEN, or a logged-in gh CLI")
+    row = _request(
+        f"https://api.github.com/repos/{repository}/issues/{number}",
+        repository,
+        method="PATCH",
+        data=json.dumps(changes).encode(),
+        token=token,
+    )
+    if not isinstance(row, dict):
+        raise GitHubError("GitHub returned an invalid issue")
+    return _parse_issue(row)
+
+
+def auth_token(*, use_gh: bool = True) -> str | None:
+    """``GH_TOKEN`` or ``GITHUB_TOKEN``, else ``gh auth token`` when installed."""
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        if os.environ.get(name):
+            return os.environ[name]
+    if use_gh and shutil.which("gh"):
+        result = subprocess.run(
+            ["gh", "auth", "token"], capture_output=True, text=True, check=False,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    return None
+
+
+def _headers(token: str | None = None) -> dict[str, str]:
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "ortask"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _request(url, repository, *, method="GET", data=None, token=None):
+    if token is None and method == "GET":
+        token = auth_token(use_gh=False)
+    request = Request(url, data=data, method=method, headers=_headers(token))
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urlopen(request, timeout=30) as response:
+            return json.load(response)
+    except HTTPError as exc:
+        detail = " (public repository required)" if exc.code == 404 and not token else ""
+        raise GitHubError(f"GitHub returned HTTP {exc.code} for {repository}{detail}") from exc
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise GitHubError(f"could not reach {repository}: {exc}") from exc
+
+
 def fetch_comments(repository: str) -> list[Comment]:
     """Read every issue comment in the repository, oldest first, in few requests."""
     comments = [
@@ -91,10 +166,7 @@ def _rows(repository: str, path: str, filters: dict[str, str]):
             if url in seen:
                 raise GitHubError(f"GitHub returned a repeated {what} page")
             seen.add(url)
-            request = Request(url, headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "ortask",
-            })
+            request = Request(url, headers=_headers(auth_token(use_gh=False)))
             with urlopen(request, timeout=30) as response:
                 page = json.load(response)
                 link = response.headers.get("Link", "")
@@ -140,7 +212,13 @@ def _parse_issue(row: dict) -> Issue:
     if (created is not None and not isinstance(created, str)) or type(count) is not int:
         raise GitHubError("GitHub returned an invalid issue")
     author = _login(row) if "user" in row else None
-    return Issue(number, title, state, reason, body or "", author, created, count)
+    labels = []
+    for label in row.get("labels") or []:
+        name = label.get("name") if isinstance(label, dict) else label
+        if not isinstance(name, str):
+            raise GitHubError("GitHub returned an invalid issue")
+        labels.append(name)
+    return Issue(number, title, state, reason, body or "", author, created, count, tuple(labels))
 
 
 def _parse_comment(row: dict) -> Comment:

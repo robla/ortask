@@ -1073,7 +1073,7 @@ See =docs/github-issues.md= for the design, implementation sequence, and open qu
 Implement =ort import= to preview and create a new task file from selected
 issues. Align IDs where available, record issue links, and initialize sync
 snapshots. See [[file:docs/github-issues.md][docs/github-issues.md]].
-*** TODO t0060.3 Pull and push a single linked GitHub issue
+*** DONE t0060.3 Pull and push a single linked GitHub issue
 Support =ort pull <task-id>= and =ort push <task-id>= using the linked issue
 directly. Scope the merge base, freshness check, and writes to that issue.
 See [[file:docs/github-issues.md][docs/github-issues.md]].

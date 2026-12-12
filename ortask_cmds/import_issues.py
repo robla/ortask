@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
-from datetime import datetime
 from hashlib import sha256
 import json
 import os
@@ -14,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-from ortasklib import comments as native_comments, core, tasks, upstream_github
+from ortasklib import comments as native_comments, core, githubsync, tasks, upstream_github
 from ortasklib.taskcreation import archive_path
 
 
@@ -82,31 +81,21 @@ def _allocate_ids(issues: list[upstream_github.Issue], archived: set[str]) -> di
     return mapping
 
 
-def _task_title(issue: upstream_github.Issue) -> str:
-    # Keep GitHub content on the title line and avoid manufacturing Org tags.
-    title = " ".join(issue.title.split())
-    title = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", title)
-    if re.search(r"(?:^|\s):[\w:]+:$", title):
-        title += "\u200b"
-    return title
 
 
-def _task_state(issue: upstream_github.Issue) -> str:
-    if issue.state == "open":
-        return "TODO"
-    if issue.state_reason in {"not_planned", "duplicate"}:
-        return "MOOT"
-    return "DONE"
 
 
-def _when(stamp: str) -> datetime:
-    """GitHub's UTC time, as the local time ``CREATED`` records."""
-    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
-def _literal(text: str) -> list[str]:
-    # Fixed-width lines keep Markdown headings and drawers literal in Org.
-    return [f": {line}" for line in text.splitlines()]
+
+
+def _heading(issue: upstream_github.Issue, task_id: str) -> str:
+    heading = (
+        f"** {githubsync.task_state(issue.state, issue.state_reason)} {task_id} "
+        f"{githubsync.task_title(issue.title)}"
+    )
+    tags = githubsync.org_tags(issue.labels)
+    return f"{heading}  :{':'.join(tags)}:" if tags else heading
 
 
 def _render(
@@ -119,7 +108,7 @@ def _render(
     lines = [tasks.RECOMMENDED_DECLARATION, f"#+ORTASK_IMPORT_BASE: {snapshot}", "", "* Tasks"]
     for issue in sorted(issues, key=lambda issue: ids[issue.number]):
         lines.extend((
-            f"** {_task_state(issue)} {ids[issue.number]} {_task_title(issue)}",
+            _heading(issue, ids[issue.number]),
             ":PROPERTIES:",
             f":GH_ISSUE: {repository}#{issue.number}",
             f":GH_URL: https://github.com/{repository}/issues/{issue.number}",
@@ -127,14 +116,14 @@ def _render(
         if issue.created_at:
             lines.extend(
                 f":{name}: {value}"
-                for name, value in tasks.created_properties(_when(issue.created_at))
+                for name, value in tasks.created_properties(githubsync.when(issue.created_at))
             )
         if issue.author:
             lines.append(f":REPORTER: {issue.author}")
         lines.append(":END:")
         if issue.body:
             lines.append("")
-            lines.extend(_literal(issue.body))
+            lines.extend(githubsync.literal(issue.body))
         notes = [comment for comment in comments if comment.issue_number == issue.number]
         if notes:
             lines.append(f"*** {native_comments.COMMENTS_TITLE}")
@@ -142,8 +131,8 @@ def _render(
             lines.extend(native_comments.comment_block(
                 4,
                 comment.author,
-                _when(comment.created_at),
-                _literal(comment.body),
+                githubsync.when(comment.created_at),
+                githubsync.literal(comment.body),
                 (("SOURCE_ID", str(comment.id)), ("GH_URL", comment.url)),
             ))
         lines.append("")
@@ -193,7 +182,7 @@ def run_import(args: argparse.Namespace) -> int:
         )
         print(f"{repository} → {path} ({len(issues)} issues)")
         for issue in issues:
-            print(f"  #{issue.number} → {ids[issue.number]}  {_task_title(issue)}")
+            print(f"  #{issue.number} → {ids[issue.number]}  {githubsync.task_title(issue.title)}")
         if args.dry_run:
             return 0
 

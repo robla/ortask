@@ -24,7 +24,8 @@ working fallback when absent. `pytest` is needed only to run the tests.
 - **`ortask.py`** — local CLI scoped to a single Org task file. Verbs: `add`,
   `apply` (instantiate the `* Template` subtree as new weekly tasks; see
   `docs/templates.md`), `archive` (move DONE subtrees to the stock
-  `<file>_archive`), `comment`, `done`, `help`, `list`, `open`, `repair`, `show`. `-i`
+  `<file>_archive`), `comment`, `done`, `help`, `list`, `open`, `pull`, `push`,
+  `repair`, `show`. `-i`
   opens the interactive task workspace. This is the core tool. Intended
   aliases: `ort`, and `orti` for `-i`. Spec: `docs/ortask.md`.
 - **`projmgr.py`** — the project layer across many projects, organized by a

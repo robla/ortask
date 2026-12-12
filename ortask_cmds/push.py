@@ -1,0 +1,67 @@
+"""Push one task's changes to its linked GitHub issue (t0060.3)."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from ortasklib import core, githubsync, tasks, upstream_github
+from ortasklib import log as eventlog
+
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    parser = subparsers.add_parser("push", help="send a task's changes to its linked GitHub issue")
+    parser.add_argument("id", metavar="ID")
+    parser.add_argument("--dry-run", action="store_true", help="show the changes without sending")
+    parser.set_defaults(func=run_push)
+
+
+def run_push(args: argparse.Namespace) -> int:
+    task_id = core.normalize_id(args.id)
+    try:
+        text = args.file.read_text(encoding="utf-8")
+        task = githubsync.linked_task(text, task_id)
+        base = githubsync.read_base(text, task.repository, task.number)
+        if base is None:
+            raise githubsync.SyncError(
+                f"no merge base for {task.repository}#{task.number}; run 'ort pull {task.item.ref}' first"
+            )
+        issue = upstream_github.fetch_issue(task.repository, task.number)
+        remote = githubsync.remote_fields(issue)
+        changed = [name for name in githubsync.FIELDS if remote[name] != base.get(name)]
+        if changed:
+            raise githubsync.SyncError(
+                f"{task.repository}#{task.number} changed on GitHub ({', '.join(changed)}); "
+                f"run 'ort pull {task.item.ref}' first"
+            )
+        payload = githubsync.push_payload(task, base, issue)
+    except (tasks.TaskNotFound, core.AmbiguousTask) as exc:
+        print(f"push: task not found or ambiguous: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"push: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"{task.item.ref} → {task.repository}#{task.number}")
+    if not payload:
+        print("  nothing to push")
+        return 0
+    for name in githubsync.FIELDS:
+        if task.fields[name] != base.get(name):
+            print(f"  {name}")
+    if args.dry_run:
+        return 0
+    try:
+        updated = upstream_github.update_issue(task.repository, task.number, payload)
+    except ValueError as exc:
+        print(f"push: {exc}", file=sys.stderr)
+        return 1
+    githubsync.write_base(task.repository, task.number, githubsync.remote_fields(updated))
+    eventlog.record(
+        eventlog.make_event(
+            "ort", "push", task={"id": task.item.ref},
+            detail={"issue": f"{task.repository}#{task.number}", "fields": sorted(payload)},
+        ),
+        source_file=args.file,
+    )
+    return 0

@@ -294,6 +294,10 @@ dependency mapping, and GitHub Projects fields.
 
 ## Plan for `t0060.3`: single-issue pull and push
 
+**Status:** implemented 2026-12-11; see `pull` and `push` in `docs/ortask.md`.
+`import` now also writes labels as tags and records them in the snapshot, and
+writes an empty description line as a bare `:`.
+
 **Recommendation (Claude, 2026-12-11),** revised for RobLa's decisions of the
 same day (open questions 4, 6, 7, and 8).
 
