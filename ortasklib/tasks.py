@@ -249,8 +249,13 @@ def add_task(
     *,
     allow_create_section: bool = False,
     reserved_ids: set[str] | None = None,
+    reporter: str | None = None,
+    created: datetime | None = None,
 ) -> tuple[list[str], str]:
     """Insert a new task and return ``(new_lines, new_id)``.
+
+    With ``reporter``, the task gets a drawer recording ``CREATED`` (an
+    inactive timestamp, ``created`` or now) and ``REPORTER``.
 
     A top-level task gets the next ``tNNNN`` ID and is appended to the
     ``* Tasks`` subtree. A subtask is inserted after its parent's existing
@@ -293,7 +298,11 @@ def add_task(
         insert_at = end
 
     heading = "*" * new_level + f" TODO {new_id} {title}"
-    lines.insert(insert_at, heading)
+    block = [heading]
+    if reporter:
+        stamp = (created or datetime.now().astimezone()).strftime("[%Y-%m-%d %a %H:%M]")
+        block += [":PROPERTIES:", f":CREATED: {stamp}", f":REPORTER: {reporter}", ":END:"]
+    lines[insert_at:insert_at] = block
     return lines, new_id
 
 

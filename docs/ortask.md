@@ -65,6 +65,21 @@ files. It only bootstraps the section automatically for an empty dedicated task
 file such as `tasks.org`, `task.org`, `todo.org`, or `*.task.org`.
 If no task file is discovered and no `--file` is supplied, `add` creates
 `tasks.org` in the current directory.
+The new task gets a drawer recording when it was made and who reported it
+(`t0062`), as does a task added in `orti`:
+
+```org
+** TODO t0070 Research storage formats
+:PROPERTIES:
+:CREATED: [2026-12-11 Fri 14:03]
+:REPORTER: RobLa
+:END:
+```
+
+`CREATED` is an inactive timestamp, as Org's own `org-expiry` writes it.
+`REPORTER` is who the task is for on the requesting side; edit it like any
+property. It comes from `[user] name` in `ortask.ini`, else `git config
+user.name`, else the login name. Tasks without these properties stay valid.
 
 **--parent** *ID*
 :   Create a subtask under the given parent instead of a top-level task.

@@ -49,7 +49,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
 from . import core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
 import orglib
 from orglib.properties import PropertyValue, property_values, replace_properties, validate_property
-from .taskcreation import archive_path, can_create_tasks_section
+from .taskcreation import archive_path, can_create_tasks_section, default_reporter
 from .manager import Project, canonical_org_file, friendly_path
 
 
@@ -1671,6 +1671,7 @@ class InteractiveTaskController:
                     title,
                     allow_create_section=can_create_tasks_section(self.buf.path, text),
                     reserved_ids=tasks.task_ids_in_headings(archived),
+                    reporter=default_reporter(),
                 )
             except tasks.MissingTasksSection:
                 session.set_transient_message("No '* Tasks' section; add one explicitly first")

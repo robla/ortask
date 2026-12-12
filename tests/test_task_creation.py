@@ -31,7 +31,8 @@ def controller_for(path, text, filter_mode="todo"):
     return controller, buf
 
 
-def test_add_stages_preserves_source_and_reserves_archived_ids(tmp_path):
+def test_add_stages_preserves_source_and_reserves_archived_ids(tmp_path, monkeypatch):
+    monkeypatch.setattr(taskui, "default_reporter", lambda: None)
     # Creation includes prior drafts, preserves adjacent prose, and is one undo step.
     original = "Introduction\n* Tasks\n** TODO t0001 Original\nBody\n* Notes\nKeep me\n"
     path = tmp_path / "tasks.org"

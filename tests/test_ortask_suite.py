@@ -874,6 +874,27 @@ def test_archive_rejects_unknown_explicit_id() -> None:
         )
 
 
+def test_add_records_created_and_reporter() -> None:
+    # t0062: a reporter adds a drawer with an inactive CREATED timestamp.
+    lines, _ = tasks.add_task(
+        "* Tasks\n** TODO t0001 Parent\n* Notes\n",
+        "New",
+        "t0001",
+        reporter="RobLa",
+        created=datetime(2026, 12, 11, 14, 3),
+    )
+    assert lines == [
+        "* Tasks",
+        "** TODO t0001 Parent",
+        "*** TODO t0001.1 New",
+        ":PROPERTIES:",
+        ":CREATED: [2026-12-11 Fri 14:03]",
+        ":REPORTER: RobLa",
+        ":END:",
+        "* Notes",
+    ]
+
+
 def test_add_reserves_archived_subtask_ids() -> None:
     # Archived child suffixes remain unavailable beneath a live parent.
     source = "* Tasks\n** TODO t0001 Parent\n*** TODO t0001.1 Live child\n"
@@ -1951,9 +1972,10 @@ def test_add_rejects_existing_org_file_without_tasks_section(
     assert org_file.read_text(encoding="utf-8") == before
 
 
-def test_add_bootstraps_empty_dedicated_task_file(tmp_path: Path) -> None:
+def test_add_bootstraps_empty_dedicated_task_file(tmp_path: Path, monkeypatch) -> None:
     # Empty dedicated task files may be initialized with * Tasks and the new
     # item, and as new task files they declare MOOT (t0023).
+    monkeypatch.setattr(ortask, "default_reporter", lambda: None)
     org_file = write(tmp_path / "todo.org", "")
 
     assert ortask.cmd_add(argparse.Namespace(file=org_file, title="First task", parent=None)) == 0
@@ -1964,22 +1986,31 @@ def test_add_bootstraps_empty_dedicated_task_file(tmp_path: Path) -> None:
 
 def test_cli_add_creates_tasks_org_when_no_task_file_exists(tmp_path: Path) -> None:
     # t0002: real CLI add bootstraps tasks.org when discovery finds nothing.
+    # t0062: the new task records its CREATED time and REPORTER.
+    config = tmp_path / "config"
+    (config / "ortask").mkdir(parents=True)
+    (config / "ortask" / "ortask.ini").write_text("[user]\nname = Tester\n")
     result = subprocess.run(
         [sys.executable, str(ROOT / "ortask.py"), "add", "First task"],
         cwd=tmp_path,
         text=True,
         capture_output=True,
         check=False,
+        env={**os.environ, "XDG_CONFIG_HOME": str(config)},
     )
 
     assert result.returncode == 0
     assert result.stderr == ""
     assert "added t0001" in result.stdout
-    assert (tmp_path / "tasks.org").read_text(encoding="utf-8").splitlines() == [
+    lines = (tmp_path / "tasks.org").read_text(encoding="utf-8").splitlines()
+    assert lines[:4] == [
         "#+TODO: TODO | DONE MOOT",
         "* Tasks",
         "** TODO t0001 First task",
+        ":PROPERTIES:",
     ]
+    assert lines[4].startswith(":CREATED: [")
+    assert lines[5:] == [":REPORTER: Tester", ":END:"]
 
 
 #: What init writes: the recommended keyword declaration, then * Tasks (t0023).

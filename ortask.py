@@ -31,6 +31,7 @@ from ortasklib.taskcreation import (
     BOOTSTRAP_TASK_FILE_NAMES,
     archive_path as _archive_path,
     can_create_tasks_section as _can_create_tasks_section,
+    default_reporter,
     is_dedicated_task_file as _is_dedicated_task_file,
 )
 from ortasklib import log as eventlog
@@ -159,6 +160,7 @@ def cmd_add(args: argparse.Namespace) -> int:
             args.parent,
             allow_create_section=_can_create_tasks_section(args.file, text),
             reserved_ids=tasks.task_ids_in_headings(archive_text),
+            reporter=default_reporter(),
         )
     except tasks.MissingTasksSection:
         print(

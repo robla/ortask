@@ -1114,7 +1114,7 @@ direct OrgBuffer model without reintroducing More…); then ship single-goal
 "ort trace <id>" and an orti trace view before project-wide :goal: markers or
 cross-file resolution.
 
-** TODO t0062 Add native task attribution metadata to ort and orti
+** DONE t0062 Add native task attribution metadata to ort and orti
 :PROPERTIES:
 :ID: ortask-t0062
 :END:

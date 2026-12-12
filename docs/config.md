@@ -39,7 +39,13 @@ registry = ~/Projects
 
 [log]
 enabled = true
+
+[user]
+name = RobLa
 ```
+
+`[user] name` is the `REPORTER` that `ort add` and `orti` record on new tasks;
+without it, `git config user.name`, then the login name, is used.
 
 Resolution order for the registry is `--registry` on the command line, then
 `[projects] registry`, then the built-in default `~/Projects`. A `~` the user

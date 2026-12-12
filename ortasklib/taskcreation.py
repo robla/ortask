@@ -1,6 +1,11 @@
 """Shared file policy for CLI and buffered task creation."""
 
+import getpass
+import os
+import subprocess
 from pathlib import Path
+
+from .manager import read_ortask_option
 
 
 BOOTSTRAP_TASK_FILE_NAMES = {"tasks.org", "task.org", "todo.org", "TODO.org"}
@@ -22,3 +27,22 @@ def archive_path(path: Path) -> Path:
     source = path.expanduser().resolve()
     return source.with_name(source.name + "_archive")
 
+
+
+def default_reporter() -> str | None:
+    """``[user] name`` in ortask.ini, else ``git config user.name``, else the login."""
+    name = read_ortask_option("user", "name")
+    if name:
+        return name
+    try:
+        result = subprocess.run(
+            ["git", "config", "user.name"], capture_output=True, text=True, check=False
+        )
+        if result.stdout.strip():
+            return result.stdout.strip()
+    except OSError:
+        pass
+    try:
+        return getpass.getuser() or None
+    except (OSError, KeyError):
+        return os.environ.get("USER") or None
