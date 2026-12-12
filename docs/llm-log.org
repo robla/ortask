@@ -382,3 +382,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-11 Fri 23:59 PST]: File t0067: unfold comments as an accordion at the bottom of =orti='s task workspace.
 ** Claude [2026-12-12 Sat 00:15 PST]: Polish =docs/orti.md=: drop settled attribution labels, document Comments' back and save keys, mention Comments in DESCRIPTION, and add a FUTURE WORK plan.
 ** Claude [2026-12-12 Sat 00:30 PST]: t0067: Unfold comments in place at the bottom of =orti='s task workspace; the session grows to fit the thread.
+** Codex [2026-12-12 Sat 00:49 PST]: File t0068 proposing continuous scrolling for the task description and comments in =orti=.

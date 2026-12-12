@@ -1160,3 +1160,22 @@ unfold the comment thread in place below Subtasks (an accordion) instead of
 opening a separate screen. Keep folding, the folded author summary, and
 =a=/=e= from t0066. =orti= may grow up to the full terminal height when the
 thread is unfolded. See =docs/orti.md=, "Task Workspace" and "Comments".
+** TODO t0068 Scroll the task description and comments together in orti
+RobLa reports that the two independently scrolling panes make it hard to
+read the original discussion and replies on ABIF t0003 at 103 columns by
+58 rows. The existing =+= shortcut for expanding all comments is hard to find.
+
+Recommendation (Codex): Keep the t0067 Comments accordion. When opened,
+show all comments expanded in order. Scroll the description, subtasks,
+comments and local notes together. Pin the task title and keyboard hints,
+and let the workspace grow to the terminal height as needed.
+
+- Show =+ Expand all= and =- Collapse all= beside the comment count.
+  Use Tab to fold one comment. Remember folds during the session and
+  preserve the reading position across folding and editing.
+- Scroll by line with arrows or j/k, by visible page with PgUp/PgDn,
+  and to either end with Home/End. Keep n/p for next/previous comment
+  and a/e for adding and editing comments.
+- Check with ABIF t0003 at 103 × 58. With Comments open, page from the
+  description through all 13 replies without switching focus or unfolding
+  individual replies. Page back through the same content.
