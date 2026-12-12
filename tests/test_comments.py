@@ -69,8 +69,19 @@ def test_cli_comment_writes_author(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_orti_comments_view_reads_folds_and_adds(tmp_path, monkeypatch):
-    # t0066: the Comments control opens a linear, foldable reader of the task.
+def _press(control, key):
+    """Run the Comments panel's own binding for one key."""
+    from types import SimpleNamespace
+    binding = next(b for b in control.content.key_bindings.bindings if b.keys == (key,))
+    binding.handler(SimpleNamespace(key_sequence=[SimpleNamespace(key=key)]))
+
+
+def _shown(control):
+    return "".join(text for _style, text in control.content.text()).splitlines()
+
+
+def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
+    # t0067: Comments is the workspace's last field and unfolds below Subtasks.
     source = SOURCE.replace("Desc\n", ":PROPERTIES:\n:REPORTER: octocat\n:END:\n\n: Desc line\n")
     source = text(comments.add_comment(source, "t0001", "Imported", "hubot", WHEN,
                                        extra=(("SOURCE_ID", "9"),)))
@@ -83,29 +94,59 @@ def test_orti_comments_view_reads_folds_and_adds(tmp_path, monkeypatch):
     )
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
     assert workspace.summary.startswith("Reported by octocat · Tags: none")
-    assert workspace.focus_targets[6].text == "Desc line"  # Body without ": "
+    assert workspace.focus_targets[5].text == "Desc line"  # Body without ": "
+    panel = workspace.focus_targets[-1]
+    index = len(workspace.focus_targets) - 1
+    assert index in workspace.edit_focus_indices
+    assert _shown(panel) == ["[ ▸ Comments (1) ]  hubot"]
+    assert workspace.extra_height() == 0
+
     session = menu.InlineMenuSession(workspace)
-    workspace.on_activate(session, 4)
-    view = session.current_view
-    assert view.title == "Comments: t0001" and view.plain
-    shown = [row.text for row in view.rows]
-    assert "Desc line" in shown and "▾ hubot · 2026-12-11 14:20" in shown
-    assert not any(line.startswith(": ") for line in shown)
-    assert view.summary == "1 comment: hubot"
+    controller.session = session
+    workspace.focused_index = workspace.editing_index = index  # Enter
+    shown = _shown(panel)
+    assert shown[:2] == ["▾ Comments (1)", "▶ ▾ hubot · 2026-12-11 14:20"]
+    assert "    Imported" in shown and not any(": " == line[2:4] for line in shown)
+    assert workspace.extra_height() == len(shown)
 
-    view.on_result(session, menu.MenuResult("next", view.selected_index))
-    assert view.rows[view.selected_index].text == "▾ hubot · 2026-12-11 14:20"
-    view.on_result(session, menu.MenuResult("select", view.selected_index))
-    assert view.rows[view.selected_index].text == '▸ hubot · 2026-12-11 14:20 · "Imported"'
-    assert any(row.text.startswith("── 1 comment: hubot") for row in view.rows)
+    _press(panel, "c-i")
+    shown = _shown(panel)
+    assert '▶ ▸ hubot · 2026-12-11 14:20 · "Imported"' in shown
+    assert any(line.startswith("  ── 1 comment: hubot") for line in shown)
+    _press(panel, "+")
+    assert "    Imported" in _shown(panel)
 
-    view.on_result(session, menu.MenuResult("add", None))
+    _press(panel, "a")
     session.current_view.on_accept(session, "From orti")
-    assert session.current_view is view
-    assert view.rows[view.selected_index].text.startswith("▾ Tester · ")
-    assert view.rows[view.selected_index].text.endswith("(local, not posted)")
+    assert session.current_view is workspace
+    cursor = next(line for line in _shown(panel) if line.startswith("▶"))
+    assert cursor.startswith("▶ ▾ Tester · ") and cursor.endswith("(local, not posted)")
     assert path.read_text() == source
-    assert view.summary == "2 comments: hubot, Tester"
+
+    workspace.editing_index = None  # Esc folds the thread away
+    assert _shown(panel) == ["[ ▸ Comments (2) ]  hubot, Tester"]
+
+
+def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch):
+    # Tab past Body and Subtasks reaches Comments; Enter unfolds, a adds, Esc folds.
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    path = tmp_path / "tasks.org"
+    path.write_text(text(comments.add_comment(SOURCE, "t0001", "Hi", "hubot", WHEN)))
+    monkeypatch.setattr(taskui, "default_reporter", lambda: "Tester")
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, path), buf, include_done=True,
+    )
+    with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
+        pin.send_text("\r\t\t\t\r-afrom pipe\x13\x1b\x1b\x18y")
+        controller.run()
+    notes = comments.task_comments(path.read_text(), "t0001")
+    assert [(note.author, note.text) for note in notes] == [
+        ("hubot", ("Hi",)), ("Tester", ("from pipe",)),
+    ]
 
 
 def test_folded_summary_counts_authors():

@@ -163,9 +163,6 @@ class MenuView:
     filter_rows: Callable[[str], list[MenuRow]] | None = None
     filter_text: str = ""
     filter_prompt: str = "Filter: "
-    #: Rows are plain text lines (a reader, not a list): no number or status
-    #: columns. ``MenuRow.status`` then names a style such as ``bold`` or ``dim``.
-    plain: bool = False
 
     def clamp_selection(self) -> None:
         if not self.rows:
@@ -212,7 +209,7 @@ class WorkspaceView:
     title_right: str = ""
     summary: str = ""
     instruction: str = "Tab fields · Ctrl-S save · Esc back · C-g help"
-    editing_instruction: str = (
+    editing_instruction: str | Callable[[], str] = (
         "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
     )
     dirty_label: str = "TASK EDITED"
@@ -236,6 +233,8 @@ class WorkspaceView:
     ) = None
     activate_focus_indices: frozenset[int] = frozenset()
     on_activate: Callable[["InlineMenuSession", int], None] | None = None
+    #: Rows wanted beyond the session's height, up to the terminal's.
+    extra_height: Callable[[], int] | None = None
     on_external: Callable[["InlineMenuSession"], None] | None = None
     exit_owner: Any = None
     exit_label: str = ""
@@ -558,20 +557,10 @@ def _render_menu_rows(
     *,
     empty_text: str = "(no tasks)",
     columns: int | None = None,
-    plain: bool = False,
 ) -> FormattedText:
     fragments: list[tuple[str, str]] = []
     if not rows:
         fragments.append(("class:dim", f"  {empty_text}\n"))
-    if plain:
-        for index, row in enumerate(rows):
-            if index == selected_index:
-                fragments.append(("[SetCursorPosition]", ""))
-                fragments.append(("class:selected.other", f"▶ {row.text}\n"))
-            else:
-                style = f"class:{row.status}" if row.status in {"dim"} else row.status
-                fragments.append((style, f"  {row.text}\n"))
-        return FormattedText(fragments)
     for index, row in enumerate(rows):
         selected = index == selected_index
         cursor = "▶ " if selected else "  "
@@ -1400,7 +1389,6 @@ class InlineMenuSession:
             view.selected_index,
             empty_text=view.empty_text,
             columns=self.application.output.get_size().columns,
-            plain=view.plain,
         )
         if not view.preamble:
             return rows
@@ -1430,6 +1418,8 @@ class InlineMenuSession:
                 and view.editing_index == view.focused_index
             ):
                 instruction = view.editing_instruction
+                if callable(instruction):
+                    instruction = instruction()
             if (
                 self.message is None
                 and isinstance(view, WorkspaceView)
@@ -1517,8 +1507,14 @@ class InlineMenuSession:
             application.erase_when_done = True
             application.exit(result=MenuResult("back", None))
             return
+        view = self.current_view
+        extra = (
+            view.extra_height()
+            if isinstance(view, WorkspaceView) and view.extra_height is not None
+            else 0
+        )
         self.effective_height = min(
-            self.requested_height,
+            self.requested_height + extra,
             rows - self.RESERVED_TERMINAL_ROWS,
         )
         if self.on_poll is not None:

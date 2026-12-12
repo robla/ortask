@@ -134,7 +134,7 @@ def _wrap(lines: list[str], width: int, indent: str) -> list[str]:
             line, max(width - len(indent), 20),
             initial_indent=indent, subsequent_indent=indent,
             break_long_words=False, break_on_hyphens=False,
-            drop_whitespace=False,
+            drop_whitespace=True,
         ) or [indent])
     return out
 
@@ -146,12 +146,19 @@ def render(conversation: Conversation, folded: set[int], width: int = 80) -> lis
         lines.append(Line(conversation.attribution, "dim"))
     lines.append(Line("─" * min(width, 72), "dim"))
     lines += [Line(text) for text in _wrap(conversation.description or ["(no description)"], width, "")]
-    notes = conversation.comments
     lines.append(Line(""))
+    return lines + thread(conversation, folded, width)
+
+
+def thread(conversation: Conversation, folded: set[int], width: int = 80) -> list[Line]:
+    """The comments and local notes alone, as in ``render``."""
+    lines: list[Line] = []
+    notes = conversation.comments
     if notes and len(folded) == len(notes):
         lines.append(Line(f"── {folded_summary(notes)} (+ to unfold all)", "dim"))
     for index, note in enumerate(notes):
-        lines.append(Line("", comment=index))
+        if lines:
+            lines.append(Line("", comment=index))
         body = [line for line in unfix(note.text)]
         if index in folded:
             first = next((line.strip() for line in body if line.strip()), "")

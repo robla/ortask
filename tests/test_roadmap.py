@@ -144,7 +144,7 @@ def test_orti_roadmap_opens_a_step_and_returns_to_dependencies(tmp_path: Path, m
             push(view)
 
         monkeypatch.setattr(session, "push_view", record)
-        pin.send_text("\x1b[Z\x1b[Z\x1b[Z\rr\r\x1b\x1b\x18")
+        pin.send_text("\x1b[Z\x1b[Z\rr\r\x1b\x1b\x18")
         session.run()
 
     assert [view.title for view in seen] == ["Dependencies: t0001", "Roadmap: t0001", "Edit t0002"]

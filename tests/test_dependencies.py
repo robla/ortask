@@ -489,7 +489,7 @@ def test_orti_workspace_asks_before_changing_state(tmp_path: Path) -> None:
     # The choice is available before Ctrl-S, and cancel leaves DONE undrafted.
     path = _blocked_first(tmp_path)
     original = path.read_text()
-    change_state = "\r" + "\x1b[Z" * 5 + "\r\x1b[C"
+    change_state = "\r" + "\x1b[Z" * 4 + "\r\x1b[C"
     _run_orti(path, change_state + "\r\r\x13\x1bq")
     assert path.read_text() == original
 

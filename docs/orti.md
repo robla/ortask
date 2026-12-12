@@ -32,9 +32,9 @@ one final bounded frame with a factual outcome (`No changes to tasks.org`,
 `Saved changes to tasks.org`, or `Discarded changes to tasks.org`).
 
 From the task list, `Enter` opens a task's workspace for editing its state,
-priority, title, and body, with child screens for dependencies, properties,
-and comments; the Comments screen reads the whole task top to bottom,
-including an imported GitHub issue's discussion.
+priority, title, and body, with child screens for dependencies and
+properties. Its last field, Comments, unfolds the task's comment thread in
+place, including an imported GitHub issue's discussion.
 
 By default `orti` starts on open (`TODO`) tasks, matching `ortask.py list`.
 Passing `list --all` or `list --done` seeds the initial visibility filter.
@@ -115,7 +115,6 @@ Edit t0001.2                                        File: ~/project/tasks.org
 Reported by alex · 2026-12-10 09:15 · Tags: promo · Subtasks: 2 · Line: 18
 
  State [TODO]  Priority [B]  [ Deps ready ]  [ Properties (3) ]
-[ Comments (2) ]
 Title
 Publish the announcement
 Body
@@ -124,6 +123,7 @@ https://example.com/publish
 Subtasks
 ▶ TODO    t0001.2.1 Record the published URL
   DONE    t0001.2.2 Check the announcement
+[ ▸ Comments (2) ]  hubot, octocat
 
 ↑↓←→ fields · Enter edit/open · e editor · Ctrl-S save · C-g help · Esc back
 ```
@@ -136,12 +136,13 @@ The workspace separates **navigation mode** from **edit mode** so moving across
 fields never mutates text accidentally:
 
 - **Navigation mode** (`Title` has initial focus): Arrow keys, `Tab`, and
-  `Shift-Tab` move among `State`, `Priority`, `Deps`, `Properties`, `Comments`,
-  `Title`, `Body`, and `Subtasks` (when descendants exist).
+  `Shift-Tab` move among `State`, `Priority`, `Deps`, `Properties`, `Title`,
+  `Body`, `Subtasks` (when descendants exist), and `Comments`.
 
-    - `Enter` on `Deps`, `Properties`, or `Comments` opens that child screen.
+    - `Enter` on `Deps` or `Properties` opens that child screen.
     - `Enter` on `State`, `Priority`, `Title`, `Body`, or `Subtasks` enters
-      that control.
+      that control; on `Comments` it unfolds the thread (see
+      [Comments](#comments)).
     - `e` opens `$VISUAL` or `$EDITOR` at the task heading, or at the
       `:PROPERTIES:` drawer / planning line when `[ Properties (N) ]` is
       focused. If workspace drafts are dirty, `orti` first offers `Save`,
@@ -180,31 +181,30 @@ intact).
 
 ### Comments
 
-Activating `[ Comments (N) ]` opens a scrollable, linear view of the whole
-task—heading, attribution, wrapped description, foldable comment thread, and
-`Local notes`—laid out by `ortasklib.conversation` (shared with `ort show`).
-Fixed-width `: ` prefixes are never shown.
+`[ ▸ Comments (N) ]`, the workspace's last field, names who has commented.
+`Enter` unfolds the thread in place below it, as an accordion, and `Esc` folds
+it away again. While the thread is open, `orti` grows past its usual 20 rows,
+up to the full terminal height, so that the thread fits; it shrinks again when
+the thread closes. Fixed-width `: ` prefixes are never shown, and `ort show`
+prints comments with the same headers.
 
 ```text
-t0012 Crash on save  ·  TODO  :bug:
-Reported by octocat · 2026-11-03 09:15 · electorama/awt#12
-────────────────────────────────────────────────────────────────
-The issue description, wrapped to the terminal.
+Subtasks
+  (none)
+▾ Comments (3)
+▶ ▾ hubot · 2026-11-04 10:02
+    First comment, full text, wrapped.
+  ▸ octocat · 2026-11-05 08:40 · "Still happens on 2.1 when…"
+  ▾ alex · 2026-12-11 14:20 (local, not posted)
+    Reproduced locally.
 
-▾ hubot · 2026-11-04 10:02
-  First comment, full text, wrapped.
-
-▸ octocat · 2026-11-05 08:40 · "Still happens on 2.1 when…"
-
-▾ alex · 2026-12-11 14:20 (local, not posted)
-  Reproduced locally.
-
-── Local notes ─────────────────────────────────────────────────
-  Check file-descriptor cleanup first.
+  ── Local notes ──────────────────────────────────────────────
+    Check file-descriptor cleanup first.
+↑↓ scroll · n/p comment · Enter fold · +/- all · a add · e editor · Esc close
 ```
 
-- **Initial folding:** threads of up to five comments open fully expanded; longer threads fold older comments and leave
-  the newest three expanded.
+- **Initial folding:** threads of up to five comments open fully expanded;
+  longer threads fold older comments and leave the newest three expanded.
 - Folded comments retain a one-line preview. When every comment is folded, a
   summary line reports total and per-author counts (for example
   `── 3 comments: hubot, octocat (2) (+ to unfold all)`).
@@ -221,10 +221,10 @@ The issue description, wrapped to the terminal.
 | `+` / `-` | Unfold every comment or fold every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
 | `e` | Open `$VISUAL` or `$EDITOR` at the focused comment's heading line (or at the task heading outside a comment). |
-| `Esc`, `b`, `q` | Return to the Task Workspace. |
+| `Esc` | Fold the thread away and return to field navigation. |
 
-`C-s`, `C-/`, and `C-r` work here as everywhere (see
-[GLOBAL KEYS](#global-keys)); an added comment stays staged until saved.
+`C-s` saves as everywhere (see [GLOBAL KEYS](#global-keys)); an added comment
+stays staged until saved.
 
 ### Dependencies and Roadmap
 
@@ -405,23 +405,19 @@ available, plain text otherwise):
 Planned changes to `orti`, in the order they are likely to land. Task IDs are
 in [tasks.org](../tasks.org); [roadmap](roadmap.md) covers the whole suite.
 
-1. **Comments at the bottom of the workspace** (`t0067`). `[ Comments (N) ]`
-   returns to the bottom and unfolds the thread in place, as an accordion,
-   instead of opening a separate screen. An unfolded thread may grow `orti`
-   to the full terminal height, so this pairs with the next item.
-2. **Adaptive and full-screen viewport** (`t0018`). Short views shrink to
+1. **Adaptive and full-screen viewport** (`t0018`). Short views shrink to
    their content, tall ones may use the whole terminal, and a full-screen mode
    is available. The 20-row inline region above becomes the default rather
    than the only size.
-3. **Terminal safety** (`t0009.6.2`). Restore the terminal after signals,
+2. **Terminal safety** (`t0009.6.2`). Restore the terminal after signals,
    exceptions, and terminal failures, leaving the buffer recoverable from
    `#<file>#`.
-4. **Workspace completeness** (`t0016.4`, `t0016.5`, `t0016.6`). A
+3. **Workspace completeness** (`t0016.4`, `t0016.5`, `t0016.6`). A
    hierarchical subtask list, tag editing, and terminal and performance
    coverage for the workspace.
-5. **Triage at scale** (`t0039`, `t0013`). Finish shared sort and filter
+4. **Triage at scale** (`t0039`, `t0013`). Finish shared sort and filter
    across `orti` and `ptui`, and measure responsiveness on large task files.
-6. **GitHub round trip from `orti`** (`t0064`, `t0065`). Once `ort push --new`
+5. **GitHub round trip from `orti`** (`t0064`, `t0065`). Once `ort push --new`
    and comment posting exist, expose them where comments are read, so a reply
    typed in `orti` can reach the issue.
 

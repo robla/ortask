@@ -148,7 +148,7 @@ def test_workspace_properties_stage_save_undo_and_stale_guard(tmp_path: Path) ->
     controller = taskui.InteractiveTaskController(manager.Project("demo", tmp_path, path), buf, True)
     item = taskui.load_menu_items(buf)[0]
     workspace = controller._focus_view(item)
-    workspace.focus_targets[6].buffer.set_document(taskui.Document("Draft prose"), bypass_readonly=True)
+    workspace.focus_targets[5].buffer.set_document(taskui.Document("Draft prose"), bypass_readonly=True)
     session = Session(workspace)
     workspace.on_activate(session, 3)
     fields = session.views[-1]
@@ -157,7 +157,7 @@ def test_workspace_properties_stage_save_undo_and_stale_guard(tmp_path: Path) ->
     session.views[-1].on_accept(session, "two")
     controller.session = session
     assert ":ID: two" in buf.read() and path.read_text() == text
-    assert workspace.focus_targets[6].text == "Draft prose"
+    assert workspace.focus_targets[5].text == "Draft prose"
     # Undo and redo work directly inside Properties.
     fields.on_result(session, menu.MenuResult("undo", None))
     assert ":ID: one" in buf.read() and fields.rows[0].text == "one"
@@ -222,7 +222,7 @@ def test_flat_properties_keyboard_edit_esc_keeps_change_and_ctrl_s_saves(tmp_pat
         # Open task -> Shift-Tab to Properties (1) -> Enter -> Enter on CUSTOM ->
         # replace value -> Enter (stages) -> Esc (back to workspace, change kept!) ->
         # Ctrl-S (saves disk) -> Ctrl-X (clean exit).
-        pin.send_text("\r\x1b[Z\x1b[Z\r\r\x15updated\r\x1b\x13\x18")
+        pin.send_text("\r\x1b[Z\r\r\x15updated\r\x1b\x13\x18")
         controller.run()
     assert path.read_text() == original.replace(":CUSTOM: old", ":CUSTOM: updated")
 
@@ -242,7 +242,7 @@ def test_ctrl_s_inside_properties_saves_file_directly(tmp_path: Path) -> None:
     with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
         # Open task -> Shift-Tab to Properties -> Enter -> Enter on CUSTOM ->
         # replace value -> Enter -> Ctrl-S right in Properties -> Ctrl-X exit.
-        pin.send_text("\r\x1b[Z\x1b[Z\r\r\x15saved-here\r\x13\x18")
+        pin.send_text("\r\x1b[Z\r\r\x15saved-here\r\x13\x18")
         controller.run()
     assert path.read_text() == original.replace(":CUSTOM: old", ":CUSTOM: saved-here")
 

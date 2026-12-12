@@ -8220,23 +8220,23 @@ def test_task_workspace_exposes_title_body_and_compact_metadata(tmp_path: Path) 
 
     assert isinstance(view, menu.WorkspaceView)
     assert view.title_right == f"File: {org_file.resolve()}"
-    assert [control.text for control in view.focus_targets[5:7]] == [
+    assert [control.text for control in view.focus_targets[4:6]] == [
         "Parent",
         "Body line",
     ]
     assert len(view.focus_targets) == 8
     assert "Subtasks: 1" in view.summary
-    assert view.focused_index == 5
+    assert view.focused_index == 4
     assert view.choice_focus_indices == frozenset({0, 1})
-    assert view.edit_focus_indices == frozenset({0, 1, 5, 6, 7})
-    assert view.multiline_edit_focus_indices == frozenset({6})
-    assert view.list_focus_indices == frozenset({7})
-    assert view.activate_focus_indices == frozenset({2, 3, 4, 7})
+    assert view.edit_focus_indices == frozenset({0, 1, 4, 5, 6, 7})
+    assert view.multiline_edit_focus_indices == frozenset({5})
+    assert view.list_focus_indices == frozenset({6})
+    assert view.activate_focus_indices == frozenset({2, 3, 6})
     assert view.editing_index is None
     assert view.is_dirty is not None and view.is_dirty() is False
     assert view.status_text is not None and view.status_text() == ""
-    view.editing_index = 5
-    type_into(view.focus_targets[5].buffer, " changed")
+    view.editing_index = 4
+    type_into(view.focus_targets[4].buffer, " changed")
     assert view.is_dirty() is True
     taskui._shift_priority(buf, parent, 1)
     assert view.status_text() == "FILE MODIFIED: 1 edit"
@@ -8273,7 +8273,7 @@ def test_task_workspace_body_opens_at_its_first_line(tmp_path: Path) -> None:
     # beginning. Long bodies should show the top and truncate the tail instead.
     controller, item = _long_body_controller(tmp_path)
 
-    body_area = controller._focus_view(item).focus_targets[6]
+    body_area = controller._focus_view(item).focus_targets[5]
 
     assert body_area.text.startswith("Body line 1\n")
     assert body_area.buffer.cursor_position == 0
@@ -8285,7 +8285,7 @@ def test_task_workspace_save_leaves_the_body_cursor_alone(tmp_path: Path) -> Non
     # C-s clears the undo history, which must not scroll the reader away.
     controller, item = _long_body_controller(tmp_path)
     view = controller._focus_view(item)
-    body_area = view.focus_targets[6]
+    body_area = view.focus_targets[5]
     resting = len("Body line 1\nBody line 2\n")
     body_area.buffer.cursor_position = resting
 
@@ -8305,7 +8305,7 @@ def test_task_workspace_wraps_the_body_for_display_only(tmp_path: Path) -> None:
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
 
     view = controller._focus_view(taskui.load_menu_items(buf)[0])
-    title_area, body_area = view.focus_targets[5], view.focus_targets[6]
+    title_area, body_area = view.focus_targets[4], view.focus_targets[5]
 
     assert body_area.wrap_lines is True
     assert title_area.wrap_lines is False    # a heading is one line by nature
@@ -8396,9 +8396,9 @@ def test_task_workspace_subtask_viewport_scrolls_to_selection(tmp_path: Path) ->
         def set_message(self, _message) -> None:
             pass
 
-    view.on_list_move(QuietSession(), 7, 5)
-    view.focused_index = 7
-    viewport = view.focus_targets[7]
+    view.on_list_move(QuietSession(), 6, 5)
+    view.focused_index = 6
+    viewport = view.focus_targets[6]
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             pin.send_text("\x1b")
@@ -8437,19 +8437,19 @@ def test_task_workspace_opens_selected_subtask_workspace(tmp_path: Path) -> None
     assert parent_view.on_list_move is not None
     assert parent_view.on_activate is not None
     assert parent_view.is_dirty is not None
-    parent_view.editing_index = 5
-    type_into(parent_view.focus_targets[5].buffer, " draft")
-    parent_view.focused_index = 7
-    parent_view.editing_index = 7
+    parent_view.editing_index = 4
+    type_into(parent_view.focus_targets[4].buffer, " draft")
+    parent_view.focused_index = 6
+    parent_view.editing_index = 6
 
-    parent_view.on_list_move(session, 7, 1)
-    parent_view.on_activate(session, 7)
+    parent_view.on_list_move(session, 6, 1)
+    parent_view.on_activate(session, 6)
 
     assert len(pushed) == 1
     assert isinstance(pushed[0], menu.WorkspaceView)
     assert pushed[0].title == "Edit t0001.2"
-    assert parent_view.focused_index == 7
-    assert parent_view.focus_targets[5].text == "Parent draft"
+    assert parent_view.focused_index == 6
+    assert parent_view.focus_targets[4].text == "Parent draft"
     assert parent_view.is_dirty() is True
 
 
@@ -8614,7 +8614,7 @@ def test_dependency_control_opens_at_80_columns(tmp_path: Path, monkeypatch) -> 
             push(view)
 
         monkeypatch.setattr(session, "push_view", record)
-        pin.send_text("\x1b[Z\x1b[Z\x1b[Z\r\r\x1b\x1b\x18")
+        pin.send_text("\x1b[Z\x1b[Z\r\r\x1b\x1b\x18")
         session.run()
 
     assert [view.title for view in opened] == ["Dependencies: t0004", "Properties: t0004"]
@@ -8659,7 +8659,7 @@ def test_blocker_picker_keyboard_stages_both_directions_and_saves(tmp_path: Path
             workspace, exit_name="orti", action_keys=controller.action_keys(),
         )
         pin.send_text(
-            "\x1b[Z\x1b[Z\x1b[Z\r"     # Open Deps.
+            "\x1b[Z\x1b[Z\r"     # Open Deps.
             "ano match\x1b"         # Cancel an empty filtered picker.
             "\rbacklog\x1b[B\r"  # Enter on Add; filter and select the second match.
             "bship\r"               # Add a dependent with the same picker.
@@ -8828,7 +8828,7 @@ def test_properties_opens_flat_list_with_planning_summary_and_external_shortcut(
 ) -> None:
     # Healthy properties open directly from the workspace; planning shows in summaries; e opens at the property.
     view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
-    assert view.focus_targets[6].text == "Prose one"
+    assert view.focus_targets[5].text == "Prose one"
     assert "DEADLINE: <2026-11-02 Mon>" in view.summary
 
     session = _MetadataSession()
@@ -8901,8 +8901,8 @@ def test_properties_external_with_dirty_fields_resolves_them_first(
 ) -> None:
     # Same protection as the editor button: Continue keeps the draft unsaved.
     view, opened, org_file = _metadata_workspace(tmp_path, monkeypatch, "t0001")
-    view.editing_index = 6
-    type_into(view.focus_targets[6].buffer, " draft")
+    view.editing_index = 5
+    type_into(view.focus_targets[5].buffer, " draft")
     session = _MetadataSession()
     view.on_activate(session, 3)
     assert opened == []
@@ -8927,13 +8927,13 @@ def test_properties_external_with_dirty_fields_resolves_them_first(
         # e directly in workspace navigation mode opens at the task heading.
         (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\re", 1),
         # Back up from Title to Properties, open it, then press e on the first property.
-        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\x1b[Z\re", 3),
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\x1b[Z\re", 3),
         # Typing 'e' while editing Title inserts text rather than opening the editor;
         # leaving edit mode and pressing e on Properties prompts Save/Continue/Discard,
         # where Discard opens at the drawer without modifying the file.
-        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\re\x1b\x1b[Z\x1b[Ze\x1b[B\r", 2),
+        (":PROPERTIES:\n:ID: a\n:END:\nProse\n", "\r\re\x1b\x1b[Ze\x1b[B\r", 2),
         # A broken drawer opens the Continue step directly, then opens at the problem.
-        (":PROPERTIES:\n:ID: a\nProse\n", "\r\x1b[Z\x1b[Z\r\r", 2),
+        (":PROPERTIES:\n:ID: a\nProse\n", "\r\x1b[Z\r\r", 2),
     ],
 )
 def test_properties_reaches_the_editor_in_a_real_session(
@@ -9044,7 +9044,7 @@ def test_task_workspace_dirty_editor_button_defaults_to_continue(
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             # Continue from editor warning, then explicitly discard on exit.
-            pin.send_text("\r\r changed\r\t\t\r\r\x1bj\rq")
+            pin.send_text("\r\r changed\re\r\x1bj\rq")
             controller.run()
 
     assert opened == []
@@ -9181,7 +9181,7 @@ def test_task_workspace_compact_controls_save_state_and_priority(tmp_path: Path)
         with create_app_session(input=pin, output=DummyOutput()):
             # Enter each compact field before changing Priority and State.
             pin.send_text(
-                "\r\x1b[Z\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r"
+                "\r\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r"
                 "\x1b[Z\r\x1b[C\x1b[C\r\x13\x1bq"
             )
             controller.run()
@@ -9210,7 +9210,7 @@ def test_task_workspace_compact_controls_discard_with_other_fields(tmp_path: Pat
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
             # Change Priority, Escape, choose Discard below Continue, then quit.
-            pin.send_text("\r\x1b[Z\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r\x1bj\rq")
+            pin.send_text("\r\x1b[Z\x1b[Z\x1b[Z\r\x1b[C\r\x1bj\rq")
             controller.run()
 
     assert org_file.read_text(encoding="utf-8") == original
@@ -10361,8 +10361,8 @@ def test_task_exit_preflight_preserves_draft_on_external_change(
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
     assert isinstance(workspace, menu.WorkspaceView)
-    workspace.editing_index = 5
-    type_into(workspace.focus_targets[5].buffer, " revised")
+    workspace.editing_index = 4
+    type_into(workspace.focus_targets[4].buffer, " revised")
 
     class WorkspaceSession:
         views = [controller.initial_view(), workspace]

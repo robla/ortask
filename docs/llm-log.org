@@ -381,3 +381,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Gemini [2026-12-11 Fri 23:39 PST]: Replace =docs/interactive.md= with man-page-style =docs/orti.md= (=ORTI(1)=) covering shipped =orti= views, keybindings, buffering/recovery, and the numbered fallback; move unshipped =t0009.6.2=/=t0018= notes into =tasks.org=, record the =menu.py= Textual boundary in =docs/architecture.md=, and update cross-references.
 ** Claude [2026-12-11 Fri 23:59 PST]: File t0067: unfold comments as an accordion at the bottom of =orti='s task workspace.
 ** Claude [2026-12-12 Sat 00:15 PST]: Polish =docs/orti.md=: drop settled attribution labels, document Comments' back and save keys, mention Comments in DESCRIPTION, and add a FUTURE WORK plan.
+** Claude [2026-12-12 Sat 00:30 PST]: t0067: Unfold comments in place at the bottom of =orti='s task workspace; the session grows to fit the thread.
