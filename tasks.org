@@ -1068,7 +1068,7 @@ See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
 :BLOCKER: ids(ortask-t0062 ortask-t0063)
 :END:
 See =docs/github-issues.md= for the design, implementation sequence, and open questions.
-*** TODO t0060.1 Finalize specification for basic GitHub Issues interoperability
+*** DONE t0060.1 Finalize specification for basic GitHub Issues interoperability
 *** DONE t0060.2 Create a new tasks.org from GitHub Issues
 Implement =ort import= to preview and create a new task file from selected
 issues. Align IDs where available, record issue links, and initialize sync
