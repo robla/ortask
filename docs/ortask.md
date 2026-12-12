@@ -241,7 +241,7 @@ task's `Comments` heading, with their text literal and two more properties:
 repository-wide listing, and only when some selected issue has comments;
 `--dry-run` does not read them. A deleted GitHub account appears as `ghost`. The API access is read-only and requires no
 `gh` installation for public repositories. See
-[GitHub issue sync](github-issues.md#initial-import) for snapshot storage.
+[GitHub issue sync](github-issues.md#files) for snapshot storage.
 
 ### info
 

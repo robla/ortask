@@ -375,3 +375,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-11 Fri 20:54 PST]: Mark t0060.1 DONE: every GitHub sync open question has a recorded decision.
 ** Claude [2026-12-11 Fri 21:01 PST]: t0060.3: Add =ort pull ID= and =ort push ID= for one linked GitHub issue: title, state, description, and labels with per-issue merge bases; pull appends new comments.
 ** Claude [2026-12-11 Fri 21:11 PST]: t0060.4: Add batch =ort pull=/=ort push= over a file's =#+ORTASK_GITHUB:= scope with a =since= cursor, =:GH_SYNC: no= exclusion, and offline =ort status=; import writes the scope.
+** Claude [2026-12-11 Fri 21:40 PST]: Close t0060; file t0064 (=push --new=) and t0065 (post comments); rewrite =docs/github-issues.md= as a man page with a brief FOLLOW-UP WORK section.

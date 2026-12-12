@@ -1063,7 +1063,7 @@ for. Decide, then document the answer in =docs/ortask.md= under =archive=.
 See docs/report.md for more
 ** TODO t0059 Add a machine-friendly output format to pmgr report
 See =docs/report.md=, "Machine-friendly output (t0059)", for format proposals.
-** TODO t0060 Implement git-like two-way sync with GitHub Issues
+** DONE t0060 Implement git-like two-way sync with GitHub Issues
 :PROPERTIES:
 :BLOCKER: ids(ortask-t0062 ortask-t0063)
 :END:
@@ -1130,3 +1130,14 @@ Define how comments are stored with a task and support reading and adding
 attributed comments in =ort= and =orti=. Keep comment text distinct from the
 task description. Account for authors, timestamps, and stable source
 references when designing for future GitHub comment import.
+** TODO t0064 Publish a local task as a new GitHub issue with ort push --new
+Add =ort push --new <task-id>=: preview the repository, title, description,
+and labels; create the issue; write =GH_ISSUE= and =GH_URL= into the task and
+seed its merge base. A create whose outcome is unknown (for example a
+timeout) must be reconciled before a retry, so it never makes a duplicate.
+See =docs/github-issues.md=, FOLLOW-UP WORK.
+** TODO t0065 Post local comments to linked GitHub issues
+Send comments under a linked task's =Comments= heading that have no
+=SOURCE_ID= to its GitHub issue, then record the returned ID as =SOURCE_ID=.
+=Local notes= are never posted. Decide first how locally or remotely edited
+comments are handled. See =docs/github-issues.md=, FOLLOW-UP WORK.
