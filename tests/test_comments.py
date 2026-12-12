@@ -72,7 +72,7 @@ def test_cli_comment_writes_author(tmp_path, monkeypatch):
 def _press(control, key):
     """Run the Comments panel's own binding for one key."""
     from types import SimpleNamespace
-    binding = next(b for b in control.content.key_bindings.bindings if b.keys == (key,))
+    binding = next(b for b in control.content.key_bindings.bindings if b.keys == (key,) and b.filter())
     binding.handler(SimpleNamespace(key_sequence=[SimpleNamespace(key=key)]))
 
 
@@ -104,28 +104,30 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
-    assert workspace.header_detail == "Reported by octocat · 2026-12-11 14:20"
     assert workspace.focus_targets[5].text == "Desc line"  # Body without ": "
     panel = workspace.focus_targets[-1]
     index = len(workspace.focus_targets) - 1
     assert index in workspace.edit_focus_indices
-    assert _shown(panel) == ["[ ▸ Comments (1) ]  hubot"]
+    workspace.focused_index = index
+    folded = _shown(panel)
+    assert folded[-1] == "▶ ▸ Comments (1)  hubot"
     assert workspace.extra_height() == 0
 
     session = menu.InlineMenuSession(workspace)
     controller.session = session
     workspace.focused_index = workspace.editing_index = index  # Enter
     shown = _shown(panel)
-    # t0068: one document; title, description, subtasks, then the thread.
-    assert shown[:3] == ["▶ Parent", "  " + "─" * 72, "  Desc line"]
-    assert shown[4:6] == ["  Subtasks", "    TODO    t0001.1 Child"]
-    assert shown[7] == "  ▾ Comments (1)   + expand all · - collapse all"
-    assert shown[9:11] == ["  ▾ hubot · 2026-12-11 14:20", "    Imported"]
-    assert not any(": " == line[2:4] for line in shown)
-    assert _cursor(panel) == 0
+    # Opening inserts replies below the same heading without moving the cursor.
+    assert shown[:5] == folded[:-1]
+    assert shown[0] == "  Desc line"
+    assert shown[2:4] == ["  Subtasks", "  TODO    t0001.1 Child"]
+    assert shown[5] == "▶ ▾ Comments (1)   + expand all · - collapse all"
+    assert shown[7:9] == ["  ▾ hubot · 2026-12-11 14:20", "    Imported"]
+    assert ("class:task.credit", shown[7].strip()) in panel.content.text()
+    assert _cursor(panel) == 5
 
     _press(panel, "n")
-    assert _cursor(panel) == 9
+    assert _cursor(panel) == 7
     _press(panel, "c-i")
     shown = _shown(panel)
     header = shown.index('▶ ▸ hubot · 2026-12-11 14:20 · "Imported"')
@@ -158,7 +160,7 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     assert any(line.startswith("▶ ▸ hubot") for line in _shown(panel))
     _press(panel, "q")
     assert workspace.editing_index is None
-    assert _shown(panel) == ["[ ▸ Comments (2) ]  hubot, Tester"]
+    assert _shown(panel)[-1] == "▶ ▸ Comments (2)  hubot, Tester"
 
 
 def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch):
@@ -230,13 +232,16 @@ def test_leaf_workspace_header_and_subtasks(tmp_path):
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     workspace = controller._focus_view(taskui.load_menu_items(buf)[-1])
-    session = menu.InlineMenuSession(workspace)
     assert "Subtasks: 0" in workspace.summary
-    fields = workspace.container.children[1].content
-    assert not fields.children[-1].filter()
+    title, credit = workspace.container.children[1:3]
+    panel = workspace.focus_targets[-1]
     for index in (None, len(workspace.focus_targets) - 1):
         workspace.editing_index = index
-        assert ("class:field.label", "Reported by alex · 2026-12-11 14:20\n") in session._render_header()
+        assert _shown(title.children[0])[0].endswith("Title: ")
+        assert title.children[1] is workspace.focus_targets[4].window
+        assert credit.filter()
+        assert _shown(credit.content) == ["  Reported by alex · 2026-12-11 14:20"]
+        assert not any("Subtasks" in line for line in _shown(panel))
     assert path.read_text() == source
 
 
@@ -269,6 +274,8 @@ def test_comments_cursor_scrolls_at_window_edges(tmp_path):
                                   "", True, None)
         return panel.vertical_scroll
 
+    assert draw() == 1
+    _press(panel, "home")
     assert draw() == 0
     for row in range(1, 5):
         _press(panel, "down")
@@ -280,13 +287,13 @@ def test_comments_cursor_scrolls_at_window_edges(tmp_path):
     assert draw() == 1
     _press(panel, "pagedown")
     assert _cursor(panel) == 8
-    _press(panel, "up")
-    assert _shown(panel)[7].startswith("▶ ▾ Comments")
-    _press(panel, " ")
-    assert _shown(panel)[7].startswith("▶ ▸ Comments")
+    for _ in range(3):
+        _press(panel, "up")
+    assert _shown(panel)[5].startswith("▶ ▾ Comments")
+    _press(panel, "-")
     for _ in range(6):
         _press(panel, "down")
-    assert _shown(panel)[13].startswith("▶ ▸ sam")
+    assert _shown(panel)[11].startswith("▶ ▸ sam")
     _press(panel, " ")
     shown = _shown(panel)
     assert any(line.startswith("▶ ▾ sam") for line in shown)
@@ -295,4 +302,42 @@ def test_comments_cursor_scrolls_at_window_edges(tmp_path):
     assert draw() == len(shown) - 5
     _press(panel, "home")
     assert draw() == 0
+    assert path.read_text() == source
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_workspace_drafts_and_folds_survive_space_toggle(tmp_path):
+    # Opening and closing Comments keeps both drafts, the heading row and reply folds.
+    path = tmp_path / "tasks.org"
+    source = text(comments.add_comment(SOURCE, "t0001", "Reply", "alex", WHEN))
+    path.write_text(source)
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, path), buf, include_done=True,
+    )
+    workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
+    controller.session = menu.InlineMenuSession(workspace)
+    title, body = workspace.focus_targets[4:6]
+    title.text = "Draft title"
+    body.text = "Draft description\nSecond line"
+    workspace.focused_index = len(workspace.focus_targets) - 1
+    panel = workspace.focus_target()
+    heading = _cursor(panel)
+    before = _shown(panel)[:heading]
+    assert before[:2] == ["  Draft description", "  Second line"]
+    _press(panel, " ")
+    assert _cursor(panel) == heading
+    assert _shown(panel)[:heading] == before
+    _press(panel, "n")
+    _press(panel, " ")
+    _press(panel, "q")
+    assert workspace.focus_target() is panel
+    assert _cursor(panel) == heading
+    _press(panel, " ")
+    assert any(line.startswith("  ▸ alex") for line in _shown(panel))
+    _press(panel, " ")
+    assert workspace.editing_index is None
+    assert _shown(panel)[:heading] == before
+    assert title.text == "Draft title"
+    assert workspace.is_dirty()
     assert path.read_text() == source

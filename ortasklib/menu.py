@@ -208,7 +208,7 @@ class WorkspaceView:
     title: str = ""
     title_right: str = ""
     summary: str = ""
-    header_detail: str = ""
+    navigation_targets: dict[int, Any] = field(default_factory=dict)
     instruction: str = "Tab fields · Ctrl-S save · Esc back · C-g help"
     editing_instruction: str | Callable[[], str] = (
         "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
@@ -242,6 +242,12 @@ class WorkspaceView:
     prepare_exit: Callable[[], ExitActionResult] | None = None
     mark_exit_saved: Callable[[], None] | None = None
     discard_exit: Callable[[], None] | None = None
+
+    def focus_target(self) -> Any:
+        """A field may share a display window until its editor opens."""
+        if self.editing_index is None and self.focused_index in self.navigation_targets:
+            return self.navigation_targets[self.focused_index]
+        return self.focus_targets[self.focused_index]
 
     def clamp_focus(self) -> None:
         if not self.focus_targets:
@@ -321,6 +327,7 @@ SELECT_STYLE = (
             "help.heading": "bold",
             "help.key": "ansicyan bold",
             "field.label": "ansicyan bold",
+            "task.credit": "ansibrightblue bold",
             "field.editing": "bg:#005f5f fg:#ffffff bold",
             "choice.focused": "bg:#00afaf fg:#000000 bold",
             "input.prompt": "ansicyan bold",
@@ -860,6 +867,7 @@ class InlineMenuSession:
             view = self.current_view
             assert isinstance(view, WorkspaceView)
             view.editing_index = None
+            self._focus_current_view()
             self._replace_message(None)
             self.application.invalidate()
 
@@ -932,6 +940,7 @@ class InlineMenuSession:
             view = self.current_view
             assert isinstance(view, WorkspaceView)
             view.editing_index = None
+            self._focus_current_view()
             self._replace_message(None)
             self.application.invalidate()
 
@@ -1060,7 +1069,7 @@ class InlineMenuSession:
         if isinstance(initial_view, (TextInputView, MultilineInputView)):
             focused_element = self._input_area(initial_view)
         elif isinstance(initial_view, WorkspaceView):
-            focused_element = initial_view.focus_targets[initial_view.focused_index]
+            focused_element = initial_view.focus_target()
         elif initial_view.filter_rows is not None:
             self._load_filter(initial_view)
             focused_element = self.filter_area
@@ -1348,8 +1357,7 @@ class InlineMenuSession:
             fragments.append(("class:title", view.title))
             fragments.append(("class:summary", " " * gap + right + "\n"))
         fragments.append(("class:summary", summary + "\n"))
-        detail = view.header_detail if isinstance(view, WorkspaceView) else ""
-        fragments.append(("class:field.label", detail + "\n"))
+        fragments.append(("", "\n"))
         return FormattedText(fragments)
 
     def _right_gap(self, left: str, right: str) -> int | None:
@@ -1493,7 +1501,7 @@ class InlineMenuSession:
             self.application.layout.focus(target)
         elif isinstance(view, WorkspaceView):
             view.clamp_focus()
-            self.application.layout.focus(view.focus_targets[view.focused_index])
+            self.application.layout.focus(view.focus_target())
         else:
             self.application.layout.focus(self._input_area(view))
 

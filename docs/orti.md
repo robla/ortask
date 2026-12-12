@@ -33,8 +33,8 @@ one final bounded frame with a factual outcome (`No changes to tasks.org`,
 
 From the task list, `Enter` opens a task's workspace for editing its state,
 priority, title, and body, with child screens for dependencies and
-properties. Its last field, Comments, opens the whole task, including an
-imported GitHub issue's discussion, as one scrolling document.
+properties. Comments unfold beneath the description and subtasks in the
+same scrolling document.
 
 By default `orti` starts on open (`TODO`) tasks, matching `ortask.py list`.
 Passing `list --all` or `list --done` seeds the initial visibility filter.
@@ -113,23 +113,25 @@ Selecting a task opens an inline editor over the buffered Org file:
 ```text
 Edit t0001.2                                        File: ~/project/tasks.org
 Tags: promo · Subtasks: 2 · Line: 18
-Reported by alex · 2026-12-10 09:15
- State [TODO]  Priority [B]  [ Deps ready ]  [ Properties (3) ]
-Title
-Publish the announcement
-Body
-https://example.com/publish
 
-Subtasks
-▶ TODO    t0001.2.1 Record the published URL
+ State [TODO]  Priority [B]  [ Deps ready ]  [ Properties (3) ]
+▶ Title: Publish the announcement
+  Reported by alex · 2026-12-10 09:15
+  https://example.com/publish
+
+  Subtasks
+  TODO    t0001.2.1 Record the published URL
   DONE    t0001.2.2 Check the announcement
-[ ▸ Comments (2) ]  hubot, octocat
+
+  ▸ Comments (2)  hubot, octocat
 
 ↑↓←→ fields · Enter edit/open · e editor · Ctrl-S save · C-g help · Esc back
 ```
 
-The header keeps the reporter, filing time and GitHub issue visible when
-available, including while reading Comments. The summary shows tags, any leading planning line (`DEADLINE:`, `SCHEDULED:`,
+The title stays above the document. When available, the reporter, filing
+time and GitHub issue appear directly below the title in the same bold blue
+as the comment headers. The summary shows tags, any leading planning line
+(`DEADLINE:`, `SCHEDULED:`,
 `CLOSED:`) read-only, total descendant subtask count, and 1-based heading line.
 With no subtasks, only the summary count appears.
 
@@ -142,8 +144,7 @@ fields never mutates text accidentally:
 
     - `Enter` on `Deps` or `Properties` opens that child screen.
     - `Enter` on `State`, `Priority`, `Title`, `Body`, or `Subtasks` enters
-      that control; on `Comments` it opens the task as one scrolling
-      document (see [Comments](#comments)).
+      that control. On [Comments](#comments), `Space` or `Enter` unfolds replies.
     - `e` opens `$VISUAL` or `$EDITOR` at the task heading, or at the
       `:PROPERTIES:` drawer / planning line when `[ Properties (N) ]` is
       focused. If workspace drafts are dirty, `orti` first offers `Save`,
@@ -182,22 +183,21 @@ intact).
 
 ### Comments
 
-`[ ▸ Comments (N) ]`, the workspace's last field, names who has commented.
-`Enter` opens the whole task as one scrolling document: title, description,
-subtasks, then every comment in order, then local notes. The field rows give
-way to it, `orti` grows up to the full terminal height, and `q` or `Esc` closes it
-again. The description shows the workspace's current draft. Fixed-width `: `
-prefixes are never shown, and `ort show` prints comments with the same
-headers.
+`▸ Comments (N)` lists the authors. Press `Space` or `Enter` to unfold the
+discussion and local notes beneath that heading. The cursor stays on the
+heading. Move down to read replies or up to reread the description. The
+workspace can grow to the terminal height. The description includes draft
+edits and hides Org fixed-width `: ` prefixes. `ort show` uses the same
+comment headers.
 
 ```text
- State [TODO]  Priority [none]  [ Deps none ]  [ Properties (1) ]
-  Quantity delimiter: Asterisk or colon?
-  ──────────────────────────────────────────────────────────────
+ State [TODO]  Priority [none]  [ Deps none ]  [ Properties (3) ]
+  Title: Quantity delimiter: Asterisk or colon?
+  Reported by robla · 2021-06-06 23:42 · electorama/abif#3
   The original description, wrapped to the terminal.
 
   Subtasks
-    TODO    t0003.1 Decide
+  TODO    t0003.1 Decide
 
   ▾ Comments (3)   + expand all · - collapse all
 
@@ -233,11 +233,11 @@ headers.
 | `PgDn` / `PgUp` | Move the cursor one window height minus one line. |
 | `Home` / `End` | Go to the start or end of the document. |
 | `n` / `p` | Select the next or previous comment, scrolling as needed. |
-| `Space`, `Tab`, `Enter` | Toggle the comment under the cursor. On the Comments heading, expand all if any are folded, otherwise collapse all. |
+| `Space`, `Tab`, `Enter` | Toggle the comment under the cursor. On the Comments heading, fold the section and keep individual fold choices. |
 | `+` / `-` | Expand or collapse every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
 | `e` | Open `$VISUAL` or `$EDITOR` at the current comment's heading line (or at the task heading when the cursor is outside a comment). |
-| `q`, `Esc` | Close the document and return to field navigation. |
+| `q`, `Esc` | Fold the discussion and return to field navigation at Comments. |
 
 `C-s` saves as everywhere (see [GLOBAL KEYS](#global-keys)); an added comment
 stays staged until saved.

@@ -9,7 +9,6 @@ editing from ``core``/``tasks``, and the bounded application shell from
 
 from __future__ import annotations
 
-import dataclasses
 import shutil
 import subprocess
 import sys
@@ -32,10 +31,8 @@ try:
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import (
         ConditionalContainer,
-        Dimension,
         FormattedTextControl,
         HSplit,
-        ScrollOffsets,
         VSplit,
         Window,
     )
@@ -45,11 +42,9 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     Condition = None
     FormattedText = None
     KeyBindings = None
-    Dimension = None
     ConditionalContainer = None
     FormattedTextControl = None
     HSplit = None
-    ScrollOffsets = None
     VSplit = None
     Window = None
     TextArea = None
@@ -62,9 +57,8 @@ from .manager import Project, canonical_org_file, friendly_path
 
 
 DETAIL_LINE_LIMIT = 20
-# Rows the Title, Body, and Subtasks fields take in a 20-row session.
-WORKSPACE_FIELD_ROWS = 12
-WORKSPACE_SUBTASK_HEIGHT = 5
+# Document rows left after the header, controls, title and footer.
+WORKSPACE_DOCUMENT_ROWS = 13
 DEPENDENCY_NOTES = dependencies.DEPENDENCY_NOTES
 DEPENDENCY_HELP_NOTES = [
     ("[blocked]", "Waits for an unfinished prerequisite"),
@@ -725,58 +719,22 @@ def _descendant_subtasks(buf: OrgBuffer, item: MenuItem) -> list[MenuItem]:
     ]
 
 
-def _workspace_subtask_fragments(
-    parent: core.TodoItem,
-    subtasks: list[MenuItem],
-    selected_index: int,
-    *,
-    active: bool,
-) -> list[tuple[str, str]]:
-    fragments: list[tuple[str, str]] = []
-    if not subtasks:
-        return [("class:dim", "  (none)\n")]
-    selected_index = min(max(selected_index, 0), len(subtasks) - 1)
-    for index, subtask in enumerate(subtasks):
-        assert subtask.task is not None
-        depth = max(subtask.task.level - parent.level - 1, 0)
-        selected = index == selected_index
-        state_style = (
-            "class:status.todo"
-            if subtask.task.state == "TODO"
-            else (
-                "class:status.done"
-                if subtask.task.state in core.TERMINAL_STATES
-                else "class:status.other"
-            )
+def _workspace_subtask_lines(
+    parent: core.TodoItem, subtasks: list[MenuItem],
+) -> list[conversation.Line]:
+    lines = []
+    for subtask in subtasks:
+        task = subtask.task
+        assert task is not None
+        depth = max(task.level - parent.level - 1, 0)
+        state = "done" if task.state in core.TERMINAL_STATES else (
+            "todo" if task.state == "TODO" else "other"
         )
-        cursor = "▶ " if selected else "  "
-        line = (
-            f"{cursor}{subtask.task.state:<6}  {'  ' * depth}"
-            f"{core.display_id(subtask.task)} {subtask.task.text}\n"
-        )
-        if selected:
-            fragments.append(("[SetCursorPosition]", ""))
-        if selected and active:
-            selected_style = (
-                "class:selected.todo"
-                if subtask.task.state == "TODO"
-                else (
-                    "class:selected.done"
-                    if subtask.task.state == "DONE"
-                    else "class:selected.other"
-                )
-            )
-            fragments.append((selected_style, line))
-            continue
-        fragments.append(("", cursor))
-        fragments.append((state_style, f"{subtask.task.state:<6}"))
-        fragments.append(
-            (
-                "",
-                f"  {'  ' * depth}{core.display_id(subtask.task)} {subtask.task.text}\n",
-            )
-        )
-    return fragments
+        lines.append(conversation.Line(
+            f"{task.state:<8}{'  ' * depth}{core.display_id(task)} {task.text}",
+            f"class:status.{state}",
+        ))
+    return lines
 
 
 class _TrackedRef:
@@ -1968,7 +1926,6 @@ class InteractiveTaskController:
                 FormattedText,
                 FormattedTextControl,
                 HSplit,
-                ScrollOffsets,
                 Window,
                 VSplit,
                 TextArea,
@@ -2013,7 +1970,9 @@ class InteractiveTaskController:
         title_area.window.always_hide_cursor = Condition(
             lambda: not field_is_editing(title_focus_index)
         )
-        title_area.window.style = lambda: field_style(title_focus_index)
+        title_area.window.style = lambda: (
+            "class:field.editing" if field_is_editing(title_focus_index) else ""
+        )
         title_area.buffer.cursor_position = len(title_area.text)
         # An imported description is shown without its fixed-width ": "
         # prefixes, which are Org delimiters for Emacs readers (t0066).
@@ -2131,15 +2090,6 @@ class InteractiveTaskController:
             draft["state"] = baseline["state"]
             draft["priority"] = baseline["priority"]
 
-        def label(text: str):
-            return Window(
-                FormattedTextControl(
-                    FormattedText([("class:field.label", text)])
-                ),
-                height=1,
-                always_hide_cursor=True,
-            )
-
         def compact_choice(
             label_text: str,
             key: str,
@@ -2221,40 +2171,8 @@ class InteractiveTaskController:
                 always_hide_cursor=True,
             )
 
-        def subtask_panel():
-            def render():
-                subtasks = current_subtasks()
-                selected_index = selected_subtask_index(subtasks)
-                active = (
-                    workspace is not None
-                    and workspace.focused_index == subtask_focus_index
-                )
-                return FormattedText(
-                    _workspace_subtask_fragments(
-                        item.task,
-                        subtasks,
-                        selected_index,
-                        active=active,
-                    )
-                )
-
-            return Window(
-                FormattedTextControl(
-                    render,
-                    focusable=bool(descendant_subtasks),
-                    show_cursor=False,
-                ),
-                height=lambda: min(
-                    max(len(current_subtasks()), 1), WORKSPACE_SUBTASK_HEIGHT
-                ),
-                wrap_lines=False,
-                scroll_offsets=ScrollOffsets(top=1, bottom=1),
-                always_hide_cursor=True,
-            )
-
         state_control = compact_choice("State", "state", 0, 15)
         priority_control = compact_choice("Priority", "priority", 1, 18)
-        subtask_control = subtask_panel()
 
         def current_dependencies() -> dependencies.TaskDependencies | None:
             return self._dependencies().get(metadata.heading_line) if task_exists else None
@@ -2291,9 +2209,11 @@ class InteractiveTaskController:
             20,
         )
 
-        # While Comments is open, the whole task reads as one scrolling
-        # document: title, description, subtasks, comments, local notes (t0068).
-        thread: dict = {"folded": set(), "count": 0, "lines": [], "cursor": 0, "heading": None}
+        # One window owns the document and scroll position across folds.
+        thread: dict = {
+            "folded": set(), "count": 0, "lines": [], "cursor": 0,
+            "heading": None, "expanded": False, "children": None,
+        }
 
         def comments_open() -> bool:
             return (
@@ -2317,32 +2237,30 @@ class InteractiveTaskController:
             thread["folded"] = {i for i in thread["folded"] if i < len(notes)}
             thread["count"] = len(notes)
             width = max(shutil.get_terminal_size((80, 24)).columns - 4, 40)
-            head = dataclasses.replace(
-                talk,
-                heading=title_area.text,
-                attribution="",
-                description=body_area.text.splitlines(),
-                comments=[],
-                notes=[],
-            )
-            lines = conversation.render(head, set(), width)
+            lines = conversation.description_lines(body_area.text.splitlines(), width)
+            thread["children"] = None
             if descendant_subtasks:
-                lines.append(conversation.Line("Subtasks", "bold"))
-                lines += [
-                    conversation.Line(
-                        f"  {sub.task.state:<8}{sub.task.ref} {sub.task.text}"
-                    )
-                    for sub in descendant_subtasks
-                    if sub.task is not None
-                ]
+                lines.append(conversation.Line("Subtasks", "class:field.label"))
+                thread["children"] = len(lines)
+                lines.extend(_workspace_subtask_lines(item.task, descendant_subtasks))
                 lines.append(conversation.Line(""))
             thread["heading"] = len(lines)
-            arrow = "▸" if notes and len(thread["folded"]) == len(notes) else "▾"
-            lines.append(conversation.Line(
-                f"{arrow} Comments ({len(notes)})   + expand all · - collapse all", "bold"
-            ))
-            lines.append(conversation.Line(""))
-            lines += conversation.thread(talk, thread["folded"], width)
+            expanded = comments_open()
+            if expanded and not thread["expanded"]:
+                thread["cursor"] = thread["heading"]
+            thread["expanded"] = expanded
+            if expanded:
+                lines.append(conversation.Line(
+                    f"▾ Comments ({len(notes)})   + expand all · - collapse all", "bold"
+                ))
+                lines.append(conversation.Line(""))
+                lines.extend(conversation.thread(talk, thread["folded"], width))
+            else:
+                authors = conversation.folded_summary(notes).split(": ", 1)[-1] if notes else ""
+                lines.append(conversation.Line(
+                    f"▸ Comments ({len(notes)})" + (f"  {authors}" if authors else ""),
+                    "class:field.label",
+                ))
             thread["lines"] = lines
             return lines
 
@@ -2368,37 +2286,30 @@ class InteractiveTaskController:
                     return
 
         def comments_render():
-            talk = task_conversation()
-            notes = talk.comments if talk is not None else []
-            label_text = f"Comments ({len(notes)})"
-            focused = (
-                workspace is not None and workspace.focused_index == comments_focus_index
-            )
-            style = "class:choice.focused" if focused else "class:field.label"
-            if not comments_open():
-                fragments = [("[SetCursorPosition]", ""), (style, f"[ ▸ {label_text} ]")]
-                if notes:
-                    authors = conversation.folded_summary(notes).split(": ", 1)[-1]
-                    fragments.append(("class:dim", f"  {authors}"))
-                return FormattedText(fragments)
             lines = thread_lines()
-            move_cursor(thread["cursor"])
+            focus = workspace.focused_index
+            if comments_open():
+                move_cursor(thread["cursor"])
+                cursor = thread["cursor"]
+            elif focus == comments_focus_index:
+                cursor = thread["heading"]
+            elif focus == subtask_focus_index and descendant_subtasks:
+                cursor = thread["children"] + selected_subtask_index(descendant_subtasks)
+            else:
+                cursor = 0 if focus == body_focus_index else None
             fragments = []
             for index, line in enumerate(lines):
                 if index:
                     fragments.append(("", "\n"))
-                if index == thread["cursor"]:
+                if index == cursor or (cursor is None and index == 0):
                     fragments.append(("[SetCursorPosition]", ""))
-                    fragments.append(("class:selected.other", f"▶ {line.text}"))
-                else:
-                    line_style = "class:dim" if line.style == "dim" else line.style
-                    fragments.append((line_style, f"  {line.text}"))
+                marker = "▶ " if index == cursor else "  "
+                fragments.append(("class:field.label", marker))
+                style = "class:dim" if line.style == "dim" else line.style
+                if line.header:
+                    style = "class:task.credit"
+                fragments.append((style, line.text))
             return FormattedText(fragments)
-
-        def comments_height():
-            if not comments_open():
-                return 1
-            return Dimension(min=3, preferred=max(len(thread_lines()), 1))
 
         def add_thread_comment(session: menu.InlineMenuSession, body: str) -> None:
             author = default_reporter()
@@ -2439,6 +2350,19 @@ class InteractiveTaskController:
                     thread_keys.add(key, filter=Condition(comments_open), eager=True)(handler)
                 return handler
             return register
+
+        comments_focused = Condition(lambda: (
+            workspace is not None and workspace.editing_index is None
+            and workspace.focused_index == comments_focus_index
+        ))
+
+        @thread_keys.add(" ", filter=comments_focused, eager=True)
+        @thread_keys.add("enter", filter=comments_focused, eager=True)
+        def _thread_open(_event) -> None:
+            workspace.editing_index = comments_focus_index
+            thread["expanded"] = False
+            thread_lines()
+            self.session.set_message(None)
 
         @thread_key("q")
         def _thread_close(_event) -> None:
@@ -2484,7 +2408,7 @@ class InteractiveTaskController:
         @thread_key(" ", "c-i", "enter")
         def _thread_fold(_event) -> None:
             if thread["cursor"] == thread["heading"]:
-                fold_all(bool(thread["folded"]))
+                _thread_close(_event)
                 return
             target = current_comment()
             if target is not None:
@@ -2527,7 +2451,6 @@ class InteractiveTaskController:
                 show_cursor=False,
                 key_bindings=thread_keys,
             ),
-            height=comments_height,
             wrap_lines=False,
             always_hide_cursor=True,
         )
@@ -2544,25 +2467,27 @@ class InteractiveTaskController:
             height=1,
         )
 
-        container = HSplit(
-            [
-                compact_controls,
-                ConditionalContainer(
-                    HSplit([
-                        label("Title"),
-                        title_area,
-                        label("Body"),
-                        body_area,
-                        ConditionalContainer(
-                            HSplit([label("Subtasks"), subtask_control]),
-                            filter=Condition(lambda: bool(current_subtasks())),
-                        ),
-                    ]),
-                    filter=~Condition(comments_open),
-                ),
-                comments_control,
-            ]
-        )
+        def title_label():
+            focused = workspace.focused_index == title_focus_index
+            return FormattedText([("class:task.credit", "▶ Title: " if focused else "  Title: ")])
+
+        def credit_line():
+            return FormattedText([("class:task.credit", "  " + credit)])
+
+        editing_body = Condition(lambda: field_is_editing(body_focus_index))
+        container = HSplit([
+            compact_controls,
+            VSplit([
+                Window(FormattedTextControl(title_label), width=9),
+                title_area,
+            ], height=1),
+            ConditionalContainer(
+                Window(FormattedTextControl(credit_line), height=1, wrap_lines=False),
+                filter=Condition(lambda: bool(credit)),
+            ),
+            ConditionalContainer(body_area, filter=editing_body),
+            ConditionalContainer(comments_control, filter=~editing_body),
+        ])
 
         def apply_workspace_edits() -> menu.ExitActionResult:
             nonlocal pending_completion
@@ -2861,13 +2786,13 @@ class InteractiveTaskController:
             signature = original[entry.drawer_span.start:entry.drawer_span.end] if entry.drawer_span else ""
 
             def sync_signature(text: str) -> tuple[keyvalueui.Field, ...]:
-                nonlocal signature, metadata
+                nonlocal signature, metadata, credit
                 latest = locate(text)
                 signature = text[latest.drawer_span.start:latest.drawer_span.end] if latest.drawer_span else ""
                 metadata = tasks.task_metadata(text, task_ref())
                 if workspace is not None:
                     workspace.summary = summary(len(descendant_subtasks))
-                    workspace.header_detail = attribution()
+                    credit = attribution()
                 return tuple(
                     keyvalueui.Field(v.key, v.value, v.source)
                     for v in property_values(latest)
@@ -3297,6 +3222,8 @@ class InteractiveTaskController:
             except (tasks.TaskNotFound, core.AmbiguousTask):
                 return ""
 
+        credit = attribution()
+
         def summary(count: int) -> str:
             parts = [f"Tags: {tags}"]
             if metadata.planning is not None:
@@ -3308,7 +3235,7 @@ class InteractiveTaskController:
             return " · ".join(parts)
 
         def refresh_subtasks(_session: menu.InlineMenuSession | None) -> None:
-            nonlocal descendant_subtasks, metadata, task_exists
+            nonlocal descendant_subtasks, metadata, task_exists, credit
             try:
                 metadata = tasks.task_metadata(self.buf.read(), task_ref())
             except tasks.TaskNotFound:
@@ -3322,7 +3249,7 @@ class InteractiveTaskController:
             selected_subtask_index(descendant_subtasks)
             if workspace is not None:
                 workspace.summary = summary(len(descendant_subtasks))
-                workspace.header_detail = attribution()
+                credit = attribution()
 
         focus_targets = [
             state_control,
@@ -3333,7 +3260,7 @@ class InteractiveTaskController:
             body_area,
         ]
         if subtask_focus_index is not None:
-            focus_targets.append(subtask_control)
+            focus_targets.append(comments_control)
         focus_targets.append(comments_control)
         activate_focus_indices = {dependencies_focus_index, properties_focus_index}
         edit_focus_indices = {
@@ -3349,7 +3276,7 @@ class InteractiveTaskController:
             title=f"Edit {task_ref()}",
             title_right=self._file_context(),
             summary=summary(subtask_count),
-            header_detail=attribution(),
+            navigation_targets={body_focus_index: comments_control},
             instruction=(
                 "↑↓←→ fields · Enter edit/open · e editor · "
                 "Ctrl-S save · C-g help · Esc back"
@@ -3374,7 +3301,7 @@ class InteractiveTaskController:
                 ("Enter (Deps)", "Show prerequisites, dependents, and evaluation problems"),
                 ("Enter (Properties)", "Open the task's properties list"),
                 ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
-                ("Enter (Comments)", "Open the document; q or Esc closes it"),
+                ("Space/Enter (Comments)", "Unfold replies in place; q or Esc folds them"),
                 ("↑↓ PgDn n/p (comments)", "Move cursor; jump to the next or previous comment"),
                 ("Space/Enter/Tab (comments)", "Fold or unfold the comment at the cursor"),
                 ("+/- (comments)", "Unfold or fold every comment"),
@@ -3400,10 +3327,8 @@ class InteractiveTaskController:
             on_list_move=move_subtask_list,
             activate_focus_indices=frozenset(activate_focus_indices),
             on_activate=activate_control,
-            # Rows the open document needs beyond what the hidden fields used.
-            extra_height=lambda: (
-                max(len(thread_lines()) - WORKSPACE_FIELD_ROWS, 0)
-                if comments_open() else 0
+            extra_height=lambda: max(
+                len(thread_lines()) + bool(credit) - WORKSPACE_DOCUMENT_ROWS, 0
             ),
             on_external=workspace_external,
             exit_owner=self,

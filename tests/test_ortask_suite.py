@@ -8339,13 +8339,8 @@ def test_task_workspace_subtasks_follow_org_tree_without_truncation(
     parent = taskui.load_menu_items(buf)[0]
 
     descendants = taskui._descendant_subtasks(buf, parent)
-    fragments = taskui._workspace_subtask_fragments(
-        parent.task,
-        descendants,
-        5,
-        active=True,
-    )
-    rendered = "".join(text for _style, text in fragments)
+    lines = taskui._workspace_subtask_lines(parent.task, descendants)
+    rendered = "\n".join(line.text for line in lines)
 
     assert [child.task.id for child in descendants] == [
         "t9001",
@@ -8360,16 +8355,13 @@ def test_task_workspace_subtasks_follow_org_tree_without_truncation(
     assert "t9006 Fifth child" in rendered
     assert "more subtask" not in rendered
     assert "t9998" not in rendered
-    assert ("[SetCursorPosition]", "") in fragments
-    assert any(
-        style == "class:selected.todo" and "t9006 Fifth child" in text
-        for style, text in fragments
-    )
+    assert lines[1].style == "class:status.done"
+    assert lines[5].style == "class:status.todo"
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
 def test_task_workspace_subtask_viewport_scrolls_to_selection(tmp_path: Path) -> None:
-    # Selecting an off-screen descendant should scroll the five-row viewport.
+    # The shared document keeps the selected descendant visible.
     from prompt_toolkit.application import create_app_session
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
@@ -8404,9 +8396,11 @@ def test_task_workspace_subtask_viewport_scrolls_to_selection(tmp_path: Path) ->
             pin.send_text("\x1b")
             menu.InlineMenuSession(view).run()
 
-    assert viewport.render_info.window_height == taskui.WORKSPACE_SUBTASK_HEIGHT
-    assert viewport.vertical_scroll <= 5
-    assert 5 < viewport.vertical_scroll + taskui.WORKSPACE_SUBTASK_HEIGHT
+    assert viewport is view.focus_targets[-1]
+    rows = "".join(text for _, text in viewport.content.text()).splitlines()
+    selected = rows.index("▶ TODO    t0001.6 Child six")
+    assert viewport.vertical_scroll <= selected
+    assert selected < viewport.vertical_scroll + viewport.render_info.window_height
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")

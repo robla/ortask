@@ -128,14 +128,19 @@ def _wrap(lines: list[str], width: int, indent: str) -> list[str]:
     return out
 
 
+def description_lines(description: list[str], width: int) -> list[Line]:
+    """Wrapped draft prose and the gap before the next section."""
+    lines = _wrap(description or ["(no description)"], width, "")
+    return [Line(text) for text in lines] + [Line("")]
+
+
 def render(conversation: Conversation, folded: set[int], width: int = 80) -> list[Line]:
     """The view as display lines; ``folded`` holds indices of folded comments."""
     lines = [Line(conversation.heading, "bold")]
     if conversation.attribution:
         lines.append(Line(conversation.attribution, "dim"))
     lines.append(Line("─" * min(width, 72), "dim"))
-    lines += [Line(text) for text in _wrap(conversation.description or ["(no description)"], width, "")]
-    lines.append(Line(""))
+    lines += description_lines(conversation.description, width)
     return lines + thread(conversation, folded, width)
 
 
