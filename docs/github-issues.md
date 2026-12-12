@@ -292,6 +292,89 @@ Explicit publication, posting comments, and optional metadata and graph
 interoperability remain follow-up scope. The latter includes sub-issues,
 dependency mapping, and GitHub Projects fields.
 
+## Plan for `t0060.3`: single-issue pull and push
+
+**Recommendation (Claude, 2026-12-11):** not yet approved; the decisions at the
+end are open.
+
+**Commands.** `ort pull ID` and `ort push ID` are new verbs, each in its own
+module, registered alphabetically in the parser, help, and completion. Both
+accept a task ID or `lLINE` and `--dry-run`, which prints the plan and writes
+nothing. The task's `GH_ISSUE` names the issue, and only that issue is read or
+written. A task without `GH_ISSUE` is an error; publishing a new issue
+(`push --new`) is out of scope.
+
+**Fields in v1.**
+
+| Field | Pull | Push |
+|---|---|---|
+| Title | yes | yes |
+| State | yes | yes |
+| Description (fixed-width block) | yes | no, until it round-trips safely |
+| Comments | appends new ones by `SOURCE_ID`; reports remote edits | no |
+
+- Title: strip import's tag-protection character so it never reaches GitHub.
+- State: `TODO` ↔ open, `DONE` ↔ closed as completed, `MOOT` ↔ closed as not
+  planned. A remote `duplicate` maps to `MOOT`.
+
+**Merge base.** Today's base is one content-addressed import snapshot named in
+the file's `#+ORTASK_IMPORT_BASE:` header. Per-issue sync keeps one file per
+issue instead, at `$XDG_STATE_HOME/ortask/ext/gh/<owner>/<repo>/issues/<N>.json`,
+seeded from the import snapshot on an issue's first sync. Pull and push rewrite
+only that issue's file; the Org header does not change.
+
+**`ort pull ID`.**
+
+1. Fetch the one issue, and its comments when it has any.
+2. Compare each field across base, local, and remote: unchanged or changed
+   identically → nothing; remote only → apply locally; local only → leave for
+   push; both, differently → conflict.
+3. Compute the whole plan before writing. On any conflict, print each field's
+   base, local, and remote values and write nothing, neither the task file nor
+   the base.
+4. Otherwise apply with the existing helpers (`change_text`, `change_state`, a
+   description-block replacement, `comment_block`) inside the task's own lines,
+   then update that issue's base.
+
+**`ort push ID`.**
+
+1. Fetch the issue live. If any synced field changed on GitHub since the base,
+   refuse and tell the user to pull first.
+2. `PATCH` only the title and state that changed locally, then store GitHub's
+   response as the new base.
+3. GitHub has no conditional writes for issues, so a narrow race remains
+   between the check and the `PATCH`; the command reference says so.
+
+**Authentication.** Pull works unauthenticated, like import. Push needs
+credentials; see decision 1.
+
+**Code.** `upstream_github.py` gains `fetch_issue`, `fetch_issue_comments`, and
+`update_issue`. A new `ortasklib/githubsync.py` holds the base store, field
+extraction from the task, and the merge plan. The command modules only print
+and set exit codes.
+
+**Tests,** using the existing fake HTTP layer:
+
+- each plan case: remote only, local only, identical, conflict
+- a conflict leaves the file and the base untouched
+- push refuses when GitHub changed since the base
+- push sends only changed fields
+- the state mappings, and tag-protected titles round-tripping
+- new comments are appended once; `--dry-run` writes nothing
+
+**Docs.** `pull` and `push` sections in `docs/ortask.md`; status here.
+
+**Open decisions:**
+
+1. **Push authentication** (open question 7). Recommendation (Claude):
+   `GH_TOKEN` or `GITHUB_TOKEN` from the environment, falling back to
+   `gh auth token` when the `gh` CLI is installed. No new runtime dependency.
+2. **Conflict resolution** (open question 6). Recommendation (Claude): refuse
+   with a field-by-field report, and add `--ours`/`--theirs` so a conflict can
+   be resolved without hand-editing the file.
+3. **What pull reads.** Recommendation (Claude): pull updates the description
+   and appends new comments; push sends only title and state.
+
 ## Open questions
 
 *(Conventions: RobLa and assisting models may add `Recommendation (<Name>): ...`
