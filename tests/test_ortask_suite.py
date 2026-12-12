@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 import textwrap
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -874,14 +874,15 @@ def test_archive_rejects_unknown_explicit_id() -> None:
         )
 
 
-def test_add_records_created_and_reporter() -> None:
-    # t0062: a reporter adds a drawer with an inactive CREATED timestamp.
+def test_add_records_created_and_reporter(pacific) -> None:
+    # t0062: a reporter adds a drawer with an inactive CREATED timestamp,
+    # in local time with its offset beside it.
     lines, _ = tasks.add_task(
         "* Tasks\n** TODO t0001 Parent\n* Notes\n",
         "New",
         "t0001",
         reporter="RobLa",
-        created=datetime(2026, 12, 11, 14, 3),
+        created=datetime(2026, 12, 11, 22, 3, tzinfo=timezone.utc),
     )
     assert lines == [
         "* Tasks",
@@ -889,6 +890,7 @@ def test_add_records_created_and_reporter() -> None:
         "*** TODO t0001.1 New",
         ":PROPERTIES:",
         ":CREATED: [2026-12-11 Fri 14:03]",
+        ":CREATED_TZ: -0800",
         ":REPORTER: RobLa",
         ":END:",
         "* Notes",
@@ -2012,7 +2014,8 @@ def test_cli_add_creates_tasks_org_when_no_task_file_exists(tmp_path: Path) -> N
         ":PROPERTIES:",
     ]
     assert lines[4].startswith(":CREATED: [")
-    assert lines[5:] == [":REPORTER: Tester", ":END:"]
+    assert lines[5].startswith(":CREATED_TZ: ")
+    assert lines[6:] == [":REPORTER: Tester", ":END:"]
 
 
 #: What init writes: the recommended keyword declaration, then * Tasks (t0023).

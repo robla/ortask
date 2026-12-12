@@ -73,11 +73,14 @@ The new task gets a drawer recording when it was made and who reported it
 ** TODO t0070 Research storage formats
 :PROPERTIES:
 :CREATED: [2026-12-11 Fri 14:03]
+:CREATED_TZ: -0800
 :REPORTER: RobLa
 :END:
 ```
 
 `CREATED` is an inactive timestamp, as Org's own `org-expiry` writes it.
+Org timestamps have no time zone, so `CREATED_TZ` records the UTC offset in
+effect when it was written.
 `REPORTER` is who the task is for on the requesting side; edit it like any
 property. It comes from `[user] name` in `ortask.ini`, else `git config
 user.name`, else the login name. Tasks without these properties stay valid.
@@ -165,6 +168,7 @@ Description.
 :PROPERTIES:
 :AUTHOR: RobLa
 :CREATED: [2026-12-11 Fri 14:20]
+:CREATED_TZ: -0800
 :END:
 Reproduced on the second machine
 ```
@@ -226,7 +230,13 @@ pass `--assignee LOGIN` to filter by assignee. Pull requests are skipped.
 
 The command shows the issue-to-task mapping and preserves issue numbers where
 the local ID is available. It stores GitHub links in the task properties and
-descriptions as literal text. The API access is read-only and requires no
+descriptions as literal text. The issue's author and creation time become the
+task's `REPORTER`, `CREATED`, and `CREATED_TZ`, converted to local time
+(`t0060.5`). Issue comments become native comments (see `comment`) under the
+task's `Comments` heading, with their text literal and two more properties:
+`SOURCE_ID`, the GitHub comment ID, and `GH_URL`. Comments are read in one
+repository-wide listing, and only when some selected issue has comments;
+`--dry-run` does not read them. A deleted GitHub account appears as `ghost`. The API access is read-only and requires no
 `gh` installation for public repositories. See
 [GitHub issue sync](github-issues.md#initial-import) for snapshot storage.
 

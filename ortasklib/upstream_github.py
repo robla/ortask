@@ -24,6 +24,19 @@ class Issue:
     state: str
     state_reason: str | None
     body: str
+    author: str | None = None
+    created_at: str | None = None
+    comments: int = 0
+
+
+@dataclass(frozen=True)
+class Comment:
+    id: int
+    issue_number: int
+    author: str
+    created_at: str
+    url: str
+    body: str
 
 
 def repository_name(source: str) -> str:
@@ -50,14 +63,33 @@ def fetch_issues(
         filters["labels"] = ",".join(labels)
     if assignee:
         filters["assignee"] = assignee
-    endpoint = f"https://api.github.com/repos/{repository}/issues"
-    url = f"{endpoint}?{urlencode(filters)}"
-    seen: set[str] = set()
     issues: dict[int, Issue] = {}
+    for row in _rows(repository, "issues", filters):
+        if "pull_request" in row:
+            continue
+        issue = _parse_issue(row)
+        issues[issue.number] = issue
+    return sorted(issues.values(), key=lambda issue: issue.number)
+
+
+def fetch_comments(repository: str) -> list[Comment]:
+    """Read every issue comment in the repository, oldest first, in few requests."""
+    comments = [
+        _parse_comment(row)
+        for row in _rows(repository, "issues/comments", {"per_page": "100"})
+    ]
+    return sorted(comments, key=lambda comment: (comment.created_at, comment.id))
+
+
+def _rows(repository: str, path: str, filters: dict[str, str]):
+    """Yield each object from every page of one repository listing."""
+    url = f"https://api.github.com/repos/{repository}/{path}?{urlencode(filters)}"
+    what = "comment" if path.endswith("comments") else "issue"
+    seen: set[str] = set()
     try:
         while url:
             if url in seen:
-                raise GitHubError("GitHub returned a repeated issue page")
+                raise GitHubError(f"GitHub returned a repeated {what} page")
             seen.add(url)
             request = Request(url, headers={
                 "Accept": "application/vnd.github+json",
@@ -67,28 +99,31 @@ def fetch_issues(
                 page = json.load(response)
                 link = response.headers.get("Link", "")
             if not isinstance(page, list):
-                raise GitHubError("GitHub returned an invalid issue page")
+                raise GitHubError(f"GitHub returned an invalid {what} page")
             for row in page:
                 if not isinstance(row, dict):
-                    raise GitHubError("GitHub returned an invalid issue")
-                if "pull_request" in row:
-                    continue
-                issue = _parse_issue(row)
-                issues[issue.number] = issue
+                    raise GitHubError(f"GitHub returned an invalid {what}")
+                yield row
             next_page = re.search(r'<([^>]+)>;\s*rel="next"', link)
             url = next_page[1] if next_page else ""
-            # GitHub can use /repositories/<id>/issues in pagination links.
+            # GitHub can use /repositories/<id>/... in pagination links.
             if url and not re.fullmatch(
-                r"https://api\.github\.com/(?:repos/[\w.-]+/[\w.-]+|repositories/\d+)/issues\?[^#]+",
+                r"https://api\.github\.com/(?:repos/[\w.-]+/[\w.-]+|repositories/\d+)/"
+                + re.escape(path) + r"\?[^#]+",
                 url,
             ):
-                raise GitHubError("GitHub returned an invalid next issue page")
+                raise GitHubError(f"GitHub returned an invalid next {what} page")
     except HTTPError as exc:
         detail = " (public repository required)" if exc.code == 404 else ""
         raise GitHubError(f"GitHub returned HTTP {exc.code} for {repository}{detail}") from exc
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise GitHubError(f"could not read issues for {repository}: {exc}") from exc
-    return sorted(issues.values(), key=lambda issue: issue.number)
+        raise GitHubError(f"could not read {what}s for {repository}: {exc}") from exc
+
+
+def _login(row: dict) -> str:
+    user = row.get("user")
+    login = user.get("login") if isinstance(user, dict) else None
+    return login if isinstance(login, str) and login else "ghost"
 
 
 def _parse_issue(row: dict) -> Issue:
@@ -101,4 +136,21 @@ def _parse_issue(row: dict) -> Issue:
         or (body is not None and not isinstance(body, str))
     ):
         raise GitHubError("GitHub returned an invalid issue")
-    return Issue(number, title, state, reason, body or "")
+    created, count = row.get("created_at"), row.get("comments", 0)
+    if (created is not None and not isinstance(created, str)) or type(count) is not int:
+        raise GitHubError("GitHub returned an invalid issue")
+    author = _login(row) if "user" in row else None
+    return Issue(number, title, state, reason, body or "", author, created, count)
+
+
+def _parse_comment(row: dict) -> Comment:
+    ident, created, url, body = row.get("id"), row.get("created_at"), row.get("html_url"), row.get("body")
+    issue_url = row.get("issue_url")
+    number = re.search(r"/issues/(\d+)$", issue_url) if isinstance(issue_url, str) else None
+    if (
+        type(ident) is not int or number is None
+        or not isinstance(created, str) or not isinstance(url, str)
+        or (body is not None and not isinstance(body, str))
+    ):
+        raise GitHubError("GitHub returned an invalid comment")
+    return Comment(ident, int(number[1]), _login(row), created, url, body or "")

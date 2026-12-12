@@ -242,6 +242,18 @@ def next_subtask_id(
 # Line-level edits
 # ---------------------------------------------------------------------------
 
+def created_properties(created: datetime | None = None) -> list[tuple[str, str]]:
+    """``CREATED`` as a local Org timestamp, and its UTC offset as ``CREATED_TZ``.
+
+    Org timestamps have no zone, so the offset in effect is kept beside it.
+    """
+    local = (created or datetime.now()).astimezone()
+    return [
+        ("CREATED", local.strftime("[%Y-%m-%d %a %H:%M]")),
+        ("CREATED_TZ", local.strftime("%z")),
+    ]
+
+
 def add_task(
     text: str,
     title: str,
@@ -255,7 +267,8 @@ def add_task(
     """Insert a new task and return ``(new_lines, new_id)``.
 
     With ``reporter``, the task gets a drawer recording ``CREATED`` (an
-    inactive timestamp, ``created`` or now) and ``REPORTER``.
+    inactive local timestamp, ``created`` or now), ``CREATED_TZ``, and
+    ``REPORTER``.
 
     A top-level task gets the next ``tNNNN`` ID and is appended to the
     ``* Tasks`` subtree. A subtask is inserted after its parent's existing
@@ -300,8 +313,12 @@ def add_task(
     heading = "*" * new_level + f" TODO {new_id} {title}"
     block = [heading]
     if reporter:
-        stamp = (created or datetime.now().astimezone()).strftime("[%Y-%m-%d %a %H:%M]")
-        block += [":PROPERTIES:", f":CREATED: {stamp}", f":REPORTER: {reporter}", ":END:"]
+        block += [
+            ":PROPERTIES:",
+            *(f":{name}: {value}" for name, value in created_properties(created)),
+            f":REPORTER: {reporter}",
+            ":END:",
+        ]
     lines[insert_at:insert_at] = block
     return lines, new_id
 

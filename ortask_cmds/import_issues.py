@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+from datetime import datetime
 from hashlib import sha256
 import json
 import os
@@ -13,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 
-from ortasklib import core, tasks, upstream_github
+from ortasklib import comments as native_comments, core, tasks, upstream_github
 from ortasklib.taskcreation import archive_path
 
 
@@ -98,8 +99,22 @@ def _task_state(issue: upstream_github.Issue) -> str:
     return "DONE"
 
 
+def _when(stamp: str) -> datetime:
+    """GitHub's UTC time, as the local time ``CREATED`` records."""
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def _literal(text: str) -> list[str]:
+    # Fixed-width lines keep Markdown headings and drawers literal in Org.
+    return [f": {line}" for line in text.splitlines()]
+
+
 def _render(
-    repository: str, issues: list[upstream_github.Issue], ids: dict[int, str], snapshot: str,
+    repository: str,
+    issues: list[upstream_github.Issue],
+    ids: dict[int, str],
+    snapshot: str,
+    comments: list[upstream_github.Comment] = (),
 ) -> str:
     lines = [tasks.RECOMMENDED_DECLARATION, f"#+ORTASK_IMPORT_BASE: {snapshot}", "", "* Tasks"]
     for issue in sorted(issues, key=lambda issue: ids[issue.number]):
@@ -108,12 +123,29 @@ def _render(
             ":PROPERTIES:",
             f":GH_ISSUE: {repository}#{issue.number}",
             f":GH_URL: https://github.com/{repository}/issues/{issue.number}",
-            ":END:",
         ))
-        # Fixed-width lines keep Markdown headings and drawers literal in Org.
+        if issue.created_at:
+            lines.extend(
+                f":{name}: {value}"
+                for name, value in tasks.created_properties(_when(issue.created_at))
+            )
+        if issue.author:
+            lines.append(f":REPORTER: {issue.author}")
+        lines.append(":END:")
         if issue.body:
             lines.append("")
-            lines.extend(f": {line}" for line in issue.body.splitlines())
+            lines.extend(_literal(issue.body))
+        notes = [comment for comment in comments if comment.issue_number == issue.number]
+        if notes:
+            lines.append(f"*** {native_comments.COMMENTS_TITLE}")
+        for comment in notes:
+            lines.extend(native_comments.comment_block(
+                4,
+                comment.author,
+                _when(comment.created_at),
+                _literal(comment.body),
+                (("SOURCE_ID", str(comment.id)), ("GH_URL", comment.url)),
+            ))
         lines.append("")
     return core.lines_to_text(lines)
 
@@ -155,6 +187,10 @@ def run_import(args: argparse.Namespace) -> int:
             repository, state=args.state, labels=args.label, assignee=args.assignee,
         )
         ids = _allocate_ids(issues, archived)
+        comments = (
+            [c for c in upstream_github.fetch_comments(repository) if c.issue_number in ids]
+            if any(issue.comments for issue in issues) and not args.dry_run else []
+        )
         print(f"{repository} → {path} ({len(issues)} issues)")
         for issue in issues:
             print(f"  #{issue.number} → {ids[issue.number]}  {_task_title(issue)}")
@@ -167,13 +203,14 @@ def run_import(args: argparse.Namespace) -> int:
             "repository": repository,
             "scope": {"state": args.state, "labels": args.label, "assignee": args.assignee},
             "issues": [dict(asdict(issue), task_id=ids[issue.number]) for issue in issues],
+            "comments": [asdict(comment) for comment in comments],
         }, indent=2) + "\n"
         digest = sha256(snapshot.encode()).hexdigest()
         state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
         snapshot_dir = state_home / "ortask" / "imports"
         snapshot_dir.mkdir(parents=True, exist_ok=True)
         core.atomic_write(snapshot_dir / f"{digest}.json", snapshot)
-        _write_new_file(path, _render(repository, issues, ids, digest))
+        _write_new_file(path, _render(repository, issues, ids, digest, comments))
     except (OSError, ValueError) as exc:
         print(f"import: {exc}", file=sys.stderr)
         return 1

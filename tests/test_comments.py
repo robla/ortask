@@ -1,7 +1,7 @@
 """Task comments (t0063)."""
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -9,7 +9,13 @@ from ortask_cmds import comment
 from ortasklib import comments, manager, menu, taskui
 
 SOURCE = "* Tasks\n** TODO t0001 Parent\nDesc\n*** TODO t0001.1 Child\n** TODO t0002 Next\n"
-WHEN = datetime(2026, 12, 11, 14, 20)
+PST = timezone(timedelta(hours=-8))
+WHEN = datetime(2026, 12, 11, 22, 20, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _pacific(pacific):
+    pass
 
 
 def text(lines):
@@ -27,6 +33,7 @@ def test_first_comment_creates_section_before_subtasks():
         ":PROPERTIES:",
         ":AUTHOR: RobLa",
         ":CREATED: [2026-12-11 Fri 14:20]",
+        ":CREATED_TZ: -0800",
         ":END:",
         "Looks good",
         "*** TODO t0001.1 Child",

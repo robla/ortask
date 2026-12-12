@@ -1,7 +1,8 @@
 """Task comments (t0063): child headings under a task's ``Comments`` heading.
 
 A comment is a heading one level below ``Comments``; its drawer holds
-``AUTHOR`` and ``CREATED``, and its text is the heading's body.
+``AUTHOR``, ``CREATED``, and ``CREATED_TZ`` (plus ``SOURCE_ID`` and ``GH_URL``
+when imported), and its text is the heading's body.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from datetime import datetime
 import orglib
 
 from .core import ORG_HEADING_RE, subtree_end
-from .tasks import ensure_task_id, resolve_task
+from .tasks import created_properties, ensure_task_id, resolve_task
 
 COMMENTS_TITLE = "Comments"
 _PROPERTY_RE = re.compile(r"^\s*:(?P<name>[^:\s]+):\s*(?P<value>.*?)\s*$")
@@ -43,6 +44,25 @@ def _comments_heading(lines: list[str], line_num: int, level: int) -> int | None
         ):
             return index
     return None
+
+
+def comment_block(
+    level: int,
+    author: str,
+    created: datetime | None,
+    body_lines: list[str],
+    extra: tuple[tuple[str, str], ...] = (),
+) -> list[str]:
+    """One comment heading at ``level`` with its drawer and text."""
+    properties = [("AUTHOR", author), *created_properties(created), *extra]
+    stamp = properties[1][1]
+    return [
+        "*" * level + f" {author} {stamp}",
+        ":PROPERTIES:",
+        *(f":{name}: {value}" for name, value in properties),
+        ":END:",
+        *body_lines,
+    ]
 
 
 def task_comments(text: str, task_id: str) -> list[Comment]:
@@ -102,16 +122,8 @@ def add_comment(
     item = resolve_task(items, task_id)
     lines = text.splitlines()
     ensure_task_id(lines, items, item)
-    stamp = (created or datetime.now().astimezone()).strftime("[%Y-%m-%d %a %H:%M]")
     level = item.level
-    block = [
-        "*" * (level + 2) + f" {author} {stamp}",
-        ":PROPERTIES:",
-        f":AUTHOR: {author}",
-        f":CREATED: {stamp}",
-        ":END:",
-        *body_lines,
-    ]
+    block = comment_block(level + 2, author, created, body_lines)
     section = _comments_heading(lines, item.line_num, level)
     if section is None:
         # Before the task's first child heading, so subtasks keep their place.
