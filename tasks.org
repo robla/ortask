@@ -1154,3 +1154,9 @@ and author when folded, and local notes. Show the reporter in the workspace
 summary, move =[ Comments (N) ]= to the top row, remove the external-editor
 button, and never show fixed-width =: = prefixes in =orti=. Share the
 renderer with =ort show=. See =docs/interactive.md=, "Comments in the Task UI".
+** TODO t0067 Unfold comments as an accordion at the bottom of orti's task workspace
+Move =[ Comments (N) ]= back to the bottom of the task workspace, and make it
+unfold the comment thread in place below Subtasks (an accordion) instead of
+opening a separate screen. Keep folding, the folded author summary, and
+=a=/=e= from t0066. =orti= may grow up to the full terminal height when the
+thread is unfolded. See =docs/orti.md=, "Task Workspace" and "Comments".

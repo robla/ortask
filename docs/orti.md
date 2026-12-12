@@ -31,6 +31,11 @@ warnings replace the footer hint for about two seconds; controlled exits retain
 one final bounded frame with a factual outcome (`No changes to tasks.org`,
 `Saved changes to tasks.org`, or `Discarded changes to tasks.org`).
 
+From the task list, `Enter` opens a task's workspace for editing its state,
+priority, title, and body, with child screens for dependencies, properties,
+and comments; the Comments screen reads the whole task top to bottom,
+including an imported GitHub issue's discussion.
+
 By default `orti` starts on open (`TODO`) tasks, matching `ortask.py list`.
 Passing `list --all` or `list --done` seeds the initial visibility filter.
 Edits stay in an in-memory file buffer mirrored to a `#<file>#` crash-recovery
@@ -77,9 +82,9 @@ ID displays its transient 1-based line selector (`l42`) until its first edit
 assigns a `tb-` timestamp ID; clashing duplicate IDs display as `t0060!l42`
 (see [identifiers](identifiers.md)). Open tasks with explicit Org Edna
 `:BLOCKER:` dependencies show a dim `[blocked]` or `[?]` (unevaluated) suffix
-after the title; ready tasks and terminal tasks show no suffix (**Working
-default (Claude):** finished work cannot be waiting on anything). Open subtasks
-and `ORDERED` siblings do not add a suffix.
+after the title. Ready tasks and finished tasks show no suffix: finished work
+cannot be waiting on anything. Open subtasks and `ORDERED` siblings do not add
+a suffix.
 
 The footer always displays the active visibility and sort state as compact
 `key:value` tokens (for example `C-t:TODO · s:file` or `C-t:DONE+ · s:prio↓`).
@@ -198,8 +203,7 @@ The issue description, wrapped to the terminal.
   Check file-descriptor cleanup first.
 ```
 
-- **Initial folding (Working default (Claude)):** threads of up to five
-  comments open fully expanded; longer threads fold older comments and leave
+- **Initial folding:** threads of up to five comments open fully expanded; longer threads fold older comments and leave
   the newest three expanded.
 - Folded comments retain a one-line preview. When every comment is folded, a
   summary line reports total and per-author counts (for example
@@ -217,6 +221,10 @@ The issue description, wrapped to the terminal.
 | `+` / `-` | Unfold every comment or fold every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
 | `e` | Open `$VISUAL` or `$EDITOR` at the focused comment's heading line (or at the task heading outside a comment). |
+| `Esc`, `b`, `q` | Return to the Task Workspace. |
+
+`C-s`, `C-/`, and `C-r` work here as everywhere (see
+[GLOBAL KEYS](#global-keys)); an added comment stays staged until saved.
 
 ### Dependencies and Roadmap
 
@@ -238,8 +246,8 @@ row), preserving the originating workspace's drafts on return.
 - Press `d` on a prerequisite or dependent row to stage its removal.
 - If a linked prerequisite lacks an Org `:ID:` property, `orti` generates a
   readable `<prefix>-<task-id>` `:ID:` in the same buffer transaction without
-  rewriting existing `:ID:` values (**Working default (Codex):** a prerequisite
-  without an Org `:ID:` must have a unique task ID before it can be linked).
+  rewriting existing `:ID:` values. A prerequisite without an Org `:ID:` must
+  have a unique task ID before it can be linked.
 
 #### Goal Roadmap
 
@@ -391,6 +399,31 @@ available, plain text otherwise):
 :   Optional user configuration. `[user] name` sets the default `REPORTER` and
     comment `AUTHOR` (falling back to `git config user.name`, then login name);
     `[log] enabled` enables event logging; see [config](config.md).
+
+## FUTURE WORK
+
+Planned changes to `orti`, in the order they are likely to land. Task IDs are
+in [tasks.org](../tasks.org); [roadmap](roadmap.md) covers the whole suite.
+
+1. **Comments at the bottom of the workspace** (`t0067`). `[ Comments (N) ]`
+   returns to the bottom and unfolds the thread in place, as an accordion,
+   instead of opening a separate screen. An unfolded thread may grow `orti`
+   to the full terminal height, so this pairs with the next item.
+2. **Adaptive and full-screen viewport** (`t0018`). Short views shrink to
+   their content, tall ones may use the whole terminal, and a full-screen mode
+   is available. The 20-row inline region above becomes the default rather
+   than the only size.
+3. **Terminal safety** (`t0009.6.2`). Restore the terminal after signals,
+   exceptions, and terminal failures, leaving the buffer recoverable from
+   `#<file>#`.
+4. **Workspace completeness** (`t0016.4`, `t0016.5`, `t0016.6`). A
+   hierarchical subtask list, tag editing, and terminal and performance
+   coverage for the workspace.
+5. **Triage at scale** (`t0039`, `t0013`). Finish shared sort and filter
+   across `orti` and `ptui`, and measure responsiveness on large task files.
+6. **GitHub round trip from `orti`** (`t0064`, `t0065`). Once `ort push --new`
+   and comment posting exist, expose them where comments are read, so a reply
+   typed in `orti` can reach the issue.
 
 ## SEE ALSO
 
