@@ -76,8 +76,8 @@ def _press(control, key):
     binding.handler(SimpleNamespace(key_sequence=[SimpleNamespace(key=key)]))
 
 
-def _top(control):
-    """The document line the window scrolls to (its cursor line)."""
+def _cursor(control):
+    """The displayed row marked for the window cursor."""
     text = ""
     for style, fragment in control.content.text():
         if style == "[SetCursorPosition]":
@@ -117,25 +117,24 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     workspace.focused_index = workspace.editing_index = index  # Enter
     shown = _shown(panel)
     # t0068: one document; title, description, subtasks, then the thread.
-    assert shown[:3] == ["  Parent", "  " + "─" * 72, "  Desc line"]
+    assert shown[:3] == ["▶ Parent", "  " + "─" * 72, "  Desc line"]
     assert shown[4:6] == ["  Subtasks", "    TODO    t0001.1 Child"]
     assert shown[7] == "  ▾ Comments (1)   + expand all · - collapse all"
-    assert shown[9:11] == ["▶ ▾ hubot · 2026-12-11 14:20", "    Imported"]
+    assert shown[9:11] == ["  ▾ hubot · 2026-12-11 14:20", "    Imported"]
     assert not any(": " == line[2:4] for line in shown)
-    assert _top(panel) == 0
+    assert _cursor(panel) == 0
 
-    page = 10  # before the first render, a page is ten rows
     _press(panel, "n")
-    assert _top(panel) == min(9, len(shown) - page)  # clamped to the last page
+    assert _cursor(panel) == 9
     _press(panel, "c-i")
     shown = _shown(panel)
     header = shown.index('▶ ▸ hubot · 2026-12-11 14:20 · "Imported"')
     assert shown[header - 2].startswith("  ── 1 comment: hubot")
-    assert _top(panel) == min(header, len(shown) - page)  # reading position kept
+    assert _cursor(panel) == header
     _press(panel, "+")
     assert "    Imported" in _shown(panel)
     _press(panel, "home")
-    assert _top(panel) == 0
+    assert _cursor(panel) == 0
 
     _press(panel, "a")
     session.current_view.on_accept(session, "From orti")
@@ -143,7 +142,7 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     shown = _shown(panel)
     added = next(i for i, line in enumerate(shown) if "▾ Tester · " in line)
     assert shown[added].endswith("(local, not posted)")
-    assert _top(panel) <= added < _top(panel) + page  # the new comment is in view
+    assert _cursor(panel) == added
     assert path.read_text() == source
 
     # A folded thread fits on one page. Select and reopen only the second reply.
@@ -238,4 +237,62 @@ def test_leaf_workspace_header_and_subtasks(tmp_path):
     for index in (None, len(workspace.focus_targets) - 1):
         workspace.editing_index = index
         assert ("class:field.label", "Reported by alex · 2026-12-11 14:20\n") in session._render_header()
+    assert path.read_text() == source
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_comments_cursor_scrolls_at_window_edges(tmp_path):
+    # Arrows move within a fixed viewport and Space can reopen just one reply.
+    from prompt_toolkit.application.current import set_app
+    from prompt_toolkit.layout.mouse_handlers import MouseHandlers
+    from prompt_toolkit.layout.screen import Screen, WritePosition
+
+    path = tmp_path / "tasks.org"
+    source = SOURCE
+    for author in ("alex", "sam"):
+        source = text(comments.add_comment(source, "t0001", "Reply", author, WHEN))
+    path.write_text(source)
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, path), buf, include_done=True,
+    )
+    workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
+    workspace.focused_index = workspace.editing_index = len(workspace.focus_targets) - 1
+    panel = workspace.focus_targets[-1]
+
+    app = menu.InlineMenuSession(workspace).application
+
+    def draw():
+        with set_app(app):
+            app.render_counter += 1
+            panel.write_to_screen(Screen(), MouseHandlers(), WritePosition(0, 0, 103, 5),
+                                  "", True, None)
+        return panel.vertical_scroll
+
+    assert draw() == 0
+    for row in range(1, 5):
+        _press(panel, "down")
+        assert draw() == 0
+        assert _cursor(panel) == row
+    _press(panel, "down")
+    assert draw() == 1
+    _press(panel, "up")
+    assert draw() == 1
+    _press(panel, "pagedown")
+    assert _cursor(panel) == 8
+    _press(panel, "up")
+    assert _shown(panel)[7].startswith("▶ ▾ Comments")
+    _press(panel, " ")
+    assert _shown(panel)[7].startswith("▶ ▸ Comments")
+    for _ in range(6):
+        _press(panel, "down")
+    assert _shown(panel)[13].startswith("▶ ▸ sam")
+    _press(panel, " ")
+    shown = _shown(panel)
+    assert any(line.startswith("▶ ▾ sam") for line in shown)
+    assert any(line.startswith("  ▸ alex") for line in shown)
+    _press(panel, "end")
+    assert draw() == len(shown) - 5
+    _press(panel, "home")
+    assert draw() == 0
     assert path.read_text() == source

@@ -211,14 +211,15 @@ headers.
 
   ── Local notes ──────────────────────────────────────────────
     Check file-descriptor cleanup first.
-↑↓ PgDn · n/p · Tab fold · +/- all · a add · e edit · q/Esc close
+↑↓ PgDn · n/p · Space fold · +/- all · a add · e edit · q/Esc close
 ```
 
 - Every comment starts expanded. Folds last for the session, and folding or
   adding a comment keeps it in view.
-- `▶` marks the current comment. After scrolling, this is the comment at
-  the top or the first header in view. To read selected replies, press
-  `-`, choose a header with `n` or `p`, then press `Tab` to expand it.
+- `▶` marks the cursor line. The document scrolls when the cursor reaches
+  the window edge. To read selected replies, press `-`, move to a folded
+  header with the arrow keys and press `Space`. The `n` and `p` shortcuts
+  jump directly between headers.
 - Folded comments retain a one-line preview. When every comment is folded, a
   summary line reports total and per-author counts (for example
   `── 3 comments: hubot, octocat (2) (+ to unfold all)`).
@@ -228,14 +229,14 @@ headers.
 
 | Key | Action |
 |---|---|
-| `Up` / `Down`, `j` / `k` | Scroll one line. |
-| `Space`, `PgDn` / `PgUp` | Scroll one page, keeping a line of overlap. |
+| `Up` / `Down`, `j` / `k` | Move the cursor one displayed line. |
+| `PgDn` / `PgUp` | Move the cursor one window height minus one line. |
 | `Home` / `End` | Go to the start or end of the document. |
 | `n` / `p` | Select the next or previous comment, scrolling as needed. |
-| `Tab`, `Enter` | Fold or unfold the current comment. |
+| `Space`, `Tab`, `Enter` | Toggle the comment under the cursor. On the Comments heading, expand all if any are folded, otherwise collapse all. |
 | `+` / `-` | Expand or collapse every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
-| `e` | Open `$VISUAL` or `$EDITOR` at the current comment's heading line (or at the task heading when no comment is in view). |
+| `e` | Open `$VISUAL` or `$EDITOR` at the current comment's heading line (or at the task heading when the cursor is outside a comment). |
 | `q`, `Esc` | Close the document and return to field navigation. |
 
 `C-s` saves as everywhere (see [GLOBAL KEYS](#global-keys)); an added comment

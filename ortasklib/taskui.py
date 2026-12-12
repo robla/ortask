@@ -2293,7 +2293,7 @@ class InteractiveTaskController:
 
         # While Comments is open, the whole task reads as one scrolling
         # document: title, description, subtasks, comments, local notes (t0068).
-        thread: dict = {"folded": set(), "count": 0, "lines": [], "top": 0, "selected": None}
+        thread: dict = {"folded": set(), "count": 0, "lines": [], "cursor": 0, "heading": None}
 
         def comments_open() -> bool:
             return (
@@ -2336,8 +2336,10 @@ class InteractiveTaskController:
                     if sub.task is not None
                 ]
                 lines.append(conversation.Line(""))
+            thread["heading"] = len(lines)
+            arrow = "▸" if notes and len(thread["folded"]) == len(notes) else "▾"
             lines.append(conversation.Line(
-                f"▾ Comments ({len(notes)})   + expand all · - collapse all", "bold"
+                f"{arrow} Comments ({len(notes)})   + expand all · - collapse all", "bold"
             ))
             lines.append(conversation.Line(""))
             lines += conversation.thread(talk, thread["folded"], width)
@@ -2348,30 +2350,21 @@ class InteractiveTaskController:
             info = comments_control.render_info if comments_control is not None else None
             return info.window_height if info is not None else 10
 
-        def scroll_to(top: int) -> None:
-            last = max(len(thread["lines"]) - page_rows(), 0)
-            thread["top"] = max(0, min(top, last))
+        def move_cursor(row: int) -> None:
+            # The Window scrolls only when the cursor leaves its visible rows.
+            thread["cursor"] = max(0, min(row, len(thread["lines"]) - 1))
 
         def current_comment() -> int | None:
-            """An explicit selection takes precedence while its header is visible."""
             lines = thread["lines"]
-            top = thread["top"]
-            visible = lines[top:top + page_rows()]
-            for line in visible:
-                if line.header and line.comment == thread["selected"]:
-                    return line.comment
-            if top < len(lines) and lines[top].comment is not None:
-                return lines[top].comment
-            for line in visible:
-                if line.header:
-                    return line.comment
-            return None
+            if not lines:
+                return None
+            line = lines[thread["cursor"]]
+            return line.comment if line.text else None
 
         def show_comment(target: int) -> None:
             for index, line in enumerate(thread_lines()):
                 if line.header and line.comment == target:
-                    thread["selected"] = target
-                    scroll_to(index)
+                    move_cursor(index)
                     return
 
         def comments_render():
@@ -2389,16 +2382,13 @@ class InteractiveTaskController:
                     fragments.append(("class:dim", f"  {authors}"))
                 return FormattedText(fragments)
             lines = thread_lines()
-            scroll_to(thread["top"])
-            current = current_comment()
+            move_cursor(thread["cursor"])
             fragments = []
             for index, line in enumerate(lines):
                 if index:
                     fragments.append(("", "\n"))
-                if index == thread["top"]:
-                    # The window scrolls to keep this visible, at the top.
+                if index == thread["cursor"]:
                     fragments.append(("[SetCursorPosition]", ""))
-                if line.header and line.comment == current:
                     fragments.append(("class:selected.other", f"▶ {line.text}"))
                 else:
                     line_style = "class:dim" if line.style == "dim" else line.style
@@ -2409,12 +2399,6 @@ class InteractiveTaskController:
             if not comments_open():
                 return 1
             return Dimension(min=3, preferred=max(len(thread_lines()), 1))
-
-        def thread_comment() -> int | None:
-            return current_comment()
-
-        def focus_thread_comment(target: int) -> None:
-            show_comment(target)
 
         def add_thread_comment(session: menu.InlineMenuSession, body: str) -> None:
             author = default_reporter()
@@ -2429,14 +2413,14 @@ class InteractiveTaskController:
             self.buf.apply(lines, description=f"Comment on {task_ref()}")
             session.pop_view()
             thread_lines()
-            focus_thread_comment(thread["count"] - 1)
+            show_comment(thread["count"] - 1)
             session.set_message("Added comment (unsaved) · Ctrl-S save · C-/ undo")
 
         def edit_thread_comment(session: menu.InlineMenuSession) -> None:
             if is_dirty():
                 session.push_view(editor_warning_view())
                 return
-            target = thread_comment()
+            target = current_comment()
 
             def line_of(_metadata: tasks.TaskMetadata) -> int:
                 notes = comments.task_comments(self.buf.read(), task_ref())
@@ -2461,68 +2445,64 @@ class InteractiveTaskController:
             workspace.editing_index = None
             self.session.set_message(None)
 
-        def scroll_document(top: int) -> None:
-            thread["selected"] = None
-            scroll_to(top)
-
         @thread_key("up", "k")
         def _thread_up(_event) -> None:
-            scroll_document(thread["top"] - 1)
+            move_cursor(thread["cursor"] - 1)
 
         @thread_key("down", "j")
         def _thread_down(_event) -> None:
-            scroll_document(thread["top"] + 1)
+            move_cursor(thread["cursor"] + 1)
 
-        @thread_key(" ", "pagedown")
+        @thread_key("pagedown")
         def _thread_page_down(_event) -> None:
-            scroll_document(thread["top"] + max(page_rows() - 1, 1))
+            move_cursor(thread["cursor"] + max(page_rows() - 1, 1))
 
         @thread_key("pageup")
         def _thread_page_up(_event) -> None:
-            scroll_document(thread["top"] - max(page_rows() - 1, 1))
+            move_cursor(thread["cursor"] - max(page_rows() - 1, 1))
 
         @thread_key("home")
         def _thread_home(_event) -> None:
-            scroll_document(0)
+            move_cursor(0)
 
         @thread_key("end")
         def _thread_end(_event) -> None:
-            scroll_document(len(thread["lines"]))
+            move_cursor(len(thread["lines"]))
 
         @thread_key("n", "p")
         def _thread_jump(event) -> None:
             forward = event.key_sequence[0].key == "n"
-            top = thread["top"]
-            selected = thread["selected"]
-            if selected is not None and selected == current_comment():
-                target = selected + (1 if forward else -1)
-                if 0 <= target < thread["count"]:
-                    show_comment(target)
-                return
+            cursor = thread["cursor"]
             lines = thread["lines"]
-            indices = range(top + 1, len(lines)) if forward else range(top - 1, -1, -1)
-            for index in indices:
+            step = 1 if forward else -1
+            stop = len(lines) if forward else -1
+            for index in range(cursor + step, stop, step):
                 if lines[index].header:
-                    show_comment(lines[index].comment)
+                    move_cursor(index)
                     return
 
-        @thread_key("c-i", "enter")
+        @thread_key(" ", "c-i", "enter")
         def _thread_fold(_event) -> None:
+            if thread["cursor"] == thread["heading"]:
+                fold_all(bool(thread["folded"]))
+                return
             target = current_comment()
             if target is not None:
                 thread["folded"] ^= {target}
                 show_comment(target)
 
-        @thread_key("+", "-")
-        def _thread_fold_all(event) -> None:
+        def fold_all(unfold: bool) -> None:
             target = current_comment()
-            unfold = event.key_sequence[0].key == "+"
             thread["folded"] = set() if unfold else set(range(thread["count"]))
             if target is not None:
                 show_comment(target)
             else:
                 thread_lines()
-                scroll_to(thread["top"])
+                move_cursor(thread["cursor"])
+
+        @thread_key("+", "-")
+        def _thread_fold_all(event) -> None:
+            fold_all(event.key_sequence[0].key == "+")
 
         @thread_key("a")
         def _thread_add(_event) -> None:
@@ -2549,7 +2529,6 @@ class InteractiveTaskController:
             ),
             height=comments_height,
             wrap_lines=False,
-            get_vertical_scroll=lambda _window: thread["top"],
             always_hide_cursor=True,
         )
         compact_controls = VSplit(
@@ -3376,7 +3355,7 @@ class InteractiveTaskController:
                 "Ctrl-S save · C-g help · Esc back"
             ),
             editing_instruction=lambda: (
-                "↑↓ PgDn · n/p · Tab fold · +/- all · "
+                "↑↓ PgDn · n/p · Space fold · +/- all · "
                 "a add · e edit · q/Esc close"
                 if comments_open() else
                 "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
@@ -3396,8 +3375,8 @@ class InteractiveTaskController:
                 ("Enter (Properties)", "Open the task's properties list"),
                 ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
                 ("Enter (Comments)", "Open the document; q or Esc closes it"),
-                ("↑↓ Space n/p (comments)", "Scroll; jump to the next or previous comment"),
-                ("Enter/Tab (comments)", "Fold or unfold the comment at the cursor"),
+                ("↑↓ PgDn n/p (comments)", "Move cursor; jump to the next or previous comment"),
+                ("Space/Enter/Tab (comments)", "Fold or unfold the comment at the cursor"),
                 ("+/- (comments)", "Unfold or fold every comment"),
                 ("a / e (comments)", "Add a comment; open the editor at this one"),
                 ("Ctrl-S", f"Save the entire {self.buf.path.name} file"),
