@@ -111,6 +111,7 @@ class Line:
     style: str = ""
     comment: int | None = None
     header: bool = False
+    local_note: bool = False
 
 
 def _wrap(lines: list[str], width: int, indent: str) -> list[str]:
@@ -163,8 +164,9 @@ def thread(conversation: Conversation, folded: set[int], width: int = 80) -> lis
         lines += [Line(text, comment=index) for text in _wrap(body, width, "  ")]
     if conversation.notes:
         lines.append(Line(""))
-        lines.append(Line("── Local notes " + "─" * max(min(width, 72) - 15, 0), "dim"))
-        lines += [Line(text) for text in _wrap(conversation.notes, width, "  ")]
+        heading = "── Local notes " + "─" * max(min(width, 72) - 15, 0)
+        lines.append(Line(heading, "dim", local_note=True))
+        lines.extend(Line(text, local_note=True) for text in _wrap(conversation.notes, width, "  "))
     return lines
 
 

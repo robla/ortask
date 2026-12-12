@@ -2025,44 +2025,8 @@ class InteractiveTaskController:
             return remove if decision_key(approved) == decision_key(check) else None
 
         descendant_subtasks = _descendant_subtasks(self.buf, item)
-        subtask_focus_index = 6 if descendant_subtasks else None
-        # Comments is the last field; Enter unfolds the thread below it (t0067).
-        comments_focus_index = 7 if descendant_subtasks else 6
-        selected_subtask_id = [
-            descendant_subtasks[0].task.ref
-            if descendant_subtasks and descendant_subtasks[0].task is not None
-            else None
-        ]
-        selected_subtask_fallback = [0]
-
-        def current_subtasks() -> list[MenuItem]:
-            return descendant_subtasks
-
-        def selected_subtask_index(subtasks: list[MenuItem]) -> int:
-            if not subtasks:
-                selected_subtask_id[0] = None
-                selected_subtask_fallback[0] = 0
-                return 0
-            for index, subtask in enumerate(subtasks):
-                if (
-                    subtask.task is not None
-                    and subtask.task.ref == selected_subtask_id[0]
-                ):
-                    selected_subtask_fallback[0] = index
-                    return index
-            index = min(selected_subtask_fallback[0], len(subtasks) - 1)
-            assert subtasks[index].task is not None
-            selected_subtask_id[0] = subtasks[index].task.ref
-            selected_subtask_fallback[0] = index
-            return index
-
-        def set_selected_subtask(subtasks: list[MenuItem], index: int) -> None:
-            if not subtasks:
-                return
-            index = min(max(index, 0), len(subtasks) - 1)
-            assert subtasks[index].task is not None
-            selected_subtask_id[0] = subtasks[index].task.ref
-            selected_subtask_fallback[0] = index
+        first_child = body_focus_index + 1
+        comments_focus_index = first_child + len(descendant_subtasks)
 
         def is_dirty() -> bool:
             return (
@@ -2209,102 +2173,102 @@ class InteractiveTaskController:
             20,
         )
 
-        # One window owns the document and scroll position across folds.
-        thread: dict = {
-            "folded": set(), "count": 0, "lines": [], "cursor": 0,
-            "heading": None, "expanded": False, "children": None,
-        }
-
-        def comments_open() -> bool:
-            return (
-                workspace is not None
-                and workspace.editing_index == comments_focus_index
-            )
-
-        def task_conversation() -> conversation.Conversation | None:
-            try:
-                return conversation.read(self.buf.read(), task_ref())
-            except (tasks.TaskNotFound, core.AmbiguousTask):
-                return None
+        # Each field owns a span of display rows. Only its heading takes focus.
+        expanded = False
+        folded: set[int] = set()
+        comment_count = 0
+        spans: dict[int, tuple[int, int]] = {}
 
         def thread_lines() -> list[conversation.Line]:
-            talk = task_conversation()
-            if talk is None:
-                thread["lines"] = []
+            nonlocal comment_count
+            try:
+                talk = conversation.read(self.buf.read(), task_ref())
+            except (tasks.TaskNotFound, core.AmbiguousTask):
                 return []
             notes = talk.comments
-            # Every comment starts expanded; folds last for the session.
-            thread["folded"] = {i for i in thread["folded"] if i < len(notes)}
-            thread["count"] = len(notes)
+            comment_count = len(notes)
+            folded.intersection_update(range(comment_count))
             width = max(shutil.get_terminal_size((80, 24)).columns - 4, 40)
-            lines = conversation.description_lines(body_area.text.splitlines(), width)
-            thread["children"] = None
+            lines = [conversation.Line("Description:", "class:task.credit")]
+            lines.extend(conversation.description_lines(body_area.text.splitlines(), width))
+            spans.clear()
+            spans[body_focus_index] = (0, len(lines) - 2)
             if descendant_subtasks:
                 lines.append(conversation.Line("Subtasks", "class:field.label"))
-                thread["children"] = len(lines)
-                lines.extend(_workspace_subtask_lines(item.task, descendant_subtasks))
+                for index, line in enumerate(
+                    _workspace_subtask_lines(item.task, descendant_subtasks), first_child
+                ):
+                    spans[index] = (len(lines), len(lines))
+                    lines.append(line)
                 lines.append(conversation.Line(""))
-            thread["heading"] = len(lines)
-            expanded = comments_open()
-            if expanded and not thread["expanded"]:
-                thread["cursor"] = thread["heading"]
-            thread["expanded"] = expanded
+            spans[comments_focus_index] = (len(lines), len(lines))
             if expanded:
                 lines.append(conversation.Line(
-                    f"▾ Comments ({len(notes)})   + expand all · - collapse all", "bold"
+                    f"▾ Comments ({comment_count})   + expand all · - collapse all", "bold"
                 ))
                 lines.append(conversation.Line(""))
-                lines.extend(conversation.thread(talk, thread["folded"], width))
+                for line in conversation.thread(talk, folded, width):
+                    if line.text and (line.local_note or line.comment is not None):
+                        offset = comment_count if line.local_note else line.comment
+                        index = comments_focus_index + 1 + offset
+                        first, _ = spans.get(index, (len(lines), len(lines)))
+                        spans[index] = (first, len(lines))
+                    lines.append(line)
             else:
                 authors = conversation.folded_summary(notes).split(": ", 1)[-1] if notes else ""
                 lines.append(conversation.Line(
-                    f"▸ Comments ({len(notes)})" + (f"  {authors}" if authors else ""),
+                    f"▸ Comments ({comment_count})" + (f"  {authors}" if authors else ""),
                     "class:field.label",
                 ))
-            thread["lines"] = lines
+            last = max(spans)
+            if len(workspace.focus_targets) != last + 1:
+                workspace.focus_targets[first_child:] = [comments_control] * (last - first_child + 1)
+                workspace.focused_index = min(workspace.focused_index, last)
+            workspace.activate_focus_indices = frozenset({
+                dependencies_focus_index, properties_focus_index,
+                *range(first_child, comments_focus_index + 1 + (comment_count if expanded else 0)),
+            })
             return lines
 
-        def page_rows() -> int:
-            info = comments_control.render_info if comments_control is not None else None
-            return info.window_height if info is not None else 10
-
-        def move_cursor(row: int) -> None:
-            # The Window scrolls only when the cursor leaves its visible rows.
-            thread["cursor"] = max(0, min(row, len(thread["lines"]) - 1))
-
         def current_comment() -> int | None:
-            lines = thread["lines"]
-            if not lines:
-                return None
-            line = lines[thread["cursor"]]
-            return line.comment if line.text else None
+            index = workspace.focused_index - comments_focus_index - 1
+            return index if expanded and 0 <= index < comment_count else None
 
-        def show_comment(target: int) -> None:
-            for index, line in enumerate(thread_lines()):
-                if line.header and line.comment == target:
-                    move_cursor(index)
-                    return
+        def page_rows() -> int:
+            info = comments_control.render_info
+            return max(1, info.window_height) if info else 10
+
+        def scroll_field(delta: int) -> bool:
+            """Keep an oversized field selected until its far edge is visible."""
+            span = spans.get(workspace.focused_index)
+            if span is None:
+                return False
+            start, end = span
+            top = comments_control.vertical_scroll
+            limit = end - page_rows() + 1
+            if limit <= start or (top >= limit if delta > 0 else top <= start):
+                return False
+            comments_control.vertical_scroll = min(limit, max(start, top + delta))
+            return True
 
         def comments_render():
             lines = thread_lines()
-            focus = workspace.focused_index
-            if comments_open():
-                move_cursor(thread["cursor"])
-                cursor = thread["cursor"]
-            elif focus == comments_focus_index:
-                cursor = thread["heading"]
-            elif focus == subtask_focus_index and descendant_subtasks:
-                cursor = thread["children"] + selected_subtask_index(descendant_subtasks)
-            else:
-                cursor = 0 if focus == body_focus_index else None
+            start, end = spans.get(workspace.focused_index, (0, 0))
+            # Fit the entire target when possible. For longer prose, keep the
+            # viewport within its bounds without moving the selection marker.
+            bottom = end - page_rows() + 1
+            low, high = sorted((start, bottom))
+            top = min(high, max(low, comments_control.vertical_scroll))
+            comments_control.vertical_scroll = max(0, top)
+            anchor = max(start, top)
             fragments = []
             for index, line in enumerate(lines):
                 if index:
                     fragments.append(("", "\n"))
-                if index == cursor or (cursor is None and index == 0):
+                if index == anchor:
                     fragments.append(("[SetCursorPosition]", ""))
-                marker = "▶ " if index == cursor else "  "
-                fragments.append(("class:field.label", marker))
+                selected = index == start and workspace.focused_index in spans
+                fragments.append(("class:field.label", "▶ " if selected else "  "))
                 style = "class:dim" if line.style == "dim" else line.style
                 if line.header:
                     style = "class:task.credit"
@@ -2324,7 +2288,7 @@ class InteractiveTaskController:
             self.buf.apply(lines, description=f"Comment on {task_ref()}")
             session.pop_view()
             thread_lines()
-            show_comment(thread["count"] - 1)
+            workspace.focused_index = comments_focus_index + comment_count
             session.set_message("Added comment (unsaved) · Ctrl-S save · C-/ undo")
 
         def edit_thread_comment(session: menu.InlineMenuSession) -> None:
@@ -2341,96 +2305,77 @@ class InteractiveTaskController:
 
             launch_editor_at(session, line_of)
 
-        comments_control: Window | None = None
         thread_keys = KeyBindings()
 
-        def thread_key(*keys: str):
-            def register(handler):
-                for key in keys:
-                    thread_keys.add(key, filter=Condition(comments_open), eager=True)(handler)
-                return handler
-            return register
+        def discussion_target() -> bool:
+            return (
+                workspace.editing_index is None
+                and comments_focus_index <= workspace.focused_index <= comments_focus_index + comment_count
+            )
 
-        comments_focused = Condition(lambda: (
-            workspace is not None and workspace.editing_index is None
-            and workspace.focused_index == comments_focus_index
-        ))
+        discussion = Condition(discussion_target)
+        navigation = Condition(lambda: workspace.editing_index is None)
 
-        @thread_keys.add(" ", filter=comments_focused, eager=True)
-        @thread_keys.add("enter", filter=comments_focused, eager=True)
-        def _thread_open(_event) -> None:
-            workspace.editing_index = comments_focus_index
-            thread["expanded"] = False
-            thread_lines()
-            self.session.set_message(None)
-
-        @thread_key("q")
-        def _thread_close(_event) -> None:
-            workspace.editing_index = None
-            self.session.set_message(None)
-
-        @thread_key("up", "k")
-        def _thread_up(_event) -> None:
-            move_cursor(thread["cursor"] - 1)
-
-        @thread_key("down", "j")
-        def _thread_down(_event) -> None:
-            move_cursor(thread["cursor"] + 1)
-
-        @thread_key("pagedown")
-        def _thread_page_down(_event) -> None:
-            move_cursor(thread["cursor"] + max(page_rows() - 1, 1))
-
-        @thread_key("pageup")
-        def _thread_page_up(_event) -> None:
-            move_cursor(thread["cursor"] - max(page_rows() - 1, 1))
-
-        @thread_key("home")
-        def _thread_home(_event) -> None:
-            move_cursor(0)
-
-        @thread_key("end")
-        def _thread_end(_event) -> None:
-            move_cursor(len(thread["lines"]))
-
-        @thread_key("n", "p")
-        def _thread_jump(event) -> None:
-            forward = event.key_sequence[0].key == "n"
-            cursor = thread["cursor"]
-            lines = thread["lines"]
-            step = 1 if forward else -1
-            stop = len(lines) if forward else -1
-            for index in range(cursor + step, stop, step):
-                if lines[index].header:
-                    move_cursor(index)
-                    return
-
-        @thread_key(" ", "c-i", "enter")
-        def _thread_fold(_event) -> None:
-            if thread["cursor"] == thread["heading"]:
-                _thread_close(_event)
-                return
+        def toggle_comments() -> None:
+            nonlocal expanded
             target = current_comment()
-            if target is not None:
-                thread["folded"] ^= {target}
-                show_comment(target)
-
-        def fold_all(unfold: bool) -> None:
-            target = current_comment()
-            thread["folded"] = set() if unfold else set(range(thread["count"]))
-            if target is not None:
-                show_comment(target)
+            if target is None:
+                expanded = not expanded
             else:
-                thread_lines()
-                move_cursor(thread["cursor"])
+                folded.symmetric_difference_update({target})
+            thread_lines()
+            if self.session is not None:
+                self.session.set_message(None)
 
-        @thread_key("+", "-")
+        @thread_keys.add(" ", filter=discussion, eager=True)
+        def _thread_fold(_event) -> None:
+            toggle_comments()
+
+        @thread_keys.add("pagedown", filter=navigation, eager=True)
+        @thread_keys.add("pageup", filter=navigation, eager=True)
+        def _page(event) -> None:
+            direction = 1 if event.key_sequence[0].key == "pagedown" else -1
+            step = direction * max(page_rows() - 1, 1)
+            if scroll_field(step):
+                return
+            focus = workspace.focused_index
+            destination = spans[focus][0] + step
+            while focus + direction in spans:
+                focus += direction
+                edge = spans[focus][1 if direction > 0 else 0]
+                if (edge - destination) * direction >= 0:
+                    break
+            workspace.focused_index = focus
+
+        @thread_keys.add("home", filter=navigation, eager=True)
+        @thread_keys.add("end", filter=navigation, eager=True)
+        def _boundary(event) -> None:
+            first = event.key_sequence[0].key == "home"
+            workspace.focused_index = body_focus_index if first else max(spans)
+            comments_control.vertical_scroll = 0 if first else spans[max(spans)][1]
+
+        @thread_keys.add("n", filter=discussion, eager=True)
+        @thread_keys.add("p", filter=discussion, eager=True)
+        def _thread_jump(event) -> None:
+            if expanded:
+                step = 1 if event.key_sequence[0].key == "n" else -1
+                workspace.focused_index = min(comments_focus_index + comment_count,
+                                              max(comments_focus_index, workspace.focused_index + step))
+
+        @thread_keys.add("+", filter=discussion, eager=True)
+        @thread_keys.add("-", filter=discussion, eager=True)
         def _thread_fold_all(event) -> None:
-            fold_all(event.key_sequence[0].key == "+")
+            nonlocal expanded
+            expanded = True
+            folded.clear()
+            if event.key_sequence[0].key == "-":
+                folded.update(range(comment_count))
+            thread_lines()
 
-        @thread_key("a")
+        @thread_keys.add("a", filter=discussion, eager=True)
         def _thread_add(_event) -> None:
-            assert self.session is not None
+            nonlocal expanded
+            expanded = True
             self.session.push_view(menu.MultilineInputView(
                 text="",
                 on_accept=add_thread_comment,
@@ -2438,11 +2383,6 @@ class InteractiveTaskController:
                 accept_help="Add the comment",
                 cancel_help="Cancel without adding a comment",
             ))
-
-        @thread_key("e")
-        def _thread_edit(_event) -> None:
-            assert self.session is not None
-            edit_thread_comment(self.session)
 
         comments_control = Window(
             FormattedTextControl(
@@ -2902,18 +2842,6 @@ class InteractiveTaskController:
 
             session.push_view(self._completion_view(check, choose))
 
-        def move_subtask_list(
-            session: menu.InlineMenuSession,
-            focus_index: int,
-            direction: int,
-        ) -> None:
-            if focus_index != subtask_focus_index:
-                return
-            subtasks = current_subtasks()
-            selected = selected_subtask_index(subtasks)
-            set_selected_subtask(subtasks, selected + direction)
-            session.set_message(None)
-
         def open_properties(
             session: menu.InlineMenuSession,
             key: str | None = None,
@@ -3170,6 +3098,9 @@ class InteractiveTaskController:
             return view
 
         def workspace_external(session: menu.InlineMenuSession) -> None:
+            if current_comment() is not None:
+                edit_thread_comment(session)
+                return
             if workspace is not None and workspace.focused_index == properties_focus_index:
                 try:
                     current = tasks.task_metadata(self.buf.read(), task_ref())
@@ -3202,16 +3133,29 @@ class InteractiveTaskController:
             if focus_index == properties_focus_index:
                 open_properties(session)
                 return
-            if focus_index == subtask_focus_index:
-                subtasks = current_subtasks()
-                if not subtasks:
-                    session.set_transient_message(
-                        f"{task_ref()} has no subtasks to open"
-                    )
-                    return
-                selected = selected_subtask_index(subtasks)
-                session.push_view(self._focus_view(subtasks[selected]))
-                return
+            if first_child <= focus_index < comments_focus_index:
+                session.push_view(self._focus_view(descendant_subtasks[focus_index - first_child]))
+            elif focus_index >= comments_focus_index:
+                toggle_comments()
+
+        def navigation_hint() -> str:
+            focus = workspace.focused_index
+            if focus < first_child:
+                action = (
+                    "Enter change state", "Enter change priority", "Enter dependencies",
+                    "Enter properties", "Enter edit title", "Enter edit description",
+                )[focus]
+            elif focus < comments_focus_index:
+                action = "Enter open subtask"
+            elif focus == comments_focus_index:
+                action = "Space collapse comments" if expanded else "Space expand comments"
+                action += " · a add"
+            elif (target := current_comment()) is not None:
+                verb = "expand" if target in folded else "collapse"
+                action = f"Space {verb} comment {target + 1}/{comment_count} · +/- all · a add"
+            else:
+                action = "Local notes"
+            return f"↑↓/Tab navigate · {action} · Ctrl-S save · Esc back"
 
         tags = item.task.tags or "none"
         subtask_count = len(descendant_subtasks)
@@ -3235,7 +3179,7 @@ class InteractiveTaskController:
             return " · ".join(parts)
 
         def refresh_subtasks(_session: menu.InlineMenuSession | None) -> None:
-            nonlocal descendant_subtasks, metadata, task_exists, credit
+            nonlocal descendant_subtasks, metadata, task_exists, credit, comments_focus_index
             try:
                 metadata = tasks.task_metadata(self.buf.read(), task_ref())
             except tasks.TaskNotFound:
@@ -3246,8 +3190,12 @@ class InteractiveTaskController:
                 self.buf,
                 _refresh_item(self.buf, item),
             )
-            selected_subtask_index(descendant_subtasks)
             if workspace is not None:
+                previous = comments_focus_index
+                comments_focus_index = first_child + len(descendant_subtasks)
+                if workspace.focused_index >= previous:
+                    workspace.focused_index += comments_focus_index - previous
+                thread_lines()
                 workspace.summary = summary(len(descendant_subtasks))
                 credit = attribution()
 
@@ -3259,16 +3207,6 @@ class InteractiveTaskController:
             title_area,
             body_area,
         ]
-        if subtask_focus_index is not None:
-            focus_targets.append(comments_control)
-        focus_targets.append(comments_control)
-        activate_focus_indices = {dependencies_focus_index, properties_focus_index}
-        edit_focus_indices = {
-            0, 1, title_focus_index, body_focus_index, comments_focus_index,
-        }
-        if subtask_focus_index is not None:
-            activate_focus_indices.add(subtask_focus_index)
-            edit_focus_indices.add(subtask_focus_index)
         workspace = menu.WorkspaceView(
             container=container,
             focus_targets=focus_targets,
@@ -3277,40 +3215,31 @@ class InteractiveTaskController:
             title_right=self._file_context(),
             summary=summary(subtask_count),
             navigation_targets={body_focus_index: comments_control},
-            instruction=(
-                "↑↓←→ fields · Enter edit/open · e editor · "
-                "Ctrl-S save · C-g help · Esc back"
-            ),
-            editing_instruction=lambda: (
-                "↑↓ PgDn · n/p · Space fold · +/- all · "
-                "a add · e edit · q/Esc close"
-                if comments_open() else
-                "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
-            ),
+            instruction=navigation_hint,
+            scroll_field=scroll_field,
             help_entries=[
                 ("Arrow keys", "Move among fields and actions"),
-                ("Tab/Shift-Tab", "Move among fields and actions"),
                 ("Enter (field)", "Begin editing the focused field"),
-                ("Typing (editing)", "Edit the title or body"),
+                ("Typing (editing)", "Edit the title or description"),
                 ("Left/Right (editing)", "Change state or priority"),
                 ("Enter (title/choice)", "Finish editing the field"),
-                ("Enter (body)", "Insert a newline"),
-                ("Up/Down (subtasks)", "Move after entering the subtask list"),
-                ("Page Up/Down", "Move five subtasks at a time"),
+                ("Enter (editing description)", "Insert a newline"),
                 ("Enter (subtask)", "Open the highlighted child workspace"),
                 ("Enter (Deps)", "Show prerequisites, dependents, and evaluation problems"),
                 ("Enter (Properties)", "Open the task's properties list"),
                 ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
-                ("Space/Enter (Comments)", "Unfold replies in place; q or Esc folds them"),
-                ("↑↓ PgDn n/p (comments)", "Move cursor; jump to the next or previous comment"),
-                ("Space/Enter/Tab (comments)", "Fold or unfold the comment at the cursor"),
-                ("+/- (comments)", "Unfold or fold every comment"),
-                ("a / e (comments)", "Add a comment; open the editor at this one"),
+                ("Enter (Description)", "Edit the description; Esc finishes"),
+                ("Space/Enter", "Toggle Comments or the selected reply"),
+                ("Up/Down", "Read a long field before moving to the next target"),
+                ("Tab/Shift-Tab", "Skip directly between targets"),
+                ("PgUp/PgDn", "Page through the document"),
+                ("+/- (comments)", "Expand or collapse every reply"),
+                ("a / e (comments)", "Add a local comment; open the external editor"),
                 ("Ctrl-S", f"Save the entire {self.buf.path.name} file"),
                 ("Esc", "Finish editing; from navigation, return"),
                 ("C-g", "Show or close this help"),
             ],
-            edit_focus_indices=frozenset(edit_focus_indices),
+            edit_focus_indices=frozenset({0, 1, title_focus_index, body_focus_index}),
             multiline_edit_focus_indices=frozenset({body_focus_index}),
             focused_index=title_focus_index,
             is_dirty=is_dirty,
@@ -3319,13 +3248,6 @@ class InteractiveTaskController:
             status_text=self._buffer_status,
             choice_focus_indices=frozenset({0, 1}),
             on_choice_change=change_choice,
-            list_focus_indices=(
-                frozenset({subtask_focus_index})
-                if subtask_focus_index is not None
-                else frozenset()
-            ),
-            on_list_move=move_subtask_list,
-            activate_focus_indices=frozenset(activate_focus_indices),
             on_activate=activate_control,
             extra_height=lambda: max(
                 len(thread_lines()) + bool(credit) - WORKSPACE_DOCUMENT_ROWS, 0
@@ -3337,6 +3259,8 @@ class InteractiveTaskController:
             mark_exit_saved=mark_workspace_saved,
             discard_exit=discard_workspace_edits,
         )
+
+        thread_lines()
 
         def clear_saved_message(_buffer) -> None:
             if self.session is not None and is_dirty():

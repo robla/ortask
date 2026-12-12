@@ -209,7 +209,8 @@ class WorkspaceView:
     title_right: str = ""
     summary: str = ""
     navigation_targets: dict[int, Any] = field(default_factory=dict)
-    instruction: str = "Tab fields · Ctrl-S save · Esc back · C-g help"
+    scroll_field: Callable[[int], bool] | None = None
+    instruction: str | Callable[[], str] = "Tab fields · Ctrl-S save · Esc back · C-g help"
     editing_instruction: str | Callable[[], str] = (
         "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
     )
@@ -816,9 +817,12 @@ class InlineMenuSession:
         def cancel_text(_event) -> None:
             self.pop_view()
 
-        def move_workspace_focus(delta: int) -> None:
+        def move_workspace_focus(delta: int, *, scroll: bool = False) -> None:
             view = self.current_view
             assert isinstance(view, WorkspaceView)
+            self._replace_message(None)
+            if scroll and view.scroll_field and view.scroll_field(delta):
+                return
             view.editing_index = None
             view.focused_index = (
                 view.focused_index + delta
@@ -833,7 +837,7 @@ class InlineMenuSession:
         )
         @bindings.add("k", filter=workspace_navigation_active, eager=True)
         def previous_workspace_field(_event) -> None:
-            move_workspace_focus(-1)
+            move_workspace_focus(-1, scroll=True)
 
         @bindings.add("down", filter=workspace_navigation_active, eager=True)
         @bindings.add(
@@ -843,7 +847,7 @@ class InlineMenuSession:
         )
         @bindings.add("j", filter=workspace_navigation_active, eager=True)
         def next_workspace_field_with_arrows(_event) -> None:
-            move_workspace_focus(1)
+            move_workspace_focus(1, scroll=True)
 
         @bindings.add("c-i", filter=workspace_active, eager=True)
         def next_workspace_field(_event) -> None:
@@ -1428,8 +1432,8 @@ class InlineMenuSession:
                 and view.editing_index == view.focused_index
             ):
                 instruction = view.editing_instruction
-                if callable(instruction):
-                    instruction = instruction()
+            if callable(instruction):
+                instruction = instruction()
             if (
                 self.message is None
                 and isinstance(view, WorkspaceView)

@@ -8236,10 +8236,10 @@ def test_task_workspace_exposes_title_body_and_compact_metadata(tmp_path: Path) 
     assert "Subtasks: 1" in view.summary
     assert view.focused_index == 4
     assert view.choice_focus_indices == frozenset({0, 1})
-    assert view.edit_focus_indices == frozenset({0, 1, 4, 5, 6, 7})
+    assert view.edit_focus_indices == frozenset({0, 1, 4, 5})
     assert view.multiline_edit_focus_indices == frozenset({5})
-    assert view.list_focus_indices == frozenset({6})
-    assert view.activate_focus_indices == frozenset({2, 3, 6})
+    assert not view.list_focus_indices
+    assert view.activate_focus_indices == frozenset({2, 3, 6, 7})
     assert view.editing_index is None
     assert view.is_dirty is not None and view.is_dirty() is False
     assert view.status_text is not None and view.status_text() == ""
@@ -8390,14 +8390,7 @@ def test_task_workspace_subtask_viewport_scrolls_to_selection(tmp_path: Path) ->
     controller = taskui.InteractiveTaskController(project, buf, include_done=True)
     view = controller._focus_view(taskui.load_menu_items(buf)[0])
     assert isinstance(view, menu.WorkspaceView)
-    assert view.on_list_move is not None
-
-    class QuietSession:
-        def set_message(self, _message) -> None:
-            pass
-
-    view.on_list_move(QuietSession(), 6, 5)
-    view.focused_index = 6
+    view.focused_index = 11  # sixth child
     viewport = view.focus_targets[6]
     with create_pipe_input() as pin:
         with create_app_session(input=pin, output=DummyOutput()):
@@ -8436,21 +8429,18 @@ def test_task_workspace_opens_selected_subtask_workspace(tmp_path: Path) -> None
 
     session = ImmediateSession()
     assert isinstance(parent_view, menu.WorkspaceView)
-    assert parent_view.on_list_move is not None
     assert parent_view.on_activate is not None
     assert parent_view.is_dirty is not None
     parent_view.editing_index = 4
     type_into(parent_view.focus_targets[4].buffer, " draft")
-    parent_view.focused_index = 6
-    parent_view.editing_index = 6
-
-    parent_view.on_list_move(session, 6, 1)
-    parent_view.on_activate(session, 6)
+    parent_view.focused_index = 7
+    parent_view.editing_index = None
+    parent_view.on_activate(session, 7)
 
     assert len(pushed) == 1
     assert isinstance(pushed[0], menu.WorkspaceView)
     assert pushed[0].title == "Edit t0001.2"
-    assert parent_view.focused_index == 6
+    assert parent_view.focused_index == 7
     assert parent_view.focus_targets[4].text == "Parent draft"
     assert parent_view.is_dirty() is True
 

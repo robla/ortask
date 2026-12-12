@@ -107,7 +107,7 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     assert workspace.focus_targets[5].text == "Desc line"  # Body without ": "
     panel = workspace.focus_targets[-1]
     index = len(workspace.focus_targets) - 1
-    assert index in workspace.edit_focus_indices
+    assert index in workspace.activate_focus_indices
     workspace.focused_index = index
     folded = _shown(panel)
     assert folded[-1] == "▶ ▸ Comments (1)  hubot"
@@ -115,20 +115,21 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
 
     session = menu.InlineMenuSession(workspace)
     controller.session = session
-    workspace.focused_index = workspace.editing_index = index  # Enter
+    workspace.on_activate(session, index)
+    assert workspace.editing_index is None
     shown = _shown(panel)
     # Opening inserts replies below the same heading without moving the cursor.
-    assert shown[:5] == folded[:-1]
-    assert shown[0] == "  Desc line"
-    assert shown[2:4] == ["  Subtasks", "  TODO    t0001.1 Child"]
-    assert shown[5] == "▶ ▾ Comments (1)   + expand all · - collapse all"
-    assert shown[7:9] == ["  ▾ hubot · 2026-12-11 14:20", "    Imported"]
-    assert ("class:task.credit", shown[7].strip()) in panel.content.text()
-    assert _cursor(panel) == 5
+    assert shown[:6] == folded[:-1]
+    assert shown[:2] == ["  Description:", "  Desc line"]
+    assert shown[3:5] == ["  Subtasks", "  TODO    t0001.1 Child"]
+    assert shown[6] == "▶ ▾ Comments (1)   + expand all · - collapse all"
+    assert shown[8:10] == ["  ▾ hubot · 2026-12-11 14:20", "    Imported"]
+    assert ("class:task.credit", shown[8].strip()) in panel.content.text()
+    assert _cursor(panel) == 6
 
     _press(panel, "n")
-    assert _cursor(panel) == 7
-    _press(panel, "c-i")
+    assert _cursor(panel) == 8
+    _press(panel, " ")
     shown = _shown(panel)
     header = shown.index('▶ ▸ hubot · 2026-12-11 14:20 · "Imported"')
     assert shown[header - 2].startswith("  ── 1 comment: hubot")
@@ -138,6 +139,7 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     _press(panel, "home")
     assert _cursor(panel) == 0
 
+    workspace.focused_index = index
     _press(panel, "a")
     session.current_view.on_accept(session, "From orti")
     assert session.current_view is workspace
@@ -149,22 +151,24 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
 
     # A folded thread fits on one page. Select and reopen only the second reply.
     _press(panel, "-")
-    _press(panel, "home")
+    assert len(workspace.focus_targets) == index + 3
+    workspace.focused_index = index
     _press(panel, "n")
     _press(panel, "n")
     assert any(line.startswith("▶ ▸ Tester") for line in _shown(panel))
-    _press(panel, "c-i")
+    _press(panel, " ")
     assert "    From orti" in _shown(panel)
     assert "    Imported" not in _shown(panel)
     _press(panel, "p")
     assert any(line.startswith("▶ ▸ hubot") for line in _shown(panel))
-    _press(panel, "q")
+    _press(panel, "p")
+    _press(panel, " ")
     assert workspace.editing_index is None
     assert _shown(panel)[-1] == "▶ ▸ Comments (2)  hubot, Tester"
 
 
 def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch):
-    # Tab past Body and Subtasks reaches Comments; Enter unfolds, a adds, q folds.
+    # Tab past Body and Subtasks reaches Comments; Enter unfolds, a adds, q returns.
     from prompt_toolkit.application import create_app_session
     from prompt_toolkit.input import create_pipe_input
     from prompt_toolkit.output import DummyOutput
@@ -177,7 +181,7 @@ def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch)
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
-        pin.send_text("\r\t\t\t\r-afrom pipe\x13q\x1b\x18y")
+        pin.send_text("\r\t\t\t\r-afrom pipe\x13q\x18y")
         controller.run()
     notes = comments.task_comments(path.read_text(), "t0001")
     assert [(note.author, note.text) for note in notes] == [
@@ -236,8 +240,10 @@ def test_leaf_workspace_header_and_subtasks(tmp_path):
     assert "Subtasks: 0" in workspace.summary
     title, credit = workspace.container.children[1:3]
     panel = workspace.focus_targets[-1]
-    for index in (None, len(workspace.focus_targets) - 1):
-        workspace.editing_index = index
+    workspace.focused_index = len(workspace.focus_targets) - 1
+    controller.session = menu.InlineMenuSession(workspace)
+    for _ in range(2):
+        _press(panel, " ")
         assert _shown(title.children[0])[0].endswith("Title: ")
         assert title.children[1] is workspace.focus_targets[4].window
         assert credit.filter()
@@ -247,26 +253,29 @@ def test_leaf_workspace_header_and_subtasks(tmp_path):
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_comments_cursor_scrolls_at_window_edges(tmp_path):
-    # Arrows move within a fixed viewport and Space can reopen just one reply.
+def test_oversized_comment_scrolls_without_selecting_prose(tmp_path):
+    # Scroll through one tall reply in either direction before leaving its target.
     from prompt_toolkit.application.current import set_app
     from prompt_toolkit.layout.mouse_handlers import MouseHandlers
     from prompt_toolkit.layout.screen import Screen, WritePosition
 
     path = tmp_path / "tasks.org"
     source = SOURCE
-    for author in ("alex", "sam"):
-        source = text(comments.add_comment(source, "t0001", "Reply", author, WHEN))
+    for author, body in [("alex", "Line\n" * 10), ("sam", "Reply")]:
+        source = text(comments.add_comment(source, "t0001", body, author, WHEN))
     path.write_text(source)
     buf = taskui.OrgBuffer(path)
     controller = taskui.InteractiveTaskController(
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
-    workspace.focused_index = workspace.editing_index = len(workspace.focus_targets) - 1
+    workspace.focused_index = len(workspace.focus_targets) - 1
     panel = workspace.focus_targets[-1]
 
-    app = menu.InlineMenuSession(workspace).application
+    controller.session = menu.InlineMenuSession(workspace)
+    app = controller.session.application
+    _press(panel, " ")
+    _press(panel, "n")
 
     def draw():
         with set_app(app):
@@ -275,32 +284,25 @@ def test_comments_cursor_scrolls_at_window_edges(tmp_path):
                                   "", True, None)
         return panel.vertical_scroll
 
-    assert draw() == 1
-    _press(panel, "home")
-    assert draw() == 0
-    for row in range(1, 5):
-        _press(panel, "down")
-        assert draw() == 0
-        assert _cursor(panel) == row
-    _press(panel, "down")
-    assert draw() == 1
-    _press(panel, "up")
-    assert draw() == 1
+    draw()
+    first = draw()
+    target = workspace.focused_index
+    assert workspace.scroll_field(1)
+    assert draw() == first + 1
     _press(panel, "pagedown")
-    assert _cursor(panel) == 8
-    for _ in range(3):
-        _press(panel, "up")
-    assert _shown(panel)[5].startswith("▶ ▾ Comments")
-    _press(panel, "-")
-    for _ in range(6):
-        _press(panel, "down")
-    assert _shown(panel)[11].startswith("▶ ▸ sam")
+    assert draw() == first + 5
+    assert workspace.focused_index == target
+    assert workspace.scroll_field(1)
+    draw()
+    assert not workspace.scroll_field(1)
+    assert workspace.scroll_field(-1)
+    draw()
+    assert workspace.focused_index == target
     _press(panel, " ")
-    shown = _shown(panel)
-    assert any(line.startswith("▶ ▾ sam") for line in shown)
-    assert any(line.startswith("  ▸ alex") for line in shown)
+    assert any(line.startswith("▶ ▸ alex") for line in _shown(panel))
+    assert not workspace.scroll_field(1)
     _press(panel, "end")
-    assert draw() == len(shown) - 5
+    assert draw() == len(_shown(panel)) - 5
     _press(panel, "home")
     assert draw() == 0
     assert path.read_text() == source
@@ -325,13 +327,14 @@ def test_workspace_drafts_and_folds_survive_space_toggle(tmp_path):
     panel = workspace.focus_target()
     heading = _cursor(panel)
     before = _shown(panel)[:heading]
-    assert before[:2] == ["  Draft description", "  Second line"]
+    assert before[:3] == ["  Description:", "  Draft description", "  Second line"]
     _press(panel, " ")
     assert _cursor(panel) == heading
     assert _shown(panel)[:heading] == before
     _press(panel, "n")
     _press(panel, " ")
-    _press(panel, "q")
+    _press(panel, "p")
+    _press(panel, " ")
     assert workspace.focus_target() is panel
     assert _cursor(panel) == heading
     _press(panel, " ")
@@ -341,4 +344,40 @@ def test_workspace_drafts_and_folds_survive_space_toggle(tmp_path):
     assert _shown(panel)[:heading] == before
     assert title.text == "Draft title"
     assert workspace.is_dirty()
+    assert path.read_text() == source
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_workspace_navigation_through_replies_and_description(tmp_path):
+    # Actual arrow and Tab bindings traverse whole replies and return to an editable description.
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    path = tmp_path / "tasks.org"
+    source = SOURCE
+    for author in ("alex", "sam"):
+        source = text(comments.add_comment(source, "t0001", "One\nTwo", author, WHEN))
+    path.write_text(source)
+    buf = taskui.OrgBuffer(path)
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, path), buf, include_done=True,
+    )
+    view = controller._focus_view(taskui.load_menu_items(buf)[0])
+    with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
+        session = menu.InlineMenuSession(view)
+        controller.session = session
+        visited = []
+
+        def record(_processor):
+            visited.append((view.focused_index, view.editing_index, view.instruction()))
+
+        session.application.key_processor.after_key_press += record
+        pin.send_text("\t\t\t\r\x1b[B\t\x1b[A\x1b[Z\x1b[A\x1b[A\r\x1b\x1b")
+        session.run()
+    assert [i for i, _, _ in visited[:10]] == [5, 6, 7, 7, 8, 9, 8, 7, 6, 5]
+    assert all(editing is None for _, editing, _ in visited[:10])
+    assert "Enter edit description" in visited[0][2]
+    assert "Space collapse comment 1/2" in visited[4][2]
+    assert visited[10][:2] == (5, 5)
     assert path.read_text() == source

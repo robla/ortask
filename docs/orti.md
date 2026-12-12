@@ -117,6 +117,7 @@ Tags: promo · Subtasks: 2 · Line: 18
  State [TODO]  Priority [B]  [ Deps ready ]  [ Properties (3) ]
 ▶ Title: Publish the announcement
   Reported by alex · 2026-12-10 09:15
+  Description:
   https://example.com/publish
 
   Subtasks
@@ -125,7 +126,7 @@ Tags: promo · Subtasks: 2 · Line: 18
 
   ▸ Comments (2)  hubot, octocat
 
-↑↓←→ fields · Enter edit/open · e editor · Ctrl-S save · C-g help · Esc back
+↑↓/Tab navigate · Enter edit title · Ctrl-S save · Esc back
 ```
 
 The title stays above the document. When available, the reporter, filing
@@ -138,13 +139,18 @@ With no subtasks, only the summary count appears.
 The workspace separates **navigation mode** from **edit mode** so moving across
 fields never mutates text accidentally:
 
-- **Navigation mode** (`Title` has initial focus): Arrow keys, `Tab`, and
-  `Shift-Tab` move among `State`, `Priority`, `Deps`, `Properties`, `Title`,
-  `Body`, `Subtasks` (when descendants exist), and `Comments`.
+- **Navigation mode** starts on `Title`. The footer shows the action for the
+  selected field. Use the arrows or `Tab` and `Shift-Tab` to move among
+  controls, the title, the description, each subtask, the Comments heading
+  and each visible reply. A long field scrolls with the arrows until its
+  edge is visible. Tab skips the rest of the field.
 
-    - `Enter` on `Deps` or `Properties` opens that child screen.
-    - `Enter` on `State`, `Priority`, `Title`, `Body`, or `Subtasks` enters
-      that control. On [Comments](#comments), `Space` or `Enter` unfolds replies.
+    - Press `Enter` on `Description:` to edit the prose, then `Esc` to finish.
+      The discussion keeps its fold state.
+    - `Enter` on `State`, `Priority` or `Title` starts editing that field.
+    - `Enter` on `Deps`, `Properties` or a subtask opens its workspace
+      and preserves the parent draft.
+    - `Space` or `Enter` toggles [Comments](#comments) or a selected reply.
     - `e` opens `$VISUAL` or `$EDITOR` at the task heading, or at the
       `:PROPERTIES:` drawer / planning line when `[ Properties (N) ]` is
       focused. If workspace drafts are dirty, `orti` first offers `Save`,
@@ -158,21 +164,17 @@ fields never mutates text accidentally:
       `Enter` or `Esc` finishes.
     - `Title`: single-line text editing without wrapping; `Enter` or `Esc`
       returns to navigation.
-    - `Body`: multi-line prose editing (`Enter` inserts a newline; `Esc`
+    - `Description`: multi-line prose editing (`Enter` inserts a newline; `Esc`
       returns to navigation). Long lines wrap for display only; the Org file
       retains exact typed line breaks. Leading planning lines and healthy
-      `:PROPERTIES:` drawers are excluded from `Body`, and `Body` refuses text
+      `:PROPERTIES:` drawers are excluded from `Description`, and `Description` refuses text
       that would synthesize either. When a body consists solely of a
       fixed-width `: ` block (such as an imported GitHub issue description),
-      `Body` hides the leading `: ` delimiters while viewing and editing and
+      `Description` hides the leading `: ` delimiters while viewing and editing and
       restores them when staged so `ort pull` and `ort push` round-trip.
-    - `Subtasks`: `Up` / `Down` or `j` / `k` move through all descendants in
-      source order (`Page Up` / `Page Down` move five rows); `Enter` opens the
-      highlighted descendant's workspace while preserving the parent's draft
-      fields; `Esc` returns to field navigation.
 
 Unapplied workspace field edits display `TASK EDITED` in the footer. `Ctrl-S`
-validates and applies `State`, `Priority`, `Title`, and `Body` to the buffer,
+validates and applies `State`, `Priority`, `Title`, and `Description` to the buffer,
 atomically writes the entire Org file (including any earlier buffered list or
 child-screen transactions), removes `#<file>#`, resets undo histories, and
 keeps the workspace open at the new clean baseline. Pressing `Esc`, `b`, or `q`
@@ -194,6 +196,7 @@ comment headers.
  State [TODO]  Priority [none]  [ Deps none ]  [ Properties (3) ]
   Title: Quantity delimiter: Asterisk or colon?
   Reported by robla · 2021-06-06 23:42 · electorama/abif#3
+  Description:
   The original description, wrapped to the terminal.
 
   Subtasks
@@ -211,15 +214,15 @@ comment headers.
 
   ── Local notes ──────────────────────────────────────────────
     Check file-descriptor cleanup first.
-↑↓ PgDn · n/p · Space fold · +/- all · a add · e edit · q/Esc close
+↑↓/Tab navigate · Space collapse comment 1/3 · +/- all · a add · Ctrl-S save · Esc back
 ```
 
 - Every comment starts expanded. Folds last for the session, and folding or
   adding a comment keeps it in view.
-- `▶` marks the cursor line. The document scrolls when the cursor reaches
-  the window edge. To read selected replies, press `-`, move to a folded
-  header with the arrow keys and press `Space`. The `n` and `p` shortcuts
-  jump directly between headers.
+- `▶` marks the selected heading. Comment text and blank lines are skipped.
+  Press `-`, select a reply with the arrows, then press `Space` to read it.
+  The footer shows the selected reply number even when its heading scrolls
+  out of view.
 - Folded comments retain a one-line preview. When every comment is folded, a
   summary line reports total and per-author counts (for example
   `── 3 comments: hubot, octocat (2) (+ to unfold all)`).
@@ -229,15 +232,16 @@ comment headers.
 
 | Key | Action |
 |---|---|
-| `Up` / `Down`, `j` / `k` | Move the cursor one displayed line. |
-| `PgDn` / `PgUp` | Move the cursor one window height minus one line. |
-| `Home` / `End` | Go to the start or end of the document. |
+| `Up` / `Down`, `j` / `k` | Select the previous or next field. Scroll within an oversized field first. |
+| `PgDn` / `PgUp` | Page through long text or move to a field about a page away. |
+| `Home` / `End` | Select Description or the final visible target in the document. |
 | `n` / `p` | Select the next or previous comment, scrolling as needed. |
-| `Space`, `Tab`, `Enter` | Toggle the comment under the cursor. On the Comments heading, fold the section and keep individual fold choices. |
+| `Tab`, `Shift-Tab` | Move directly to the next or previous field, even in a long reply. |
+| `Space`, `Enter` | Toggle the selected comment. On the Comments heading, fold the section and keep individual fold choices. |
 | `+` / `-` | Expand or collapse every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
 | `e` | Open `$VISUAL` or `$EDITOR` at the current comment's heading line (or at the task heading when the cursor is outside a comment). |
-| `q`, `Esc` | Fold the discussion and return to field navigation at Comments. |
+| `q`, `Esc` | Leave the task workspace from navigation, with the usual prompt for unsaved edits. |
 
 `C-s` saves as everywhere (see [GLOBAL KEYS](#global-keys)); an added comment
 stays staged until saved.
@@ -306,7 +310,7 @@ leading `:PROPERTIES:` drawer:
 Each change stages immediately as an `OrgBuffer` transaction (`C-/` undoes,
 `C-r` redoes, `Ctrl-S` saves the file, and `Esc` returns to the workspace with
 staged edits intact). If the leading drawer is malformed, the control displays
-`[ Properties ! ]`, raw drawer lines remain visible in `Body`, and activating
+`[ Properties ! ]`, raw drawer lines remain visible in `Description`, and activating
 the control confirms before opening the external editor at the problem line.
 See [properties](properties.md).
 
