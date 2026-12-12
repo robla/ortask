@@ -1,17 +1,18 @@
-"""Pull one linked GitHub issue into its task (t0060.3)."""
+"""Pull linked GitHub issues into their tasks: one (t0060.3) or the file's scope (t0060.4)."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 
-from ortasklib import core, githubsync, tasks, upstream_github
+from ortasklib import core, githubbatch, githubsync, tasks, upstream_github
+from ortasklib.taskcreation import archive_path
 from ortasklib import log as eventlog
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    parser = subparsers.add_parser("pull", help="merge a linked GitHub issue into its task")
-    parser.add_argument("id", metavar="ID")
+    parser = subparsers.add_parser("pull", help="merge linked GitHub issues into their tasks")
+    parser.add_argument("id", metavar="ID", nargs="?", help="one task (default: the file's scope)")
     parser.add_argument("--dry-run", action="store_true", help="show the plan without writing")
     resolve = parser.add_mutually_exclusive_group()
     resolve.add_argument("--ours", dest="resolve", action="store_const", const="ours",
@@ -21,18 +22,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=run_pull, resolve=None)
 
 
-def show(value) -> str:
-    """A short, one-line rendering of a field value."""
-    if isinstance(value, list):
-        return ", ".join(value) or "(none)"
-    if value is None:
-        return "(unknown)"
-    lines = str(value).split("\n")
-    first = repr(lines[0])
-    return first + (f" (+{len(lines) - 1} lines)" if len(lines) > 1 else "")
+show = githubsync.describe
 
 
 def run_pull(args: argparse.Namespace) -> int:
+    if args.id is None:
+        return _pull_all(args)
     task_id = core.normalize_id(args.id)
     try:
         text = args.file.read_text(encoding="utf-8")
@@ -64,6 +59,9 @@ def run_pull(args: argparse.Namespace) -> int:
         print(f"    local:  {show(change.local)}")
         print(f"    remote: {show(change.remote)}")
     if plan.conflicts:
+        if not args.dry_run:
+            # Remember GitHub's values for "ort status"; the base itself stays.
+            githubsync.write_base(task.repository, task.number, base, plan.remote)
         print("Nothing written. Resolve with --ours or --theirs.", file=sys.stderr)
         return 2
     if not (plan.apply or plan.new_comments):
@@ -84,4 +82,46 @@ def run_pull(args: argparse.Namespace) -> int:
         ),
         source_file=args.file,
     )
+    return 0
+
+
+def _pull_all(args: argparse.Namespace) -> int:
+    try:
+        text = args.file.read_text(encoding="utf-8")
+        archive = archive_path(args.file)
+        archive_text = archive.read_text(encoding="utf-8") if archive.exists() else ""
+        result = githubbatch.pull_all(args.file, text, archive_text, args.resolve)
+    except (OSError, ValueError) as exc:
+        print(f"pull: {exc}", file=sys.stderr)
+        return 1
+    print(f"{args.file} ← {result.scope.repository}")
+    for report in result.created:
+        print(f"  #{report.number} → new {report.task}  {report.lines[0]}")
+    for report in result.applied:
+        for line in report.lines:
+            print(f"  #{report.number} {report.task}: {line}")
+    for report in result.conflicts:
+        for line in report.lines:
+            print(f"  #{report.number} {report.task}: {line}")
+    for notice in result.notices:
+        print(f"  {notice}")
+    if not (result.created or result.applied or result.conflicts):
+        print("  up to date")
+    if args.dry_run:
+        return 2 if result.conflicts else 0
+    githubbatch.commit_pull(args.file, text, result)
+    eventlog.record(
+        eventlog.make_event(
+            "ort", "pull",
+            detail={"repository": result.scope.repository,
+                    "updated": [report.task for report in result.applied],
+                    "created": [report.task for report in result.created],
+                    "conflicts": [report.task for report in result.conflicts]},
+        ),
+        source_file=args.file,
+    )
+    if result.conflicts:
+        print("Conflicting issues were skipped; resolve with 'ort pull ID --ours' or '--theirs'.",
+              file=sys.stderr)
+        return 2
     return 0

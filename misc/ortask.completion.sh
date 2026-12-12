@@ -84,7 +84,7 @@ _ortask_complete()
         cword=$COMP_CWORD
     fi
 
-    local subcommands="add apply archive comment done help import info init list log open pull push repair roadmap show"
+    local subcommands="add apply archive comment done help import info init list log open pull push repair roadmap show status"
     local global_opts="-i --interactive --file --help --version"
     local list_opts="--todo --done --all --root-only --items --format --json --file --help"
     local log_opts="--since --until --all --limit --day-start --format --json --file --help"

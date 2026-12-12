@@ -1,22 +1,24 @@
-"""Push one task's changes to its linked GitHub issue (t0060.3)."""
+"""Push local changes to linked GitHub issues: one (t0060.3) or the file's scope (t0060.4)."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 
-from ortasklib import core, githubsync, tasks, upstream_github
+from ortasklib import core, githubbatch, githubsync, tasks, upstream_github
 from ortasklib import log as eventlog
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    parser = subparsers.add_parser("push", help="send a task's changes to its linked GitHub issue")
-    parser.add_argument("id", metavar="ID")
+    parser = subparsers.add_parser("push", help="send local changes to linked GitHub issues")
+    parser.add_argument("id", metavar="ID", nargs="?", help="one task (default: the file's scope)")
     parser.add_argument("--dry-run", action="store_true", help="show the changes without sending")
     parser.set_defaults(func=run_push)
 
 
 def run_push(args: argparse.Namespace) -> int:
+    if args.id is None:
+        return _push_all(args)
     task_id = core.normalize_id(args.id)
     try:
         text = args.file.read_text(encoding="utf-8")
@@ -65,3 +67,32 @@ def run_push(args: argparse.Namespace) -> int:
         source_file=args.file,
     )
     return 0
+
+
+def _push_all(args: argparse.Namespace) -> int:
+    try:
+        text = args.file.read_text(encoding="utf-8")
+        reports = githubbatch.push_all(text, args.dry_run)
+    except (OSError, ValueError) as exc:
+        print(f"push: {exc}", file=sys.stderr)
+        return 1
+    if not reports:
+        print("nothing to push")
+    for report in reports:
+        fields = ", ".join(report.fields)
+        if report.error:
+            print(f"  {report.task} → #{report.number}: failed: {report.error}")
+        else:
+            print(f"  {report.task} → #{report.number}: {fields}")
+    failed = [report for report in reports if report.error]
+    if not args.dry_run:
+        pushed = [report for report in reports if not report.error]
+        if pushed:
+            eventlog.record(
+                eventlog.make_event(
+                    "ort", "push",
+                    detail={"tasks": [report.task for report in pushed]},
+                ),
+                source_file=args.file,
+            )
+    return 1 if failed else 0

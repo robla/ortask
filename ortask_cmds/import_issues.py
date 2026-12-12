@@ -8,12 +8,11 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
 
-from ortasklib import comments as native_comments, core, githubsync, tasks, upstream_github
+from ortasklib import core, githubsync, tasks, upstream_github
 from ortasklib.taskcreation import archive_path
 
 
@@ -56,85 +55,24 @@ def _discover_repository() -> str:
     raise ValueError("no GitHub remote found; specify owner/repo")
 
 
-def _allocate_ids(issues: list[upstream_github.Issue], archived: set[str]) -> dict[int, str]:
-    reserved = {core.canonical_id(task_id).split(".", 1)[0] for task_id in archived}
-    mapping = {
-        issue.number: f"t{issue.number:04d}"
-        for issue in issues
-        if issue.number <= 9999 and f"t{issue.number:04d}" not in reserved
-    }
-    reserved.update(mapping.values())
-    numeric_ids = (f"t{number:04d}" for number in range(1, 10000))
-    available = (task_id for task_id in numeric_ids if task_id not in reserved)
-    for issue in issues:
-        if issue.number in mapping:
-            continue
-        task_id = next(available, None)
-        if task_id is None:
-            salt = 0
-            task_id = f"th-{issue.number:x}"
-            while task_id in reserved:
-                salt += 1
-                task_id = "th-" + sha256(f"{issue.number}:{salt}".encode()).hexdigest()
-        mapping[issue.number] = task_id
-        reserved.add(task_id)
-    return mapping
-
-
-
-
-
-
-
-
-
-
-def _heading(issue: upstream_github.Issue, task_id: str) -> str:
-    heading = (
-        f"** {githubsync.task_state(issue.state, issue.state_reason)} {task_id} "
-        f"{githubsync.task_title(issue.title)}"
-    )
-    tags = githubsync.org_tags(issue.labels)
-    return f"{heading}  :{':'.join(tags)}:" if tags else heading
-
-
 def _render(
     repository: str,
     issues: list[upstream_github.Issue],
     ids: dict[int, str],
     snapshot: str,
-    comments: list[upstream_github.Comment] = (),
+    comments: list[upstream_github.Comment],
+    scope: githubsync.Scope,
 ) -> str:
-    lines = [tasks.RECOMMENDED_DECLARATION, f"#+ORTASK_IMPORT_BASE: {snapshot}", "", "* Tasks"]
+    lines = [
+        tasks.RECOMMENDED_DECLARATION,
+        f"#+ORTASK_IMPORT_BASE: {snapshot}",
+        githubsync.scope_line(scope),
+        "",
+        "* Tasks",
+    ]
     for issue in sorted(issues, key=lambda issue: ids[issue.number]):
-        lines.extend((
-            _heading(issue, ids[issue.number]),
-            ":PROPERTIES:",
-            f":GH_ISSUE: {repository}#{issue.number}",
-            f":GH_URL: https://github.com/{repository}/issues/{issue.number}",
-        ))
-        if issue.created_at:
-            lines.extend(
-                f":{name}: {value}"
-                for name, value in tasks.created_properties(githubsync.when(issue.created_at))
-            )
-        if issue.author:
-            lines.append(f":REPORTER: {issue.author}")
-        lines.append(":END:")
-        if issue.body:
-            lines.append("")
-            lines.extend(githubsync.literal(issue.body))
         notes = [comment for comment in comments if comment.issue_number == issue.number]
-        if notes:
-            lines.append(f"*** {native_comments.COMMENTS_TITLE}")
-        for comment in notes:
-            lines.extend(native_comments.comment_block(
-                4,
-                comment.author,
-                githubsync.when(comment.created_at),
-                githubsync.literal(comment.body),
-                (("SOURCE_ID", str(comment.id)), ("GH_URL", comment.url)),
-            ))
+        lines.extend(githubsync.issue_task_lines(repository, issue, ids[issue.number], notes))
         lines.append("")
     return core.lines_to_text(lines)
 
@@ -172,10 +110,11 @@ def run_import(args: argparse.Namespace) -> int:
             raise FileNotFoundError(f"destination directory does not exist: {path.parent}")
         archive = archive_path(path)
         archived = tasks.task_ids_in_headings(archive.read_text(encoding="utf-8")) if archive.exists() else set()
+        started = githubsync.utc_now()
         issues = upstream_github.fetch_issues(
             repository, state=args.state, labels=args.label, assignee=args.assignee,
         )
-        ids = _allocate_ids(issues, archived)
+        ids = githubsync.allocate_ids(issues, archived)
         comments = (
             [c for c in upstream_github.fetch_comments(repository) if c.issue_number in ids]
             if any(issue.comments for issue in issues) and not args.dry_run else []
@@ -199,7 +138,13 @@ def run_import(args: argparse.Namespace) -> int:
         snapshot_dir = state_home / "ortask" / "imports"
         snapshot_dir.mkdir(parents=True, exist_ok=True)
         core.atomic_write(snapshot_dir / f"{digest}.json", snapshot)
-        _write_new_file(path, _render(repository, issues, ids, digest, comments))
+        # Later batch pulls discover open issues unless the import chose a state.
+        scope = githubsync.Scope(
+            repository, args.state if args.state != "all" else "open",
+            tuple(args.label), args.assignee,
+        )
+        _write_new_file(path, _render(repository, issues, ids, digest, comments, scope))
+        githubsync.write_sync_state(path, repository, {"since": started, "pending": []})
     except (OSError, ValueError) as exc:
         print(f"import: {exc}", file=sys.stderr)
         return 1

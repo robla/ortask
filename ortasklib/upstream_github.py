@@ -31,6 +31,8 @@ class Issue:
     created_at: str | None = None
     comments: int = 0
     labels: tuple[str, ...] = ()
+    assignees: tuple[str, ...] = ()
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -59,10 +61,16 @@ def repository_name(source: str) -> str:
 
 
 def fetch_issues(
-    repository: str, *, state: str, labels: list[str], assignee: str | None,
+    repository: str, *, state: str, labels: list[str] = (), assignee: str | None = None,
+    since: str | None = None,
 ) -> list[Issue]:
-    """Read every matching issue page. The REST list also includes pull requests."""
+    """Read every matching issue page. The REST list also includes pull requests.
+
+    ``since`` limits the list to issues updated at or after that UTC time.
+    """
     filters = {"state": state, "per_page": "100"}
+    if since:
+        filters["since"] = since
     if labels:
         filters["labels"] = ",".join(labels)
     if assignee:
@@ -218,7 +226,15 @@ def _parse_issue(row: dict) -> Issue:
         if not isinstance(name, str):
             raise GitHubError("GitHub returned an invalid issue")
         labels.append(name)
-    return Issue(number, title, state, reason, body or "", author, created, count, tuple(labels))
+    assignees = tuple(
+        user["login"] for user in row.get("assignees") or []
+        if isinstance(user, dict) and isinstance(user.get("login"), str)
+    )
+    updated = row.get("updated_at") if isinstance(row.get("updated_at"), str) else None
+    return Issue(
+        number, title, state, reason, body or "", author, created, count,
+        tuple(labels), assignees, updated,
+    )
 
 
 def _parse_comment(row: dict) -> Comment:

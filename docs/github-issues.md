@@ -382,6 +382,14 @@ and set exit codes.
 
 ## Plan for `t0060.4`: sparse batch sync
 
+**Status:** implemented 2026-12-11; see `pull`, `push`, and `status` in
+`docs/ortask.md`. The `since` cursor and the list of skipped issues live per
+task file in `$XDG_STATE_HOME/ortask/ext/gh/<owner>/<repo>/files/`. Without a
+cursor, batch pull reads every issue once. A pull that finds a conflict
+records GitHub's values beside the base, which is how `status` reports
+`behind` offline. `import` writes the scope line and seeds the cursor; an
+import with the default `--state all` writes `state=open`, per decision 4.
+
 **Recommendation (Claude, 2026-12-11),** with RobLa's decisions of the same day
 at the end. Builds on the `t0060.3` plan above: per-issue bases, the
 field-level merge, and push's freshness check are reused unchanged.

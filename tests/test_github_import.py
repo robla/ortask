@@ -170,7 +170,10 @@ def test_import_maps_attribution_and_comments(project, monkeypatch, pacific):
     monkeypatch.setattr(sys, "argv", ["ortask.py", "import", "--state", "open"])
     assert ortask.main() == 0
     text = (project / "tasks.org").read_text()
-    assert text.split("** TODO t0002")[0].splitlines()[4:] == [
+    assert "#+ORTASK_GITHUB: electorama/awt state=open\n" in text
+    from ortasklib import githubsync
+    assert githubsync.read_sync_state(project / "tasks.org", "electorama/awt")["since"]
+    assert text.split("** TODO t0002")[0].splitlines()[5:] == [
         "** TODO t0001 Example",
         ":PROPERTIES:",
         ":GH_ISSUE: electorama/awt#1",

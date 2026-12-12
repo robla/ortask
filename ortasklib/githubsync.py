@@ -9,11 +9,13 @@ pull-only. Each issue's merge base is a small JSON file in the state directory.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 
 from . import comments as native_comments
 import orglib
@@ -62,6 +64,148 @@ def when(stamp: str) -> datetime:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
+def describe(value) -> str:
+    """A short, one-line rendering of a field value."""
+    if isinstance(value, list):
+        return ", ".join(value) or "(none)"
+    if value is None:
+        return "(unknown)"
+    lines = str(value).split("\n")
+    first = repr(lines[0])
+    return first + (f" (+{len(lines) - 1} lines)" if len(lines) > 1 else "")
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def allocate_ids(
+    issues: list[upstream_github.Issue], reserved_ids: set[str],
+) -> dict[int, str]:
+    """Map issues to task IDs: ``#123`` → ``t0123`` when free, else the next free."""
+    reserved = {core.canonical_id(task_id).split(".", 1)[0] for task_id in reserved_ids}
+    mapping = {
+        issue.number: f"t{issue.number:04d}"
+        for issue in issues
+        if issue.number <= 9999 and f"t{issue.number:04d}" not in reserved
+    }
+    reserved.update(mapping.values())
+    numeric_ids = (f"t{number:04d}" for number in range(1, 10000))
+    available = (task_id for task_id in numeric_ids if task_id not in reserved)
+    for issue in issues:
+        if issue.number in mapping:
+            continue
+        task_id = next(available, None)
+        if task_id is None:
+            salt = 0
+            task_id = f"th-{issue.number:x}"
+            while task_id in reserved:
+                salt += 1
+                task_id = "th-" + sha256(f"{issue.number}:{salt}".encode()).hexdigest()
+        mapping[issue.number] = task_id
+        reserved.add(task_id)
+    return mapping
+
+
+def issue_task_lines(
+    repository: str,
+    issue: upstream_github.Issue,
+    task_id: str,
+    issue_comments: list[upstream_github.Comment],
+) -> list[str]:
+    """A new level-2 task for one issue, as import and batch pull write it."""
+    heading = (
+        f"** {task_state(issue.state, issue.state_reason)} {task_id} "
+        f"{task_title(issue.title)}"
+    )
+    tags = org_tags(issue.labels)
+    lines = [
+        f"{heading}  :{':'.join(tags)}:" if tags else heading,
+        ":PROPERTIES:",
+        f":GH_ISSUE: {repository}#{issue.number}",
+        f":GH_URL: https://github.com/{repository}/issues/{issue.number}",
+    ]
+    if issue.created_at:
+        lines.extend(
+            f":{name}: {value}"
+            for name, value in tasks.created_properties(when(issue.created_at))
+        )
+    if issue.author:
+        lines.append(f":REPORTER: {issue.author}")
+    lines.append(":END:")
+    if issue.body:
+        lines.append("")
+        lines.extend(literal(issue.body))
+    if issue_comments:
+        lines.append(f"*** {native_comments.COMMENTS_TITLE}")
+    for note in issue_comments:
+        lines.extend(native_comments.comment_block(
+            4, note.author, when(note.created_at), literal(note.body) or [":"],
+            (("SOURCE_ID", str(note.id)), ("GH_URL", note.url)),
+        ))
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# Scope: the #+ORTASK_GITHUB: keyword
+# ---------------------------------------------------------------------------
+
+_SCOPE_RE = re.compile(r"^#\+ORTASK_GITHUB:\s*(?P<value>.*?)\s*$", re.MULTILINE | re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Scope:
+    repository: str
+    state: str = "open"
+    labels: tuple[str, ...] = ()
+    assignee: str | None = None
+
+
+def scope_line(scope: Scope) -> str:
+    words = [scope.repository, f"state={scope.state}"]
+    words += [f"label={shlex.quote(label)}" for label in scope.labels]
+    if scope.assignee:
+        words.append(f"assignee={shlex.quote(scope.assignee)}")
+    return "#+ORTASK_GITHUB: " + " ".join(words)
+
+
+def parse_scope(text: str) -> Scope | None:
+    """The file's sync scope, or ``None`` without a ``#+ORTASK_GITHUB:`` line."""
+    matches = _SCOPE_RE.findall(text)
+    if not matches:
+        return None
+    if len(matches) > 1:
+        raise SyncError("more than one #+ORTASK_GITHUB: line")
+    try:
+        words = shlex.split(matches[0])
+    except ValueError as exc:
+        raise SyncError(f"unreadable #+ORTASK_GITHUB: line: {exc}") from exc
+    if not words:
+        raise SyncError("#+ORTASK_GITHUB: names no repository")
+    repository = upstream_github.repository_name(words[0])
+    state, labels, assignee = "open", [], None
+    for word in words[1:]:
+        key, _, value = word.partition("=")
+        if key == "state" and value in {"open", "closed", "all"}:
+            state = value
+        elif key == "label" and value:
+            labels.append(value)
+        elif key == "assignee" and value:
+            assignee = value
+        else:
+            raise SyncError(f"#+ORTASK_GITHUB: unknown setting {word!r}")
+    return Scope(repository, state, tuple(labels), assignee)
+
+
+def in_scope(issue: upstream_github.Issue, scope: Scope) -> bool:
+    """Whether an unlinked issue should become a new task."""
+    if scope.state != "all" and issue.state != scope.state:
+        return False
+    if any(label not in issue.labels for label in scope.labels):
+        return False
+    return scope.assignee is None or scope.assignee in issue.assignees
+
+
 def org_tags(labels: tuple[str, ...]) -> list[str]:
     """The labels that can be Org tags, in GitHub's order."""
     return [label for label in labels if _TAG_RE.match(label)]
@@ -105,6 +249,7 @@ class LinkedTask:
     description_span: tuple[int, int] | None  # source lines of the block
     fields: dict
     comment_ids: frozenset[str] = field(default_factory=frozenset)
+    sync: str = ""  # the GH_SYNC property; "no" leaves the task out of batches
 
 
 def linked_task(text: str, task_id: str) -> LinkedTask:
@@ -113,7 +258,11 @@ def linked_task(text: str, task_id: str) -> LinkedTask:
     metadata = tasks.task_metadata(text, item.ref)
     lines = text.splitlines()
     link = None
+    sync = ""
     for line in metadata.prefix_lines:
+        setting = re.match(r"^\s*:GH_SYNC:\s*(.*?)\s*$", line, re.IGNORECASE)
+        if setting:
+            sync = setting.group(1)
         match = re.match(r"^\s*:GH_ISSUE:\s*(\S+)\s*$", line, re.IGNORECASE)
         if match:
             link = _ISSUE_RE.match(match.group(1))
@@ -151,6 +300,7 @@ def linked_task(text: str, task_id: str) -> LinkedTask:
             "labels": sorted(tag for tag in (item.tags or "").split(":") if tag),
         },
         comment_ids=ids,
+        sync=sync,
     )
 
 
@@ -165,6 +315,14 @@ def _state_home() -> Path:
 def base_path(repository: str, number: int) -> Path:
     owner, repo = repository.split("/", 1)
     return _state_home() / "ortask" / "ext" / "gh" / owner / repo / "issues" / f"{number}.json"
+
+
+def read_remote(repository: str, number: int) -> dict | None:
+    """The GitHub fields last seen by a pull that could not merge them."""
+    path = base_path(repository, number)
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8")).get("remote")
+    return None
 
 
 def read_base(text: str, repository: str, number: int) -> dict | None:
@@ -189,10 +347,52 @@ def read_base(text: str, repository: str, number: int) -> dict | None:
     return None
 
 
-def write_base(repository: str, number: int, fields: dict) -> None:
+def write_base(
+    repository: str, number: int, fields: dict | None, remote: dict | None = None,
+) -> None:
+    """Record the merge base, and optionally GitHub's unmerged values."""
     path = base_path(repository, number)
     path.parent.mkdir(parents=True, exist_ok=True)
-    core.atomic_write(path, json.dumps({"fields": fields}, indent=2, sort_keys=True) + "\n")
+    state = {"fields": fields}
+    if remote is not None:
+        state["remote"] = remote
+    core.atomic_write(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
+
+
+def sync_state_path(task_file: Path, repository: str) -> Path:
+    owner, repo = repository.split("/", 1)
+    key = sha256(str(task_file.expanduser().resolve()).encode()).hexdigest()[:16]
+    return _state_home() / "ortask" / "ext" / "gh" / owner / repo / "files" / f"{key}.json"
+
+
+def read_sync_state(task_file: Path, repository: str) -> dict:
+    """``since`` (the last batch pull's start) and ``pending`` issue numbers."""
+    path = sync_state_path(task_file, repository)
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {"since": None, "pending": []}
+
+
+def write_sync_state(task_file: Path, repository: str, state: dict) -> None:
+    path = sync_state_path(task_file, repository)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    core.atomic_write(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
+
+
+def excluded(task: LinkedTask) -> bool:
+    return task.sync.casefold() == "no"
+
+
+def linked_tasks(text: str) -> list[LinkedTask]:
+    """Every task in ``text`` with a ``GH_ISSUE`` link, in file order."""
+    found = []
+    for item in orglib.parse(text).tasks():
+        if any(re.match(r"^\s*:GH_ISSUE:", line, re.IGNORECASE) for line in item.body_lines):
+            try:
+                found.append(linked_task(text, item.ref))
+            except SyncError:
+                continue
+    return found
 
 
 # ---------------------------------------------------------------------------

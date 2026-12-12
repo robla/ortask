@@ -1077,7 +1077,7 @@ snapshots. See [[file:docs/github-issues.md][docs/github-issues.md]].
 Support =ort pull <task-id>= and =ort push <task-id>= using the linked issue
 directly. Scope the merge base, freshness check, and writes to that issue.
 See [[file:docs/github-issues.md][docs/github-issues.md]].
-*** TODO t0060.4 Synchronize a sparse set of GitHub issues
+*** DONE t0060.4 Synchronize a sparse set of GitHub issues
 Use configured discovery filters for import and batch pull. Refresh linked
 issues in scope, push only pending changes to that set, and report sync
 status. See [[file:docs/github-issues.md][docs/github-issues.md]].

@@ -21,11 +21,12 @@ ortask.py [--file FILE] init
 ortask.py [--file FILE] list [--todo | --done | --all] [--root-only] [--items N] [--format FORMAT | --json]
 ortask.py [--file FILE] log [--since WHEN] [--until WHEN] [--all] [--limit N] [--day-start HH:MM] [--format FORMAT | --json]
 ortask.py open <id> [--file FILE]
-ortask.py pull <id> [--dry-run] [--ours | --theirs] [--file FILE]
-ortask.py push <id> [--dry-run] [--file FILE]
+ortask.py pull [<id>] [--dry-run] [--ours | --theirs] [--file FILE]
+ortask.py push [<id>] [--dry-run] [--file FILE]
 ortask.py repair [--dry-run | --fix] [--file FILE]
 ortask.py [--file FILE] roadmap [ID ...] [--all] [--format plain|json | --json]
 ortask.py show <id> [--file FILE]
+ortask.py status [--file FILE]
 ortask.py -i | --interactive [--file FILE] [list --todo | --done | --all]
 ```
 
@@ -413,6 +414,29 @@ writes nothing.
 Pull reads public repositories without credentials, and uses `GH_TOKEN` or
 `GITHUB_TOKEN` when set.
 
+Without an ID, `pull` syncs the file's scope (`t0060.4`), named by one line
+that `import` writes at the top of the file:
+
+```org
+#+ORTASK_GITHUB: electorama/awt state=open label=bug assignee=robla
+```
+
+`state` is `open` (the default), `closed`, or `all`; repeat `label` to require
+several; quote a value with spaces (`label='needs review'`). Batch pull reads
+every issue changed on GitHub since the last batch pull, in one listing.
+Linked tasks are merged as above, whatever the filter says, so an issue that
+closes or loses a label still updates its task. An unlinked issue that matches
+the filter becomes a new task at the end of `* Tasks`, numbered as `import`
+numbers it. Others are ignored. A linked task with `:GH_SYNC: no` is left out
+of batch pull and push; `pull ID` and `push ID` still act on it.
+
+All clean changes are written in one atomic write. An issue with a conflict
+is skipped and reported, its base is left alone, and the next batch pull
+fetches it again; the exit status is 2. `--ours` and `--theirs` apply to every
+conflict in the batch. A linked task in the archive file is reported when its
+issue changes, but the archive is not written. `--dry-run` writes nothing,
+including the record of when the last pull ran.
+
 ### push
 
 ```
@@ -431,6 +455,11 @@ fields that would be sent.
 Push needs credentials: `GH_TOKEN` or `GITHUB_TOKEN`, else `gh auth token`
 when the GitHub CLI is installed and logged in. It never publishes an
 unlinked task.
+
+Without an ID, `push` sends every included linked task whose synced fields
+left their base, one issue at a time, each with the check above. Each issue's
+base is updated as soon as its push succeeds, so after a partial failure a
+rerun sends only what remains. Failures are listed and the exit status is 1.
 
 ### repair
 
@@ -582,6 +611,20 @@ edits properties or enforces completion. The interactive UI's dependency
 display (`t0056.2`) also opens related task workspaces from its Dependencies
 screen, which also stages blocker edits (`t0056.3`). Completion enforcement
 is tracked in `t0056.4`.
+
+
+### status
+
+```
+ortask.py status
+```
+
+Report the GitHub sync state of each linked task in the file's scope
+(`t0060.4`), from local files only; it makes no network requests. Each line
+is one of `up to date`, `ahead` (local changes not yet pushed), `behind`
+(GitHub values seen by a pull but not merged), `ahead, behind`, `conflict`,
+`excluded` (`:GH_SYNC: no`), or `no base`, with the fields involved. The first
+line names the repository, the filter, and when the last batch pull ran.
 
 ## GLOBAL OPTIONS
 

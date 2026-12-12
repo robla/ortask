@@ -1569,6 +1569,7 @@ def test_cli_subcommands_are_registered_alphabetically() -> None:
             "repair",
             "roadmap",
             "show",
+            "status",
         ],
         "pmgr": [
             "add",
@@ -1913,6 +1914,7 @@ def test_bash_completion_lists_subcommands_alphabetically() -> None:
                 "repair",
                 "roadmap",
                 "show",
+                "status",
             ],
         ),
         (
