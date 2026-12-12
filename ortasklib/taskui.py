@@ -9,6 +9,7 @@ editing from ``core``/``tasks``, and the bounded application shell from
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -46,7 +47,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     Window = None
     TextArea = None
 
-from . import comments, core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
+from . import comments, conversation, core, dependencies, keyvalueui, log as eventlog, menu, tasks, viewstate, viewui
 import orglib
 from orglib.properties import PropertyValue, property_values, replace_properties, validate_property
 from .taskcreation import archive_path, can_create_tasks_section, default_reporter
@@ -1310,7 +1311,10 @@ class InteractiveTaskController:
 
     @staticmethod
     def action_keys() -> tuple[str, ...]:
-        return tuple(dict.fromkeys((*TASK_MENU_ACTIONS, "a", "r", "d")))
+        # The Comments view (t0066) adds paging, comment jumps, and fold-all.
+        return tuple(dict.fromkeys((
+            *TASK_MENU_ACTIONS, "a", "r", "d", "n", " ", "pagedown", "pageup", "+", "-",
+        )))
 
     def run(self) -> None:
         session = menu.InlineMenuSession(
@@ -1972,8 +1976,9 @@ class InteractiveTaskController:
         workspace: menu.WorkspaceView | None = None
         dependencies_focus_index = 2
         properties_focus_index = 3
-        title_focus_index = 4
-        body_focus_index = 5
+        comments_focus_index = 4
+        title_focus_index = 5
+        body_focus_index = 6
         metadata = tasks.task_metadata(self.buf.read(), task_ref())
         task_exists = True
 
@@ -2005,8 +2010,11 @@ class InteractiveTaskController:
         )
         title_area.window.style = lambda: field_style(title_focus_index)
         title_area.buffer.cursor_position = len(title_area.text)
+        # An imported description is shown without its fixed-width ": "
+        # prefixes, which are Org delimiters for Emacs readers (t0066).
+        body_shown, body_frame = conversation.body_view(metadata.prose_lines)
         body_area = TextArea(
-            text="\n".join(metadata.prose_lines),
+            text=body_shown,
             multiline=True,
             # Wrapping is display-only. A body line stays one line in the Org
             # file however it is shown here, so only an explicit newline —
@@ -2053,9 +2061,7 @@ class InteractiveTaskController:
             return remove if decision_key(approved) == decision_key(check) else None
 
         descendant_subtasks = _descendant_subtasks(self.buf, item)
-        subtask_focus_index = 6 if descendant_subtasks else None
-        editor_focus_index = 7 if descendant_subtasks else 6
-        comments_focus_index = editor_focus_index + 1
+        subtask_focus_index = 7 if descendant_subtasks else None
         selected_subtask_id = [
             descendant_subtasks[0].task.ref
             if descendant_subtasks and descendant_subtasks[0].task is not None
@@ -2242,11 +2248,6 @@ class InteractiveTaskController:
         state_control = compact_choice("State", "state", 0, 15)
         priority_control = compact_choice("Priority", "priority", 1, 18)
         subtask_control = subtask_panel()
-        editor_control = compact_button(
-            "Open in external editor",
-            editor_focus_index,
-            27,
-        )
 
         def current_dependencies() -> dependencies.TaskDependencies | None:
             return self._dependencies().get(metadata.heading_line) if task_exists else None
@@ -2293,7 +2294,7 @@ class InteractiveTaskController:
         comments_control = compact_button(
             comments_button_label,
             comments_focus_index,
-            27,
+            18,
         )
         compact_controls = VSplit(
             [
@@ -2311,14 +2312,14 @@ class InteractiveTaskController:
         container = HSplit(
             [
                 compact_controls,
+                # Its own line: the top row has no room left at 80 columns.
+                VSplit([comments_control], height=1),
                 label("Title"),
                 title_area,
                 label("Body"),
                 body_area,
                 label("Subtasks"),
                 subtask_control,
-                editor_control,
-                comments_control,
             ]
         )
 
@@ -2339,7 +2340,11 @@ class InteractiveTaskController:
                 if new_lines is not None:
                     source = core.lines_to_text(new_lines)
                     changed_fields.append("title")
-                new_lines = tasks.change_body(source, task_ref(), body_area.text)
+                body_target = (
+                    conversation.body_prose(body_area.text, body_frame)
+                    if body_frame is not None else body_area.text
+                )
+                new_lines = tasks.change_body(source, task_ref(), body_target)
                 if new_lines is not None:
                     source = core.lines_to_text(new_lines)
                     changed_fields.append("body")
@@ -2998,24 +3003,55 @@ class InteractiveTaskController:
             return view
 
         def comments_view() -> menu.MenuView:
-            notes: list[comments.Comment] = []
+            """The whole task, read top to bottom, with foldable comments (t0066)."""
+            state: dict = {"lines": [], "notes": [], "folded": None}
+
+            def width() -> int:
+                try:
+                    return max(shutil.get_terminal_size((80, 24)).columns - 4, 40)
+                except OSError:
+                    return 76
 
             def refresh(_session: menu.InlineMenuSession | None = None) -> None:
-                nonlocal notes
                 try:
-                    notes = comments.task_comments(self.buf.read(), task_ref())
+                    talk = conversation.read(self.buf.read(), task_ref())
                 except (tasks.TaskNotFound, core.AmbiguousTask):
-                    notes = []
+                    view.rows = []
+                    return
+                if state["folded"] is None or len(talk.comments) != len(state["notes"]):
+                    previous = state["folded"]
+                    state["folded"] = conversation.initially_folded(talk.comments)
+                    if previous is not None:
+                        # Keep earlier choices; a newly added comment opens.
+                        state["folded"] = {i for i in previous if i < len(talk.comments) - 1}
+                state["notes"] = talk.comments
+                state["lines"] = conversation.render(talk, state["folded"], width())
                 view.rows = [
-                    menu.MenuRow(
-                        number,
-                        "",
-                        f"{note.author} {note.created}",
-                        note=next((line.strip() for line in note.text if line.strip()), ""),
-                    )
-                    for number, note in enumerate(notes, start=1)
+                    menu.MenuRow(number, line.style, line.text)
+                    for number, line in enumerate(state["lines"], start=1)
                 ]
-                view.selected_index = min(view.selected_index, max(len(notes) - 1, 0))
+                view.summary = conversation.folded_summary(talk.comments)
+                view.clamp_selection()
+
+            def comment_at(index: int | None) -> int | None:
+                if index is None or not state["lines"]:
+                    return None
+                return state["lines"][min(index, len(state["lines"]) - 1)].comment
+
+            def jump(direction: int) -> None:
+                lines = state["lines"]
+                index = view.selected_index + direction
+                while 0 <= index < len(lines):
+                    if lines[index].header:
+                        view.selected_index = index
+                        return
+                    index += direction
+
+            def focus_comment(target: int) -> None:
+                for index, line in enumerate(state["lines"]):
+                    if line.header and line.comment == target:
+                        view.selected_index = index
+                        return
 
             def add(session: menu.InlineMenuSession, body: str) -> None:
                 author = default_reporter()
@@ -3030,23 +3066,35 @@ class InteractiveTaskController:
                 self.buf.apply(lines, description=f"Comment on {task_ref()}")
                 session.pop_view()
                 refresh()
-                view.selected_index = max(len(notes) - 1, 0)
+                focus_comment(len(state["notes"]) - 1)
                 session.set_message("Added comment (unsaved) · Ctrl-S save · C-/ undo")
 
+            def edit_comment(session: menu.InlineMenuSession, target: int | None) -> None:
+                if is_dirty():
+                    session.push_view(editor_warning_view())
+                    return
+
+                def line_of(_metadata: tasks.TaskMetadata) -> int:
+                    notes = comments.task_comments(self.buf.read(), task_ref())
+                    if target is not None and target < len(notes):
+                        return notes[target].line_num
+                    return _metadata.heading_line
+
+                launch_editor_at(session, line_of)
+
             def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
-                if result.action in {"undo", "redo"}:
-                    step = self.buf.undo if result.action == "undo" else self.buf.redo
+                action = result.action
+                if action in {"undo", "redo"}:
+                    step = self.buf.undo if action == "undo" else self.buf.redo
                     description = step()
                     refresh()
-                    verb = "Undid" if result.action == "undo" else "Redid"
+                    verb = "Undid" if action == "undo" else "Redid"
                     session.set_message(
-                        f"{verb}: {description}" if description else f"Nothing to {result.action}"
+                        f"{verb}: {description}" if description else f"Nothing to {action}"
                     )
-                    return
-                if result.action == "save":
+                elif action == "save":
                     self._save_buffer(session)
-                    return
-                if result.action == "add":
+                elif action == "add":
                     session.push_view(menu.MultilineInputView(
                         text="",
                         on_accept=add,
@@ -3054,28 +3102,57 @@ class InteractiveTaskController:
                         accept_help="Add the comment",
                         cancel_help="Cancel without adding a comment",
                     ))
-                    return
-                if result.action == "select" and result.index is not None and notes:
-                    note = notes[result.index]
-                    session.set_transient_message(" ".join(line.strip() for line in note.text))
+                elif action in {"next", "previous"}:
+                    jump(1 if action == "next" else -1)
+                elif action in {"page_down", "page_up"}:
+                    step = 15 if action == "page_down" else -15
+                    view.selected_index += step
+                    view.clamp_selection()
+                elif action in {"unfold_all", "fold_all"}:
+                    target = comment_at(result.index)
+                    state["folded"] = (
+                        set() if action == "unfold_all" else set(range(len(state["notes"])))
+                    )
+                    refresh()
+                    if target is not None:
+                        focus_comment(target)
+                elif action == "edit":
+                    edit_comment(session, comment_at(result.index))
+                elif action == "select":
+                    target = comment_at(result.index)
+                    if target is None:
+                        return
+                    state["folded"] ^= {target}
+                    refresh()
+                    focus_comment(target)
 
             view = menu.MenuView(
                 rows=[],
                 on_result=handle,
                 title=f"Comments: {task_ref()}",
                 title_right=self._file_context(),
-                instruction="Enter read · a add · Esc back",
-                empty_text="(no comments; press a to add one)",
+                instruction="↑↓ Space scroll · n/p comment · Enter fold · +/- all · a add · e editor · Esc back",
+                empty_text="(task no longer available)",
                 actions={
+                    "n": menu.MenuAction("next", "n", "Next comment"),
+                    "p": menu.MenuAction("previous", "p", "Previous comment"),
+                    " ": menu.MenuAction("page_down", "Space", "Scroll down a page"),
+                    "pagedown": menu.MenuAction("page_down", "PgDn", "Scroll down a page"),
+                    "pageup": menu.MenuAction("page_up", "PgUp", "Scroll up a page"),
+                    "+": menu.MenuAction("unfold_all", "+", "Unfold every comment"),
+                    "-": menu.MenuAction("fold_all", "-", "Fold every comment"),
+                    "c-i": menu.MenuAction("select", "Tab", "Fold or unfold this comment"),
                     "a": menu.MenuAction("add", "a", "Add a comment"),
+                    "e": menu.MenuAction("edit", "e", "Open the external editor at this comment"),
                     "c-s": _SAVE_MENU_ACTION,
                     "c-_": _UNDO_MENU_ACTION,
                     "c-r": _REDO_MENU_ACTION,
                 },
-                select_help="Show the selected comment's text",
+                select_help="Fold or unfold the comment at the cursor",
                 back_help="Return to the task workspace",
                 on_resume=refresh,
                 status_text=self._buffer_status,
+                plain=True,
             )
             refresh()
             return view
@@ -3126,18 +3203,19 @@ class InteractiveTaskController:
                 selected = selected_subtask_index(subtasks)
                 session.push_view(self._focus_view(subtasks[selected]))
                 return
-            if focus_index != editor_focus_index:
-                return
-            if is_dirty():
-                session.push_view(editor_warning_view())
-            else:
-                launch_editor(session)
 
         tags = item.task.tags or "none"
         subtask_count = len(descendant_subtasks)
 
         def summary(count: int) -> str:
-            parts = [f"Tags: {tags}"]
+            parts = []
+            try:
+                credit = conversation.attribution(self.buf.read(), task_ref())
+            except (tasks.TaskNotFound, core.AmbiguousTask):
+                credit = ""
+            if credit:
+                parts.append(credit)
+            parts.append(f"Tags: {tags}")
             if metadata.planning is not None:
                 parts.append(metadata.planning)
             parts.extend([
@@ -3167,16 +3245,14 @@ class InteractiveTaskController:
             priority_control,
             dependencies_control,
             properties_control,
+            comments_control,
             title_area,
             body_area,
         ]
         if subtask_focus_index is not None:
             focus_targets.append(subtask_control)
-        focus_targets.append(editor_control)
-        focus_targets.append(comments_control)
         activate_focus_indices = {
             dependencies_focus_index, properties_focus_index, comments_focus_index,
-            editor_focus_index,
         }
         edit_focus_indices = {0, 1, title_focus_index, body_focus_index}
         if subtask_focus_index is not None:
@@ -3397,12 +3473,14 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
             print(f"  {dependency_choice}. open dependencies")
             print("  d. mark DONE")
             print(f"  p. set priority (current: {item.task.priority or 'none'})")
+        if item.task:
+            print("  c. read the task and its comments")
         print("  e. open in editor")
         if item.task:
             print("  m. open properties in editor")
         print("  Esc/b/q. back one level")
         try:
-            choice = menu.prompt_text("number, d/p/e/m, Esc/b/q").lower()
+            choice = menu.prompt_text("number, c/d/p/e/m, Esc/b/q").lower()
         except menu.ContextCancelled:
             return
         if choice in {"b", "q"}:
@@ -3411,6 +3489,13 @@ def _numbered_focus_menu(buf: OrgBuffer, item: MenuItem) -> None:
             focus_menu(buf, subtasks[int(choice) - 1])
         elif choice == dependency_choice and item.task:
             _numbered_dependencies(buf, item)
+        elif choice == "c" and item.task:
+            talk = conversation.read(buf.read(), item.task.ref)
+            width = max(shutil.get_terminal_size((80, 24)).columns - 2, 40)
+            print()
+            for line in conversation.render(talk, set(), width):
+                print(line.text)
+            continue
         elif choice == "d" and item.task:
             _mark_done(buf, item)
         elif choice == "p" and item.task:

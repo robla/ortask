@@ -282,7 +282,6 @@ syntax of the Emacs package Org Edna.
 
 Subtasks
   (none)
-[ Open in external editor ]
 ↑↓←→ fields · Enter edit/open · Ctrl-S save · C-g help · Esc back
 ```
 
@@ -411,7 +410,6 @@ The body starts with prose, not the property drawer.
 Subtasks
   TODO t0003.1 Check figures
   TODO t0003.2 Review wording
-[ Open in external editor ]
 ↑↓←→ fields · Enter edit/open · Ctrl-S save · C-g help · Esc back
 ```
 

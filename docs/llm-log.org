@@ -377,3 +377,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-11 Fri 21:11 PST]: t0060.4: Add batch =ort pull=/=ort push= over a file's =#+ORTASK_GITHUB:= scope with a =since= cursor, =:GH_SYNC: no= exclusion, and offline =ort status=; import writes the scope.
 ** Claude [2026-12-11 Fri 21:40 PST]: Close t0060; file t0064 (=push --new=) and t0065 (post comments); rewrite =docs/github-issues.md= as a man page with a brief FOLLOW-UP WORK section.
 ** Claude [2026-12-11 Fri 23:15 PST]: Plan t0066 in =docs/interactive.md=: a readable, foldable Comments view in =orti=, attribution in the workspace summary, and no =: = prefixes; file t0066.
+** Claude [2026-12-11 Fri 23:32 PST]: t0066: Add =orti='s Comments view (the task read linearly, foldable comments, author summary), reporter in the workspace summary, Body without =: = prefixes, and drop the external-editor button.

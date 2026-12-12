@@ -163,6 +163,9 @@ class MenuView:
     filter_rows: Callable[[str], list[MenuRow]] | None = None
     filter_text: str = ""
     filter_prompt: str = "Filter: "
+    #: Rows are plain text lines (a reader, not a list): no number or status
+    #: columns. ``MenuRow.status`` then names a style such as ``bold`` or ``dim``.
+    plain: bool = False
 
     def clamp_selection(self) -> None:
         if not self.rows:
@@ -555,10 +558,20 @@ def _render_menu_rows(
     *,
     empty_text: str = "(no tasks)",
     columns: int | None = None,
+    plain: bool = False,
 ) -> FormattedText:
     fragments: list[tuple[str, str]] = []
     if not rows:
         fragments.append(("class:dim", f"  {empty_text}\n"))
+    if plain:
+        for index, row in enumerate(rows):
+            if index == selected_index:
+                fragments.append(("[SetCursorPosition]", ""))
+                fragments.append(("class:selected.other", f"▶ {row.text}\n"))
+            else:
+                style = f"class:{row.status}" if row.status in {"dim"} else row.status
+                fragments.append((style, f"  {row.text}\n"))
+        return FormattedText(fragments)
     for index, row in enumerate(rows):
         selected = index == selected_index
         cursor = "▶ " if selected else "  "
@@ -1387,6 +1400,7 @@ class InlineMenuSession:
             view.selected_index,
             empty_text=view.empty_text,
             columns=self.application.output.get_size().columns,
+            plain=view.plain,
         )
         if not view.preamble:
             return rows

@@ -806,6 +806,7 @@ Edit t0001.2
 Tags: promo · Subtasks: 2 · Line: 18
 
  State [TODO]       Priority [B]
+[ Comments (0) ]
 Title
 Publish the announcement
 Body
@@ -814,7 +815,6 @@ https://example.com/publish
 Subtasks
 ▶ TODO    t0001.2.1 Record the published URL
   DONE    t0001.2.2 Check the announcement
-[ Open in external editor ]
 
 ↑↓←→ fields · Enter edit/open · Ctrl-S save · Esc back
 ```
@@ -873,21 +873,20 @@ editor at the selected property line. A drawer problem shows
 `[ Properties ! ]`, leaves the drawer text in Body, and asks "Continue?" before
 opening the external editor at the problem line. See `docs/properties.md`.
 
-`[ Comments (N) ]`, the last control after `[ Open in external editor ]`,
-lists the task's comments (`t0063`) by author and time with each one's first
-line. Enter shows the selected comment's text, and `a` opens a multi-line
-input whose Ctrl-S stages a new comment, attributed as in `ort comment`, into
-`OrgBuffer`.
+`[ Comments (N) ]`, on its own line under the State/Priority row, opens the
+Comments view (`t0066`, below): the whole task read top to bottom, with
+foldable comments.
 
 In workspace navigation mode, pressing `e` opens the task in the external
 editor at its heading (or at the drawer/planning line when `[ Properties (N) ]`
 is focused), using the same terminal handoff and source-line targeting as `e`
-in the task list and the bottom `[ Open in external editor ]` button. If
+in the task list. If
 workspace fields are dirty, opening it first requires Save, Continue Editing,
 or Discard; Continue Editing is the safe default. State and priority remain
 directly editable from the task list, and printable letters (including `e`)
 type normally while a text field is in edit mode. The numbered fallback retains
-its older detail/action workflow, plus `m` to open properties in the editor.
+its older detail/action workflow, plus `m` to open properties in the editor
+and `c` to print the task and its comments.
 
 Workflow-specific tools such as castabout may add domain actions such as "copy
 draft", "open destination", or "record result". Those actions should still use
@@ -1014,10 +1013,10 @@ different decision. A malformed `BLOCKER` leaves State unchanged. Rationale:
 
 ## Comments in the Task UI (t0066)
 
-**Status:** planned. Today `[ Comments (N) ]`, the last workspace control,
-lists each comment's author, time, and first line; Enter flashes the text as a
-one-line message. Threads are unreadable without the external editor, and the
-reporter is visible only under Properties.
+**Status:** implemented 2026-12-11. Before it, `[ Comments (N) ]` listed
+each comment's first line and Enter flashed the text as a one-line message,
+so threads were unreadable without the external editor, and the reporter was
+visible only under Properties.
 
 **Recommendation (Claude, 2026-12-11),** with RobLa's decisions of the same
 day folded in (marked below).
@@ -1061,9 +1060,10 @@ The issue description, wrapped to the terminal.
 
 ### Workspace changes
 
-- The entry is named `Comments` (Decision (RobLa)): `[ Comments (N) ]`, moved
-  to the top row beside Deps and Properties. The terminal tests that count
-  focus moves are updated to match.
+- The entry is named `Comments` (Decision (RobLa)): `[ Comments (N) ]`. It
+  follows Properties in focus order, on its own line under the State/Priority
+  row: at 80 columns the top row has no room for it. The terminal tests that
+  count focus moves are updated to match.
 - `[ Open in external editor ]` is removed; `e` does the same.
 - The summary line shows attribution when the task has it:
   `Reported by octocat · 2026-11-03 · electorama/awt#12`.
@@ -1073,15 +1073,16 @@ The issue description, wrapped to the terminal.
 
 ### Shared renderer
 
-One function lays out the linear view. `ort show` prints it unfolded, and
-the numbered fallback (no prompt_toolkit) pages it, so the CLI, the TUI, and
-the fallback agree.
+`ortasklib/conversation.py` lays out the view. `ort show` prints the comments
+and local notes with the same headers and without `: ` prefixes, and the
+numbered fallback's `c` prints the whole view unfolded.
 
 ### Open
 
 - Whether a thread opens fully expanded, or with all but the newest few
   folded. Recommendation (Claude): expanded, folding older comments only in
-  long threads.
+  long threads. Shipped as a model-selected working default: threads of up to
+  five comments open expanded; longer ones fold all but the newest three.
 
 ## Operations
 

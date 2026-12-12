@@ -179,7 +179,8 @@ Reproduced on the second machine
 The drawer is what tools read; the heading text is for people. `AUTHOR` comes
 from the same place as `add`'s `REPORTER`. Comment text cannot contain an Org
 heading. Comment headings carry no TODO keyword, so they are never tasks.
-`orti` adds and reads comments from `[ Comments (N) ]` in the task workspace.
+`orti` reads and adds comments from `[ Comments (N) ]` in the task workspace;
+see `docs/interactive.md`.
 
 ### done
 

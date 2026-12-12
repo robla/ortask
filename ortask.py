@@ -35,7 +35,7 @@ from ortasklib.taskcreation import (
     is_dedicated_task_file as _is_dedicated_task_file,
 )
 from ortasklib import log as eventlog
-from ortasklib import comments, dependencies, identifiers, manager, tasks
+from ortasklib import conversation, dependencies, identifiers, manager, tasks
 from ortasklib.core import (  # noqa: F401 — re-exported for tooling/tests
     TASKS_HEADING_RE,
     OrgFileDiscoveryError,
@@ -136,18 +136,8 @@ def cmd_show(args: argparse.Namespace) -> int:
         return _report_ambiguous(exc)
     for line in lines:
         print(line)
-    notes = comments.task_comments(text, args.id)
-    if notes:
-        print("Comments:")
-    for note in notes:
-        print(f"  {note.author} {note.created}".rstrip())
-        for line in note.text:
-            print(f"    {line}" if line else "")
-    notes_text = comments.local_notes(text, args.id)
-    if notes_text:
-        print(f"{comments.LOCAL_NOTES_TITLE}:")
-    for line in notes_text:
-        print(f"  {line}" if line else "")
+    for line in conversation.show_lines(text, args.id):
+        print(line)
     for line in dependencies.show_dependency_lines(text, args.id):
         print(line)
     return 0

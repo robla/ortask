@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from ortask_cmds import comment
-from ortasklib import comments, manager, menu, taskui
+from ortasklib import comments, conversation, manager, menu, taskui
 
 SOURCE = "* Tasks\n** TODO t0001 Parent\nDesc\n*** TODO t0001.1 Child\n** TODO t0002 Next\n"
 PST = timezone(timedelta(hours=-8))
@@ -69,25 +69,58 @@ def test_cli_comment_writes_author(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
-def test_orti_comments_view_adds_unsaved_comment(tmp_path, monkeypatch):
+def test_orti_comments_view_reads_folds_and_adds(tmp_path, monkeypatch):
+    # t0066: the Comments control opens a linear, foldable reader of the task.
+    source = SOURCE.replace("Desc\n", ":PROPERTIES:\n:REPORTER: octocat\n:END:\n\n: Desc line\n")
+    source = text(comments.add_comment(source, "t0001", "Imported", "hubot", WHEN,
+                                       extra=(("SOURCE_ID", "9"),)))
     path = tmp_path / "tasks.org"
-    path.write_text(SOURCE)
+    path.write_text(source)
     monkeypatch.setattr(taskui, "default_reporter", lambda: "Tester")
     buf = taskui.OrgBuffer(path)
     controller = taskui.InteractiveTaskController(
         manager.Project("demo", tmp_path, path), buf, include_done=True,
     )
     workspace = controller._focus_view(taskui.load_menu_items(buf)[0])
+    assert workspace.summary.startswith("Reported by octocat · Tags: none")
+    assert workspace.focus_targets[6].text == "Desc line"  # Body without ": "
     session = menu.InlineMenuSession(workspace)
-    workspace.on_activate(session, len(workspace.focus_targets) - 1)
+    workspace.on_activate(session, 4)
     view = session.current_view
-    assert view.title == "Comments: t0001" and view.rows == []
+    assert view.title == "Comments: t0001" and view.plain
+    shown = [row.text for row in view.rows]
+    assert "Desc line" in shown and "▾ hubot · 2026-12-11 14:20" in shown
+    assert not any(line.startswith(": ") for line in shown)
+    assert view.summary == "1 comment: hubot"
+
+    view.on_result(session, menu.MenuResult("next", view.selected_index))
+    assert view.rows[view.selected_index].text == "▾ hubot · 2026-12-11 14:20"
+    view.on_result(session, menu.MenuResult("select", view.selected_index))
+    assert view.rows[view.selected_index].text == '▸ hubot · 2026-12-11 14:20 · "Imported"'
+    assert any(row.text.startswith("── 1 comment: hubot") for row in view.rows)
+
     view.on_result(session, menu.MenuResult("add", None))
     session.current_view.on_accept(session, "From orti")
     assert session.current_view is view
-    assert [row.text for row in view.rows] and view.rows[0].note == "From orti"
-    assert path.read_text() == SOURCE
-    assert comments.task_comments(buf.read(), "t0001")[0].author == "Tester"
+    assert view.rows[view.selected_index].text.startswith("▾ Tester · ")
+    assert view.rows[view.selected_index].text.endswith("(local, not posted)")
+    assert path.read_text() == source
+    assert view.summary == "2 comments: hubot, Tester"
+
+
+def test_folded_summary_counts_authors():
+    notes = [comments.Comment(a, "", (), 0) for a in ["hubot", "octocat", "octocat"]]
+    assert conversation.folded_summary(notes) == "3 comments: hubot, octocat (2)"
+    assert conversation.initially_folded(notes) == set()
+    assert conversation.initially_folded(notes * 2) == {0, 1, 2}
+
+
+def test_body_hides_and_restores_fixed_width_prefixes():
+    prose = ["", ": # Title", ":", ": text", ""]
+    shown, frame = conversation.body_view(prose)
+    assert shown == "# Title\n\ntext" and frame == (1, 1)
+    assert conversation.body_prose(shown + "\nmore", frame) == "\n: # Title\n:\n: text\n: more\n"
+    assert conversation.body_view(["plain", ": fixed"]) == ("plain\n: fixed", None)
 
 
 def test_local_notes_are_their_own_section(tmp_path, capsys):
@@ -106,4 +139,7 @@ def test_local_notes_are_their_own_section(tmp_path, capsys):
     path.write_text(updated)
     assert ortask.cmd_show(argparse.Namespace(file=path, id="t0001")) == 0
     out = capsys.readouterr().out
-    assert "Comments:\n  A [2026-12-11 Fri 14:20]\n    Noted\nLocal notes:\n  Call Dana first\n" in out
+    assert (
+        "Comments:\n  A · 2026-12-11 14:20 (local, not posted)\n    Noted\n"
+        "Local notes:\n  Call Dana first\n"
+    ) in out
