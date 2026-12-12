@@ -9,6 +9,7 @@ editing from ``core``/``tasks``, and the bounded application shell from
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,7 @@ try:
     from prompt_toolkit.formatted_text import FormattedText
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import (
+        ConditionalContainer,
         Dimension,
         FormattedTextControl,
         HSplit,
@@ -44,6 +46,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     FormattedText = None
     KeyBindings = None
     Dimension = None
+    ConditionalContainer = None
     FormattedTextControl = None
     HSplit = None
     ScrollOffsets = None
@@ -59,7 +62,8 @@ from .manager import Project, canonical_org_file, friendly_path
 
 
 DETAIL_LINE_LIMIT = 20
-THREAD_PAGE = 10
+# Rows the Title, Body, and Subtasks fields take in a 20-row session.
+WORKSPACE_FIELD_ROWS = 12
 WORKSPACE_SUBTASK_HEIGHT = 5
 DEPENDENCY_NOTES = dependencies.DEPENDENCY_NOTES
 DEPENDENCY_HELP_NOTES = [
@@ -2287,7 +2291,9 @@ class InteractiveTaskController:
             20,
         )
 
-        thread: dict = {"folded": None, "count": 0, "lines": [], "cursor": 0}
+        # While Comments is open, the whole task reads as one scrolling
+        # document: title, description, subtasks, comments, local notes (t0068).
+        thread: dict = {"folded": set(), "count": 0, "lines": [], "top": 0}
 
         def comments_open() -> bool:
             return (
@@ -2303,19 +2309,65 @@ class InteractiveTaskController:
 
         def thread_lines() -> list[conversation.Line]:
             talk = task_conversation()
-            notes = talk.comments if talk is not None else []
-            if thread["folded"] is None:
-                thread["folded"] = conversation.initially_folded(notes)
-            elif len(notes) != thread["count"]:
-                # Keep earlier choices; a newly added comment opens.
-                thread["folded"] = {i for i in thread["folded"] if i < len(notes) - 1}
+            if talk is None:
+                thread["lines"] = []
+                return []
+            notes = talk.comments
+            # Every comment starts expanded; folds last for the session.
+            thread["folded"] = {i for i in thread["folded"] if i < len(notes)}
             thread["count"] = len(notes)
             width = max(shutil.get_terminal_size((80, 24)).columns - 4, 40)
-            thread["lines"] = (
-                [] if talk is None else conversation.thread(talk, thread["folded"], width)
+            head = dataclasses.replace(
+                talk,
+                heading=title_area.text,
+                attribution="",
+                description=body_area.text.splitlines(),
+                comments=[],
+                notes=[],
             )
-            thread["cursor"] = max(0, min(thread["cursor"], len(thread["lines"]) - 1))
-            return thread["lines"]
+            lines = conversation.render(head, set(), width)
+            if descendant_subtasks:
+                lines.append(conversation.Line("Subtasks", "bold"))
+                lines += [
+                    conversation.Line(
+                        f"  {sub.task.state:<8}{sub.task.ref} {sub.task.text}"
+                    )
+                    for sub in descendant_subtasks
+                    if sub.task is not None
+                ]
+                lines.append(conversation.Line(""))
+            lines.append(conversation.Line(
+                f"▾ Comments ({len(notes)})   + expand all · - collapse all", "bold"
+            ))
+            lines.append(conversation.Line(""))
+            lines += conversation.thread(talk, thread["folded"], width)
+            thread["lines"] = lines
+            return lines
+
+        def page_rows() -> int:
+            info = comments_control.render_info if comments_control is not None else None
+            return info.window_height if info is not None else 10
+
+        def scroll_to(top: int) -> None:
+            last = max(len(thread["lines"]) - page_rows(), 0)
+            thread["top"] = max(0, min(top, last))
+
+        def current_comment() -> int | None:
+            """The comment at the top of the page, else the first header on it."""
+            lines = thread["lines"]
+            top = thread["top"]
+            if top < len(lines) and lines[top].comment is not None:
+                return lines[top].comment
+            for line in lines[top:top + page_rows()]:
+                if line.header:
+                    return line.comment
+            return None
+
+        def show_comment(target: int) -> None:
+            for index, line in enumerate(thread_lines()):
+                if line.header and line.comment == target:
+                    scroll_to(index)
+                    return
 
         def comments_render():
             talk = task_conversation()
@@ -2331,14 +2383,17 @@ class InteractiveTaskController:
                     authors = conversation.folded_summary(notes).split(": ", 1)[-1]
                     fragments.append(("class:dim", f"  {authors}"))
                 return FormattedText(fragments)
-            fragments = [(style, f"▾ {label_text}")]
             lines = thread_lines()
-            if not lines:
-                fragments.append(("class:dim", "\n  (no comments; a adds one)"))
+            scroll_to(thread["top"])
+            current = current_comment()
+            fragments = []
             for index, line in enumerate(lines):
-                fragments.append(("", "\n"))
-                if index == thread["cursor"]:
+                if index:
+                    fragments.append(("", "\n"))
+                if index == thread["top"]:
+                    # The window scrolls to keep this visible, at the top.
                     fragments.append(("[SetCursorPosition]", ""))
+                if line.header and line.comment == current:
                     fragments.append(("class:selected.other", f"▶ {line.text}"))
                 else:
                     line_style = "class:dim" if line.style == "dim" else line.style
@@ -2348,22 +2403,13 @@ class InteractiveTaskController:
         def comments_height():
             if not comments_open():
                 return 1
-            rows = max(len(thread_lines()), 1) + 1
-            return Dimension(min=min(rows, 3), preferred=rows, max=rows)
+            return Dimension(min=3, preferred=max(len(thread_lines()), 1))
 
         def thread_comment() -> int | None:
-            lines = thread["lines"]
-            return lines[thread["cursor"]].comment if lines else None
+            return current_comment()
 
         def focus_thread_comment(target: int) -> None:
-            for index, line in enumerate(thread_lines()):
-                if line.header and line.comment == target:
-                    thread["cursor"] = index
-                    return
-
-        def move_thread(delta: int) -> None:
-            last = len(thread["lines"]) - 1
-            thread["cursor"] = max(0, min(thread["cursor"] + delta, last))
+            show_comment(target)
 
         def add_thread_comment(session: menu.InlineMenuSession, body: str) -> None:
             author = default_reporter()
@@ -2395,6 +2441,7 @@ class InteractiveTaskController:
 
             launch_editor_at(session, line_of)
 
+        comments_control: Window | None = None
         thread_keys = KeyBindings()
 
         def thread_key(*keys: str):
@@ -2406,45 +2453,54 @@ class InteractiveTaskController:
 
         @thread_key("up", "k")
         def _thread_up(_event) -> None:
-            move_thread(-1)
+            scroll_to(thread["top"] - 1)
 
         @thread_key("down", "j")
         def _thread_down(_event) -> None:
-            move_thread(1)
+            scroll_to(thread["top"] + 1)
 
         @thread_key(" ", "pagedown")
         def _thread_page_down(_event) -> None:
-            move_thread(THREAD_PAGE)
+            scroll_to(thread["top"] + max(page_rows() - 1, 1))
 
         @thread_key("pageup")
         def _thread_page_up(_event) -> None:
-            move_thread(-THREAD_PAGE)
+            scroll_to(thread["top"] - max(page_rows() - 1, 1))
+
+        @thread_key("home")
+        def _thread_home(_event) -> None:
+            scroll_to(0)
+
+        @thread_key("end")
+        def _thread_end(_event) -> None:
+            scroll_to(len(thread["lines"]))
 
         @thread_key("n", "p")
         def _thread_jump(event) -> None:
-            direction = 1 if event.key_sequence[0].key == "n" else -1
-            lines = thread["lines"]
-            index = thread["cursor"] + direction
-            while 0 <= index < len(lines):
-                if lines[index].header:
-                    thread["cursor"] = index
-                    return
-                index += direction
+            forward = event.key_sequence[0].key == "n"
+            top = thread["top"]
+            headers = [i for i, line in enumerate(thread["lines"]) if line.header]
+            later = [i for i in headers if i > top] if forward else [i for i in headers if i < top]
+            if later:
+                scroll_to(later[0] if forward else later[-1])
 
-        @thread_key("enter", "c-i")
+        @thread_key("c-i", "enter")
         def _thread_fold(_event) -> None:
-            target = thread_comment()
+            target = current_comment()
             if target is not None:
                 thread["folded"] ^= {target}
-                focus_thread_comment(target)
+                show_comment(target)
 
         @thread_key("+", "-")
         def _thread_fold_all(event) -> None:
-            target = thread_comment()
+            target = current_comment()
             unfold = event.key_sequence[0].key == "+"
             thread["folded"] = set() if unfold else set(range(thread["count"]))
             if target is not None:
-                focus_thread_comment(target)
+                show_comment(target)
+            else:
+                thread_lines()
+                scroll_to(thread["top"])
 
         @thread_key("a")
         def _thread_add(_event) -> None:
@@ -2471,7 +2527,7 @@ class InteractiveTaskController:
             ),
             height=comments_height,
             wrap_lines=False,
-            scroll_offsets=ScrollOffsets(top=1, bottom=1),
+            get_vertical_scroll=lambda _window: thread["top"],
             always_hide_cursor=True,
         )
         compact_controls = VSplit(
@@ -2490,12 +2546,17 @@ class InteractiveTaskController:
         container = HSplit(
             [
                 compact_controls,
-                label("Title"),
-                title_area,
-                label("Body"),
-                body_area,
-                label("Subtasks"),
-                subtask_control,
+                ConditionalContainer(
+                    HSplit([
+                        label("Title"),
+                        title_area,
+                        label("Body"),
+                        body_area,
+                        label("Subtasks"),
+                        subtask_control,
+                    ]),
+                    filter=~Condition(comments_open),
+                ),
                 comments_control,
             ]
         )
@@ -3289,8 +3350,8 @@ class InteractiveTaskController:
                 "Ctrl-S save · C-g help · Esc back"
             ),
             editing_instruction=lambda: (
-                "↑↓ scroll · n/p comment · Enter fold · +/- all · "
-                "a add · e editor · Esc close"
+                "↑↓ PgDn · n/p · Tab fold · +/- all · "
+                "a add · e edit · Esc close"
                 if comments_open() else
                 "EDITING FIELD · arrows edit · Esc finish · Ctrl-S save · C-g help"
             ),
@@ -3334,7 +3395,11 @@ class InteractiveTaskController:
             on_list_move=move_subtask_list,
             activate_focus_indices=frozenset(activate_focus_indices),
             on_activate=activate_control,
-            extra_height=lambda: len(thread_lines()) + 1 if comments_open() else 0,
+            # Rows the open document needs beyond what the hidden fields used.
+            extra_height=lambda: (
+                max(len(thread_lines()) - WORKSPACE_FIELD_ROWS, 0)
+                if comments_open() else 0
+            ),
             on_external=workspace_external,
             exit_owner=self,
             exit_label=task_ref(),

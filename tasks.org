@@ -1160,7 +1160,7 @@ unfold the comment thread in place below Subtasks (an accordion) instead of
 opening a separate screen. Keep folding, the folded author summary, and
 =a=/=e= from t0066. =orti= may grow up to the full terminal height when the
 thread is unfolded. See =docs/orti.md=, "Task Workspace" and "Comments".
-** TODO t0068 Scroll the task description and comments together in orti
+** DONE t0068 Scroll the task description and comments together in orti
 RobLa reports that the two independently scrolling panes make it hard to
 read the original discussion and replies on ABIF t0003 at 103 columns by
 58 rows. The existing =+= shortcut for expanding all comments is hard to find.

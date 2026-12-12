@@ -20,10 +20,6 @@ _FIXED_RE = re.compile(r"^:(?: |$)")
 _PROPERTY_RE = re.compile(r"^\s*:(?P<name>[^:\s]+):\s*(?P<value>.*?)\s*$")
 _STAMP_RE = re.compile(r"\[(\d{4}-\d{2}-\d{2})(?: \w+)?(?: (\d{1,2}:\d{2}))?\]")
 
-#: Threads longer than this open with all but the newest few folded.
-LONG_THREAD = 5
-OPEN_IN_LONG_THREAD = 3
-
 
 def unfix(lines) -> list[str]:
     """Drop fixed-width ``: `` prefixes; other lines are unchanged."""
@@ -105,13 +101,6 @@ def folded_summary(notes: list[native_comments.Comment]) -> str:
     )
     noun = "comment" if len(notes) == 1 else "comments"
     return f"{len(notes)} {noun}: {authors}"
-
-
-def initially_folded(notes: list[native_comments.Comment]) -> set[int]:
-    """Working default: all open, except older comments in long threads."""
-    if len(notes) <= LONG_THREAD:
-        return set()
-    return set(range(len(notes) - OPEN_IN_LONG_THREAD))
 
 
 @dataclass(frozen=True)

@@ -33,8 +33,8 @@ one final bounded frame with a factual outcome (`No changes to tasks.org`,
 
 From the task list, `Enter` opens a task's workspace for editing its state,
 priority, title, and body, with child screens for dependencies and
-properties. Its last field, Comments, unfolds the task's comment thread in
-place, including an imported GitHub issue's discussion.
+properties. Its last field, Comments, opens the whole task, including an
+imported GitHub issue's discussion, as one scrolling document.
 
 By default `orti` starts on open (`TODO`) tasks, matching `ortask.py list`.
 Passing `list --all` or `list --done` seeds the initial visibility filter.
@@ -141,8 +141,8 @@ fields never mutates text accidentally:
 
     - `Enter` on `Deps` or `Properties` opens that child screen.
     - `Enter` on `State`, `Priority`, `Title`, `Body`, or `Subtasks` enters
-      that control; on `Comments` it unfolds the thread (see
-      [Comments](#comments)).
+      that control; on `Comments` it opens the task as one scrolling
+      document (see [Comments](#comments)).
     - `e` opens `$VISUAL` or `$EDITOR` at the task heading, or at the
       `:PROPERTIES:` drawer / planning line when `[ Properties (N) ]` is
       focused. If workspace drafts are dirty, `orti` first offers `Save`,
@@ -182,29 +182,41 @@ intact).
 ### Comments
 
 `[ ▸ Comments (N) ]`, the workspace's last field, names who has commented.
-`Enter` unfolds the thread in place below it, as an accordion, and `Esc` folds
-it away again. While the thread is open, `orti` grows past its usual 20 rows,
-up to the full terminal height, so that the thread fits; it shrinks again when
-the thread closes. Fixed-width `: ` prefixes are never shown, and `ort show`
-prints comments with the same headers.
+`Enter` opens the whole task as one scrolling document: title, description,
+subtasks, then every comment in order, then local notes. The field rows give
+way to it, `orti` grows up to the full terminal height, and `Esc` closes it
+again. The description shows the workspace's current draft. Fixed-width `: `
+prefixes are never shown, and `ort show` prints comments with the same
+headers.
 
 ```text
-Subtasks
-  (none)
-▾ Comments (3)
+ State [TODO]  Priority [none]  [ Deps none ]  [ Properties (1) ]
+  Quantity delimiter: Asterisk or colon?
+  ──────────────────────────────────────────────────────────────
+  The original description, wrapped to the terminal.
+
+  Subtasks
+    TODO    t0003.1 Decide
+
+  ▾ Comments (3)   + expand all · - collapse all
+
 ▶ ▾ hubot · 2026-11-04 10:02
     First comment, full text, wrapped.
+
   ▸ octocat · 2026-11-05 08:40 · "Still happens on 2.1 when…"
+
   ▾ alex · 2026-12-11 14:20 (local, not posted)
     Reproduced locally.
 
   ── Local notes ──────────────────────────────────────────────
     Check file-descriptor cleanup first.
-↑↓ scroll · n/p comment · Enter fold · +/- all · a add · e editor · Esc close
+↑↓ PgDn · n/p · Tab fold · +/- all · a add · e edit · Esc close
 ```
 
-- **Initial folding:** threads of up to five comments open fully expanded;
-  longer threads fold older comments and leave the newest three expanded.
+- Every comment starts expanded. Folds last for the session, and folding or
+  adding a comment keeps it in view.
+- `▶` marks the current comment: the one at the top of the page, else the
+  first one on it. `Tab`, `e`, and the reading position follow it.
 - Folded comments retain a one-line preview. When every comment is folded, a
   summary line reports total and per-author counts (for example
   `── 3 comments: hubot, octocat (2) (+ to unfold all)`).
@@ -214,14 +226,15 @@ Subtasks
 
 | Key | Action |
 |---|---|
-| `Up` / `Down`, `j` / `k` | Scroll line by line. |
-| `Space`, `PgDn` / `PgUp` | Scroll down or up by page. |
-| `n` / `p` | Jump to the next or previous comment header. |
-| `Enter`, `Tab` | Fold or unfold the comment at the cursor. |
-| `+` / `-` | Unfold every comment or fold every comment. |
+| `Up` / `Down`, `j` / `k` | Scroll one line. |
+| `Space`, `PgDn` / `PgUp` | Scroll one page, keeping a line of overlap. |
+| `Home` / `End` | Go to the start or end of the document. |
+| `n` / `p` | Bring the next or previous comment to the top. |
+| `Tab`, `Enter` | Fold or unfold the current comment. |
+| `+` / `-` | Expand or collapse every comment. |
 | `a` | Open a multi-line input; `Ctrl-S` stages a new attributed comment under the task's `Comments` heading in `OrgBuffer` (`Esc` cancels). |
-| `e` | Open `$VISUAL` or `$EDITOR` at the focused comment's heading line (or at the task heading outside a comment). |
-| `Esc` | Fold the thread away and return to field navigation. |
+| `e` | Open `$VISUAL` or `$EDITOR` at the current comment's heading line (or at the task heading when no comment is in view). |
+| `Esc` | Close the document and return to field navigation. |
 
 `C-s` saves as everywhere (see [GLOBAL KEYS](#global-keys)); an added comment
 stays staged until saved.

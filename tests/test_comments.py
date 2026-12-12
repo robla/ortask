@@ -76,12 +76,23 @@ def _press(control, key):
     binding.handler(SimpleNamespace(key_sequence=[SimpleNamespace(key=key)]))
 
 
+def _top(control):
+    """The document line the window scrolls to (its cursor line)."""
+    text = ""
+    for style, fragment in control.content.text():
+        if style == "[SetCursorPosition]":
+            return text.count("\n")
+        text += fragment
+    return None
+
+
 def _shown(control):
     return "".join(text for _style, text in control.content.text()).splitlines()
 
 
 def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
-    # t0067: Comments is the workspace's last field and unfolds below Subtasks.
+    # t0067: Comments is the workspace's last field; t0068: opening it reads
+    # the whole task as one scrolling document.
     source = SOURCE.replace("Desc\n", ":PROPERTIES:\n:REPORTER: octocat\n:END:\n\n: Desc line\n")
     source = text(comments.add_comment(source, "t0001", "Imported", "hubot", WHEN,
                                        extra=(("SOURCE_ID", "9"),)))
@@ -105,22 +116,34 @@ def test_orti_comments_unfold_in_place_fold_and_add(tmp_path, monkeypatch):
     controller.session = session
     workspace.focused_index = workspace.editing_index = index  # Enter
     shown = _shown(panel)
-    assert shown[:2] == ["▾ Comments (1)", "▶ ▾ hubot · 2026-12-11 14:20"]
-    assert "    Imported" in shown and not any(": " == line[2:4] for line in shown)
-    assert workspace.extra_height() == len(shown)
+    # t0068: one document; title, description, subtasks, then the thread.
+    assert shown[:3] == ["  Parent", "  " + "─" * 72, "  Desc line"]
+    assert shown[4:6] == ["  Subtasks", "    TODO    t0001.1 Child"]
+    assert shown[7] == "  ▾ Comments (1)   + expand all · - collapse all"
+    assert shown[9:11] == ["▶ ▾ hubot · 2026-12-11 14:20", "    Imported"]
+    assert not any(": " == line[2:4] for line in shown)
+    assert _top(panel) == 0
 
+    page = 10  # before the first render, a page is ten rows
+    _press(panel, "n")
+    assert _top(panel) == min(9, len(shown) - page)  # clamped to the last page
     _press(panel, "c-i")
     shown = _shown(panel)
-    assert '▶ ▸ hubot · 2026-12-11 14:20 · "Imported"' in shown
-    assert any(line.startswith("  ── 1 comment: hubot") for line in shown)
+    header = shown.index('▶ ▸ hubot · 2026-12-11 14:20 · "Imported"')
+    assert shown[header - 2].startswith("  ── 1 comment: hubot")
+    assert _top(panel) == min(header, len(shown) - page)  # reading position kept
     _press(panel, "+")
     assert "    Imported" in _shown(panel)
+    _press(panel, "home")
+    assert _top(panel) == 0
 
     _press(panel, "a")
     session.current_view.on_accept(session, "From orti")
     assert session.current_view is workspace
-    cursor = next(line for line in _shown(panel) if line.startswith("▶"))
-    assert cursor.startswith("▶ ▾ Tester · ") and cursor.endswith("(local, not posted)")
+    shown = _shown(panel)
+    added = next(i for i, line in enumerate(shown) if "▾ Tester · " in line)
+    assert shown[added].endswith("(local, not posted)")
+    assert _top(panel) <= added < _top(panel) + page  # the new comment is in view
     assert path.read_text() == source
 
     workspace.editing_index = None  # Esc folds the thread away
@@ -152,8 +175,6 @@ def test_orti_comments_add_through_keys_in_a_real_session(tmp_path, monkeypatch)
 def test_folded_summary_counts_authors():
     notes = [comments.Comment(a, "", (), 0) for a in ["hubot", "octocat", "octocat"]]
     assert conversation.folded_summary(notes) == "3 comments: hubot, octocat (2)"
-    assert conversation.initially_folded(notes) == set()
-    assert conversation.initially_folded(notes * 2) == {0, 1, 2}
 
 
 def test_body_hides_and_restores_fixed_width_prefixes():
