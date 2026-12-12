@@ -1365,11 +1365,17 @@ def test_show_expands_descendants_and_resolves_shorthand(tmp_path: Path, capsys)
 
     assert ortask.cmd_show(argparse.Namespace(file=org_file, id="26W24")) == 0
     out = capsys.readouterr().out
-    assert "** TODO tw26W24 Weekly parent" in out
+    assert out.startswith("tw26W24 Weekly parent  ·  TODO\n")
     assert "Promo link" in out
-    assert "*** TODO tw26W24.1 Subtask" in out
-    assert "**** TODO tw26W24.1.1 Deep subtask" in out
+    assert "Subtasks\n  TODO  tw26W24.1 Subtask\n    TODO  tw26W24.1.1 Deep subtask\n" in out
     assert "t0002" not in out  # a sibling task and its child are not shown
+
+    # --org prints the subtree exactly as the file has it.
+    assert ortask.cmd_show(argparse.Namespace(file=org_file, id="26W24", org=True)) == 0
+    assert capsys.readouterr().out == (
+        "** TODO tw26W24 Weekly parent\nPromo link\n"
+        "*** TODO tw26W24.1 Subtask\n**** TODO tw26W24.1.1 Deep subtask\n"
+    )
 
     # A missing ID is a clean exit-1 error rather than a crash.
     assert ortask.cmd_show(argparse.Namespace(file=org_file, id="t0404")) == 1
@@ -1452,7 +1458,7 @@ def test_cli_smoke_tests(tmp_path: Path) -> None:
         check=False,
     )
     assert show_result.returncode == 0
-    assert "*** TODO t0001.1 Smoke child" in show_result.stdout
+    assert "  TODO  t0001.1 Smoke child" in show_result.stdout
 
     interactive_result = subprocess.run(
         [sys.executable, str(ROOT / "ortask.py"), "-i", "--file", str(org_file)],
@@ -1683,6 +1689,8 @@ def test_bash_show_completes_task_ids_in_the_first_argument(tmp_path: Path) -> N
     assert complete(["ort", "show", "t0001"]) == ["t0001", "t0001.1"]
     assert complete(["ort", "show", "--", "t0001."]) == ["t0001.1"]
     assert complete(["ort", "show", "t0001", ""]) == []
+    assert complete(["ort", "show", "--o"]) == ["--org"]
+    assert complete(["ort", "show", "--org", "t0001."]) == ["t0001.1"]
     assert complete(["ort", "roadmap", "t0002", "t0001."]) == ["t0001.1"]
     assert complete(["ort", "roadmap", "--format", ""]) == ["plain", "json"]
     assert complete(["ort", "show", ""], "env.org") == ["t0020"]

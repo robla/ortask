@@ -215,9 +215,10 @@ def test_local_notes_are_their_own_section(tmp_path, capsys):
     assert ortask.cmd_show(argparse.Namespace(file=path, id="t0001")) == 0
     out = capsys.readouterr().out
     assert (
-        "Comments:\n  A · 2026-12-11 14:20 (local, not posted)\n    Noted\n"
-        "Local notes:\n  Call Dana first\n"
+        "Comments (1)\n\n▾ A · 2026-12-11 14:20 (local, not posted)\n  Noted\n\n"
+        "── Local notes "
     ) in out
+    assert "\n  Call Dana first\n" in out
 
 
 @pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")

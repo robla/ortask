@@ -168,21 +168,34 @@ def thread(conversation: Conversation, folded: set[int], width: int = 80) -> lis
     return lines
 
 
-def show_lines(text: str, task_id: str) -> list[str]:
-    """The comments and local notes as ``ort show`` prints them: unfolded."""
-    out = []
-    notes = native_comments.task_comments(text, task_id)
-    if notes:
-        out.append("Comments:")
-    for note in notes:
-        out.append(f"  {comment_header(note)}")
-        out += [f"    {line}" if line else "" for line in unfix(note.text)]
-    local = unfix(native_comments.local_notes(text, task_id))
-    if local:
-        out.append(f"{native_comments.LOCAL_NOTES_TITLE}:")
-        out += [f"  {line}" if line else "" for line in local]
-    return out
-
+def show_lines(text: str, task_id: str, width: int = 80) -> list[str]:
+    """The task as ``ort show`` prints it: laid out as in ``orti``, unfolded."""
+    talk = read(text, task_id)
+    metadata = tasks.task_metadata(text, task_id)
+    items = orglib.parse(text).tasks()
+    item = tasks.resolve_task(items, task_id)
+    priority = f" [#{item.priority}]" if item.priority else ""
+    tags = f"  :{item.tags}:" if item.tags else ""
+    lines = [Line(f"{item.ref} {item.text}  ·  {item.state}{priority}{tags}")]
+    if talk.attribution:
+        lines.append(Line(talk.attribution))
+    if metadata.planning:
+        lines.append(Line(metadata.planning.strip()))
+    lines.append(Line("─" * min(width, 72)))
+    lines += description_lines(talk.description, width)
+    subtasks = tasks.descendant_items(items, item, text.splitlines())
+    if subtasks:
+        lines.append(Line("Subtasks"))
+        lines += [
+            Line("  " * (sub.level - item.level) + f"{sub.state:<5} {sub.ref} {sub.text}")
+            for sub in subtasks
+        ]
+        lines.append(Line(""))
+    if talk.comments:
+        lines.append(Line(f"Comments ({len(talk.comments)})"))
+        lines.append(Line(""))
+    lines += thread(talk, set(), width)
+    return [line.text for line in lines]
 
 def body_view(prose_lines) -> tuple[str, tuple[int, int] | None]:
     """Body text for ``orti``, and the blank-line frame of a fixed-width body.

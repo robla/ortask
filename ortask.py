@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -128,15 +129,21 @@ def cmd_show(args: argparse.Namespace) -> int:
     args.id = normalize_id(args.id)
     text = args.file.read_text(encoding="utf-8")
     try:
-        lines = tasks.show_lines(text, args.id)
+        if getattr(args, "org", False):
+            for line in tasks.show_lines(text, args.id):
+                print(line)
+            return 0
+        # Wrap for a terminal; a pipe gets whole lines for less and grep.
+        width = shutil.get_terminal_size().columns if sys.stdout.isatty() else 10**6
+        lines = conversation.show_lines(text, args.id, width)
     except tasks.TaskNotFound:
         print(f"task not found: {args.id}", file=sys.stderr)
         return 1
     except core.AmbiguousTask as exc:
         return _report_ambiguous(exc)
+    while lines and not lines[-1]:
+        lines.pop()
     for line in lines:
-        print(line)
-    for line in conversation.show_lines(text, args.id):
         print(line)
     for line in dependencies.show_dependency_lines(text, args.id):
         print(line)
@@ -934,6 +941,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_show = sub.add_parser("show", help="show a single task by ID")
     p_show.add_argument("id", metavar="ID")
+    p_show.add_argument(
+        "--org", action="store_true",
+        help="print the task's Org subtree exactly as the file has it",
+    )
 
     status.register(sub)
 

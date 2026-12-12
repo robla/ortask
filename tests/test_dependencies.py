@@ -184,7 +184,9 @@ def test_show_outputs_both_directions_and_preserves_source(tmp_path: Path, capsy
     out = capsys.readouterr().out
     assert "Dependencies: blocked" in out
     assert "Prerequisites:\n    TODO t0001 First" in out
-    assert ":BLOCKER: ids(proj-a)" in out
+    assert ortask.cmd_show(argparse.Namespace(file=path, id="26W24", org=True)) == 0
+    out = capsys.readouterr().out
+    assert ":BLOCKER: ids(proj-a)" in out and "Dependencies" not in out
     assert ortask.cmd_show(argparse.Namespace(file=path, id="t0001")) == 0
     assert "Dependents:\n    TODO tw26W24 Second" in capsys.readouterr().out
     assert path.read_bytes() == original

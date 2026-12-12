@@ -186,18 +186,13 @@ def format_json(items: list[TodoItem]) -> str:
 # ---------------------------------------------------------------------------
 
 def show_lines(text: str, task_id: str) -> list[str]:
-    """Return the org lines for a task: its heading, body, and descendants.
+    """Return a task's Org subtree exactly as the file has it (``show --org``).
 
     Raises ``TaskNotFound`` if ``task_id`` does not resolve.
     """
-    items = parse_org(text)
-    item = resolve_task(items, task_id)
-
-    out = [build_org_heading(item), *item.body_lines]
-    for sub in descendant_items(items, item, text.splitlines()):
-        out.append(build_org_heading(sub))
-        out.extend(sub.body_lines)
-    return out
+    item = resolve_task(parse_org(text), task_id)
+    lines = text.splitlines()
+    return lines[item.line_num:subtree_end(lines, item.line_num, item.level)]
 
 
 # ---------------------------------------------------------------------------

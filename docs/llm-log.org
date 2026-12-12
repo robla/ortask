@@ -387,3 +387,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Codex [2026-12-12 Sat 01:20 PST]: Pin reporter and filing time, hide empty Subtasks panels, support q and selective unfolding in Comments, and file t0069 for a Subtasks accordion.
 ** Codex [2026-12-12 Sat 01:43 PST]: Give the Comments document a line cursor, scroll at window edges, and toggle replies or the whole thread with Space.
 ** Codex [2026-12-12 Sat 01:50 PST]: Unfold Comments in the task document, share scrolling with subtasks, and pin the inline title and blue reporter credit above the draft.
+** Claude [2026-12-12 Sat 01:59 PST]: Render =ort show= like =orti= (heading, attribution, description, subtasks, comments, local notes) and add =ort show --org= for the task's exact Org subtree.

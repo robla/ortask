@@ -25,7 +25,7 @@ ortask.py pull [<id>] [--dry-run] [--ours | --theirs] [--file FILE]
 ortask.py push [<id>] [--dry-run] [--file FILE]
 ortask.py repair [--dry-run | --fix] [--file FILE]
 ortask.py [--file FILE] roadmap [ID ...] [--all] [--format plain|json | --json]
-ortask.py show <id> [--file FILE]
+ortask.py show <id> [--org] [--file FILE]
 ortask.py status [--file FILE]
 ortask.py -i | --interactive [--file FILE] [list --todo | --done | --all]
 ```
@@ -583,18 +583,27 @@ exit with status 1. Complete reports exit with status 0. JSON output contains
 
 ```
 ortask.py show t0001
+ortask.py show --org t0001
 ```
 
-Print a single task by ID, including its body text, properties drawer,
-deadlines, and any subtasks, then its comments (`t0063`) with author and time,
-then its local notes.
+Print a single task by ID, laid out as `orti`'s Comments view shows it: a
+heading line with state, priority, and tags; who reported it, when, and its
+GitHub issue; any planning line; the description without fixed-width `: `
+prefixes; its subtasks; every comment (`t0063`) with author and time; and its
+local notes. On a terminal, text wraps to its width; through a pipe, lines are
+printed whole, so `ort show t0001 | less` reads the whole task.
+
+`--org` prints the task's Org subtree exactly as the file has it, properties
+drawers, comments, and all, and nothing else. Use it to paste into Emacs, to
+diff, or from scripts.
 
 A task's own `Local notes` child heading holds Org-only notes (`t0060.5`).
 Import never writes there, and sync will never publish it, which keeps local
 notes apart from an imported description and from comments. Write it by hand
 or with the external editor; it may contain subheadings.
 
-A read-only Dependencies section follows the task (`t0056.1`). It reports
+Without `--org`, a read-only Dependencies section follows the task
+(`t0056.1`). It reports
 `ready`, `blocked`, or `unevaluated`, explains unmet or unresolved prerequisites,
 and lists prerequisites and reverse dependents with source line numbers.
 References resolve Org `:ID:` values within the same file, including headings

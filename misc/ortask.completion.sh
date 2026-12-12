@@ -97,6 +97,7 @@ _ortask_complete()
     local push_opts="--dry-run --file --help"
     local apply_opts="--template --week --date --dry-run --file --help"
     local id_opts="--file --help"
+    local show_opts="--org --file --help"
     local done_opts="--remove-blockers --file --help"
 
     case "$prev" in
@@ -174,7 +175,7 @@ _ortask_complete()
             apply)
                 COMPREPLY=( $(compgen -W "$apply_opts" -- "$cur") )
                 ;;
-            archive|comment|init|open|show)
+            archive|comment|init|open)
                 COMPREPLY=( $(compgen -W "$id_opts" -- "$cur") )
                 ;;
             done)
@@ -204,6 +205,9 @@ _ortask_complete()
             roadmap)
                 COMPREPLY=( $(compgen -W "$roadmap_opts" -- "$cur") )
                 ;;
+            show)
+                COMPREPLY=( $(compgen -W "$show_opts" -- "$cur") )
+                ;;
             *)
                 COMPREPLY=()
                 ;;
@@ -212,6 +216,9 @@ _ortask_complete()
         mapfile -t COMPREPLY < <(_ortask_task_ids "${words[0]}" "$cur" "${file_opts[@]}")
     elif [[ "$command" == show || "$command" == comment || "$command" == pull || "$command" == push ]]; then
         local id_index=$((i + 1))
+        if [[ "$command" == show && "${words[id_index]}" == --org ]]; then
+            ((id_index++))
+        fi
         if [[ "${words[id_index]}" == -- ]]; then
             ((id_index++))
         fi
