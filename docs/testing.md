@@ -8,6 +8,9 @@ Use `pytest` and small temporary Org files. Tests should avoid real user files
 and should not depend on `~/.config/ortask` unless `XDG_CONFIG_HOME` is pointed
 at a temporary directory.
 
+When `pytest-xdist` is installed, `tests/conftest.py` runs the suite in
+parallel; otherwise it runs serially. Use `pytest -n 0` to force a serial run.
+
 ## Dependency inspection (t0056.1)
 
 `python3 -m pytest -q tests/test_dependencies.py` checks generic outline spans
