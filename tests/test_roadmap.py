@@ -151,3 +151,67 @@ def test_orti_roadmap_opens_a_step_and_returns_to_dependencies(tmp_path: Path, m
     assert "needed by t0001" in seen[1].rows[0].text
     assert session.current_view is seen[0]
     assert path.read_text() == original
+
+
+@pytest.fixture
+def circular_tasks(tmp_path: Path) -> Path:
+    path = tmp_path / "tasks.org"
+    path.write_bytes((ROOT / "tests/fixtures/circular/tasks.org").read_bytes())
+    return path
+
+
+def test_cli_three_task_cycle(circular_tasks: Path) -> None:
+    # Both commands must terminate and explain why the goal cannot be resolved.
+    command = [sys.executable, str(ROOT / "ortask.py"), "--file", str(circular_tasks)]
+    show = subprocess.run(command + ["show", "t0001"], capture_output=True, text=True, timeout=5)
+    assert show.returncode == 0, show.stderr
+    assert "dependency cycle reachable from this task" in show.stdout
+    plan = subprocess.run(command + ["roadmap"], capture_output=True, text=True, timeout=5)
+    assert plan.returncode == 2, plan.stderr
+    assert "Dependency cycle: t0001 → t0002 → t0003 → t0001" in plan.stdout
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_orti_three_task_cycle(circular_tasks: Path) -> None:
+    # Follow every prerequisite back to the goal, open its roadmap and exit.
+    original = circular_tasks.read_bytes()
+    # Bound the whole session even if a key handler spins without returning.
+    result = subprocess.run(
+        [sys.executable, __file__, "-i", "--file", str(circular_tasks)],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "Edit t0001", "Dependencies: t0001",
+        "Edit t0002", "Dependencies: t0002",
+        "Edit t0003", "Dependencies: t0003",
+        "Edit t0001", "Dependencies: t0001", "Roadmap: t0001",
+    ]
+    assert circular_tasks.read_bytes() == original
+
+
+def _drive_orti_cycle() -> int:
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+    from unittest.mock import patch
+
+    import ortask
+
+    push = menu.InlineMenuSession.push_view
+
+    def record(session, view) -> None:
+        print(view.title, flush=True)
+        push(session, view)
+
+    deps = "\x1b[Z\x1b[Z\r"  # Shift-Tab twice from Title, Enter
+    prerequisite = "\x1b[B\r"  # Skip the cycle warning.
+    with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
+        pin.send_text("\r" + (deps + prerequisite) * 3 + deps + "r\x18")
+        with patch.object(menu, "interactive_select_available", return_value=True), \
+                patch.object(menu.InlineMenuSession, "push_view", record):
+            return ortask.main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(_drive_orti_cycle())

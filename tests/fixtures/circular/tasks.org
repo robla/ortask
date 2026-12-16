@@ -1,0 +1,17 @@
+#+TODO: TODO | DONE MOOT
+* Tasks
+** TODO t0001 Step 1 :goal:
+:PROPERTIES:
+:ID: step-1
+:BLOCKER: ids(step-2)
+:END:
+** TODO t0002 Step 2
+:PROPERTIES:
+:ID: step-2
+:BLOCKER: ids(step-3)
+:END:
+** TODO t0003 Step 3
+:PROPERTIES:
+:ID: step-3
+:BLOCKER: ids(step-1)
+:END:
