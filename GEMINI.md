@@ -44,7 +44,7 @@ This file provides guidance and repository context for Gemini when working in th
 ./projmgr.py list                  # Overview of all registered projects
 ./projmgr.py -i                    # Launch interactive project navigator (ptui)
 python3 -m py_compile ortask.py projmgr.py ortasklib/*.py orglib/*.py  # Syntax check
-python3 -m pytest tests/           # Run full regression test suite (the refactor gate)
+time pytest -q                    # First full test run (see Refactor Gate)
 ```
 
 ## Default File Resolution Ladder (`ortask.py`)
@@ -110,7 +110,10 @@ Target heading format:
 
 ## Testing & Data Safety Rules
 
-1. **Refactor Gate:** Run `python3 -m pytest tests/` before and after changes.
+1. **Refactor Gate:** From the ortask root, run `time pytest -q` before editing. If the
+    `real` time is 5 seconds or more, run `python3 -m pytest -q --collect-only`
+    to check collection. Under 5 seconds, run `python3 -m pytest -q` instead.
+    After editing, repeat `pytest -q` and the same second command.
 2. **Never Mutate Real Data:** Do not run mutating commands (`ortask.py add`, `done`, `archive`, `repair`, or `projmgr.py add`, `rm`, `set-dirs`, `migrate`) against `tasks.org` or real user registries merely to test code. Use hermetic temporary fixtures and test suites.
 3. **Atomic File Writes:** Mutations write to a temp file in the same directory and rename over target.
 4. **LLM Log & Assessments:** Append user-requested repository changes to `docs/llm-log.org` in the same turn. Maintain standing assessments in `docs/llm-assessments.md`.

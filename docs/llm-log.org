@@ -391,3 +391,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Codex [2026-12-12 Sat 02:11 PST]: Unify orti field navigation across Description, subtasks and replies, with contextual hints and scrolling within oversized fields.
 ** Codex [2026-12-15 Tue 19:35 PST]: Add a three-task dependency cycle and timeout tests for =ort show=, =ort roadmap= and =orti= navigation.
 ** Codex [2026-12-15 Tue 20:11 PST]: Add the repository root to =pytest.ini= so plain =pytest= can import =ortask_cmds= during collection.
+** Codex [2026-12-15 Tue 20:24 PST]: Align AGENTS.md, CLAUDE.md and GEMINI.md on timed pytest runs and the five-second cutoff for collection-only checks.

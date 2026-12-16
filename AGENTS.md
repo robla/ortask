@@ -19,7 +19,11 @@ There is no build step. Use Python 3.10+ directly:
 - `./ortask.py --file /tmp/sample.org list` exercises a fixture.
 - `./projmgr.py --help` lists registry and project commands.
 - `python3 -m py_compile textbuffer.py ortask.py projmgr.py ortasklib/*.py orglib/*.py` checks syntax.
-- `python3 -m pytest -q` runs the regression suite.
+
+From the ortask root, run `time pytest -q` before editing. If the
+`real` time is 5 seconds or more, run `python3 -m pytest -q --collect-only`
+to check collection. Under 5 seconds, run `python3 -m pytest -q` instead.
+After editing, repeat `pytest -q` and the same second command.
 
 Core CLI behavior is stdlib-only. `prompt_toolkit` and Rich enhance the TUI;
 `pytest` runs tests. Optional-package fallbacks must remain functional.

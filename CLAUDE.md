@@ -61,7 +61,7 @@ working fallback when absent. `pytest` is needed only to run the tests.
 ./ortask.py --file /path/to.org    # operate on a different file
 ./projmgr.py list                  # overview of all projects' top-level tasks
 ./projmgr.py -i                    # interactive project navigator (ptui)
-python3 -m pytest tests/           # the refactor gate
+time pytest -q                    # first full test run (see Testing)
 ```
 
 ## Default file resolution (ortask.py)
@@ -233,9 +233,12 @@ Task-specific URLs go as plain body lines under the relevant task (not as extra
 
 ## Testing
 
-`tests/test_ortask_suite.py` is the pytest suite and the refactor gate; run
-`python3 -m pytest tests/` before and after any change (514 tests as of
-2026-11-22, all passing). `python3 -m py_compile ortask.py projmgr.py
+From the ortask root, run `time pytest -q` before editing. If the
+`real` time is 5 seconds or more, run `python3 -m pytest -q --collect-only`
+to check collection. Under 5 seconds, run `python3 -m pytest -q` instead.
+After editing, repeat `pytest -q` and the same second command.
+
+`python3 -m py_compile ortask.py projmgr.py
 projmgr_cmds/*.py ortasklib/*.py orglib/*.py` is a quick syntax check. Coverage includes heading parsing with and
 without priorities and tags, weekly-ID normalization, ID allocation, round-trip
 edits that preserve unrelated lines, XDG-isolated registry behavior, and PTY
