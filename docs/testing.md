@@ -11,6 +11,9 @@ at a temporary directory.
 When `pytest-xdist` is installed, `tests/conftest.py` runs the suite in
 parallel; otherwise it runs serially. Use `pytest -n 0` to force a serial run.
 
+`.githooks/pre-commit` runs `pytest -q` and blocks the commit if it fails.
+Enable it once per clone with `git config core.hooksPath .githooks`.
+
 ## Dependency inspection (t0056.1)
 
 `python3 -m pytest -q tests/test_dependencies.py` checks generic outline spans

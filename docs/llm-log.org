@@ -393,3 +393,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Codex [2026-12-15 Tue 20:11 PST]: Add the repository root to =pytest.ini= so plain =pytest= can import =ortask_cmds= during collection.
 ** Codex [2026-12-15 Tue 20:24 PST]: Align AGENTS.md, CLAUDE.md and GEMINI.md on timed pytest runs and the five-second cutoff for collection-only checks.
 ** Claude [2026-12-15 Tue 21:54 PST]: Run pytest in parallel automatically when pytest-xdist is installed, and serially otherwise.
+** Claude [2026-12-15 Tue 22:02 PST]: Add a pre-commit hook that blocks commits when plain =pytest= fails.

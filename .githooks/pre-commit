@@ -1,0 +1,6 @@
+#!/bin/sh
+# Block the commit if plain "pytest" fails.
+# Git exports GIT_DIR and friends to hooks; clear them so that tests which
+# run git in temporary directories cannot touch this repository.
+unset $(git rev-parse --local-env-vars)
+exec pytest -q
