@@ -1875,6 +1875,7 @@ cdproj || exit 21
             "CDPROJ_SOURCE": str(source),
             # Paths abbreviate against $HOME, so point it at the fixture.
             "HOME": str(tmp_path),
+            "TMUX": "",  # Keep cdproj from renaming the developer's tmux window.
         },
         text=True,
         capture_output=True,
