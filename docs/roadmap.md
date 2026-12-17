@@ -73,7 +73,7 @@ where blockers can be seen and edited. Enforcement (`t0056.4`) is not needed.
 
 **Implemented (t0061):** `ort roadmap [ID ...]` reports a single-file work
 order with text and JSON output. With no IDs it uses open, directly tagged
-`:goal:` tasks. In `orti`, press `r` in Dependencies to open the current
+`:goal:` tasks. In `orti`, press `r` on a task to open the current
 task's roadmap and Enter to navigate to a step. See
 [CLI usage](ortask.md#roadmap) and [interactive usage](orti.md#goal-roadmap).
 The staged plan below records additional proposals for CLI editing, graph

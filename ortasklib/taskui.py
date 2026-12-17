@@ -809,7 +809,7 @@ def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
         view = task_view(True, view)
     return (
         f"{_task_view_compact_badge(view)} · ↑↓/jk move · ↵/→ open · "
-        "Tab fold · C-g help · v view · a add · ←/→ tree · S-Tab all · "
+        "Tab fold · C-g help · v view · a add · r roadmap · ←/→ tree · S-Tab all · "
         "C-s save · C-/ undo · C-r redo · Esc/b/q/← back"
     )
 
@@ -865,6 +865,7 @@ TASK_MENU_ACTIONS = {
     ),
     "e": _EDIT_MENU_ACTION,
     "p": _PICK_PRIORITY_ACTION,
+    "r": menu.MenuAction("roadmap", "r", "Show a work order for the highlighted task"),
     "c-t": menu.MenuAction("filter", "C-t", _FILTER_MENU_DESCRIPTION),
     "s": menu.MenuAction("sort", "s", _SORT_MENU_DESCRIPTION),
     "v": menu.MenuAction("view", "v", "Open the view options screen"),
@@ -1738,6 +1739,9 @@ class InteractiveTaskController:
 
         if result.action == "add":
             session.push_view(self._add_task_view())
+            return
+        if result.action == "roadmap":
+            session.push_view(self._roadmap_view(selected_id))
             return
         if result.action == "save":
             changed = self.buf.dirty
@@ -2859,64 +2863,6 @@ class InteractiveTaskController:
                 return
             session.push_view(properties_view(key, on_done))
 
-        def roadmap_view() -> menu.MenuView:
-            report: dependencies.Roadmap
-            source: str
-
-            def refresh(_session: menu.InlineMenuSession | None = None) -> None:
-                nonlocal report, source
-                source = self.buf.read()
-                ref = task_ref()
-                try:
-                    report = dependencies.trace_roadmap(source, (ref,))
-                except (ValueError, core.AmbiguousTask) as exc:
-                    view.rows = []
-                    view.summary = str(exc)
-                    view.preamble = ""
-                    return
-                view.title = f"Roadmap: {ref}"
-                view.summary = report.summary
-                view.preamble = "\n".join(f"Warning: {warning}" for warning in report.warnings)
-                view.rows = [
-                    menu.MenuRow(i, step.state or "?", step.description())
-                    for i, step in enumerate(report.steps, start=1)
-                ]
-                view.clamp_selection()
-
-            def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
-                if result.action != "select" or result.index is None:
-                    return
-                if source != self.buf.read():
-                    refresh(session)
-                    session.set_transient_message("Roadmap changed; select the step again")
-                    return
-                step = report.steps[result.index]
-                item = next(
-                    (item for item in load_menu_items(self.buf)
-                     if item.task is not None and item.task.ref == step.ref
-                     and item.line_num is not None and item.line_num + 1 == step.line),
-                    None,
-                )
-                if item is None:
-                    session.set_transient_message("This step has no task workspace")
-                else:
-                    session.push_view(self._focus_view(item))
-
-            view = menu.MenuView(
-                rows=[],
-                on_result=handle,
-                title=f"Roadmap: {task_ref()}",
-                title_right=self._file_context(),
-                instruction="↑↓/jk · Enter open task · Esc back",
-                empty_text="(no roadmap steps)",
-                select_help="Open the highlighted roadmap step",
-                back_help="Return to Dependencies",
-                status_text=self._buffer_status,
-                on_resume=refresh,
-            )
-            refresh()
-            return view
-
         def dependency_view() -> menu.MenuView:
             rows: list[_DependencyRow] = []
             prefix = self.buf.project or self.buf.path.parent.name
@@ -3046,7 +2992,7 @@ class InteractiveTaskController:
                     self._save_buffer(session)
                     return
                 if result.action == "roadmap":
-                    session.push_view(roadmap_view())
+                    session.push_view(self._roadmap_view(task_ref()))
                     return
                 if result.action in {"add_prerequisite", "add_dependent"}:
                     open_picker(session, add_dependent=result.action == "add_dependent")
@@ -3123,6 +3069,15 @@ class InteractiveTaskController:
             else:
                 launch_editor(session)
 
+        def workspace_roadmap(session: menu.InlineMenuSession) -> None:
+            ref = task_ref()
+            focus = workspace.focused_index
+            if first_child <= focus < comments_focus_index:
+                child = descendant_subtasks[focus - first_child].task
+                if child is not None:
+                    ref = child.ref
+            session.push_view(self._roadmap_view(ref))
+
         def activate_control(
             session: menu.InlineMenuSession,
             focus_index: int,
@@ -3144,9 +3099,9 @@ class InteractiveTaskController:
                 action = (
                     "Enter change state", "Enter change priority", "Enter dependencies",
                     "Enter properties", "Enter edit title", "Enter edit description",
-                )[focus]
+                )[focus] + " · r roadmap"
             elif focus < comments_focus_index:
-                action = "Enter open subtask"
+                action = "Enter open subtask · r roadmap"
             elif focus == comments_focus_index:
                 action = "Space collapse comments" if expanded else "Space expand comments"
                 action += " · a add"
@@ -3228,6 +3183,7 @@ class InteractiveTaskController:
                 ("Enter (Deps)", "Show prerequisites, dependents, and evaluation problems"),
                 ("Enter (Properties)", "Open the task's properties list"),
                 ("e (navigation)", "Open this task (or focused Properties) in the external editor"),
+                ("r (navigation)", "Show a work order for this task or the selected subtask"),
                 ("Enter (Description)", "Edit the description; Esc finishes"),
                 ("Space/Enter", "Toggle Comments or the selected reply"),
                 ("Up/Down", "Read a long field before moving to the next target"),
@@ -3253,6 +3209,7 @@ class InteractiveTaskController:
                 len(thread_lines()) + bool(credit) - WORKSPACE_DOCUMENT_ROWS, 0
             ),
             on_external=workspace_external,
+            on_roadmap=workspace_roadmap,
             exit_owner=self,
             exit_label=task_ref(),
             prepare_exit=apply_workspace_edits,
@@ -3269,6 +3226,86 @@ class InteractiveTaskController:
         title_area.buffer.on_text_changed += clear_saved_message
         body_area.buffer.on_text_changed += clear_saved_message
         return workspace
+
+    def _roadmap_view(self, ref: str | None) -> menu.MenuView:
+        """Work order for one task, or for the file's goals when ``ref`` is None."""
+        task_ref = _TrackedRef(self.buf, ref) if ref is not None else None
+        show_goals = task_ref is None
+        report: dependencies.Roadmap
+        source: str
+
+        def refresh(_session: menu.InlineMenuSession | None = None) -> None:
+            nonlocal report, source
+            source = self.buf.read()
+            goals = () if show_goals else (task_ref(),)
+            view.title = (
+                f"Roadmap: {self.project.name} goals" if show_goals
+                else f"Roadmap: {goals[0]}"
+            )
+            view.empty_text = (
+                "(tag a task :goal: to include it)" if show_goals
+                else "(no roadmap steps)"
+            )
+            try:
+                report = dependencies.trace_roadmap(source, goals)
+            except (ValueError, core.AmbiguousTask) as exc:
+                view.rows = []
+                view.summary = str(exc)
+                view.preamble = ""
+                return
+            view.summary = report.summary
+            view.preamble = "\n".join(f"Warning: {warning}" for warning in report.warnings)
+            view.rows = [
+                menu.MenuRow(i, step.state or "?", step.description())
+                for i, step in enumerate(report.steps, start=1)
+            ]
+            view.clamp_selection()
+
+        def handle(session: menu.InlineMenuSession, result: menu.MenuResult) -> None:
+            nonlocal show_goals
+            if result.action == "roadmap":
+                if task_ref is None:
+                    session.set_transient_message("No task was selected for a roadmap")
+                    return
+                show_goals = not show_goals
+                view.selected_index = 0
+                refresh(session)
+                return
+            if result.action != "select" or result.index is None:
+                return
+            if source != self.buf.read():
+                refresh(session)
+                session.set_transient_message("Roadmap changed; select the step again")
+                return
+            step = report.steps[result.index]
+            item = next(
+                (item for item in load_menu_items(self.buf)
+                 if item.task is not None and item.task.ref == step.ref
+                 and item.line_num is not None and item.line_num + 1 == step.line),
+                None,
+            )
+            if item is None:
+                session.set_transient_message("This step has no task workspace")
+            else:
+                session.push_view(self._focus_view(item))
+
+        view = menu.MenuView(
+            rows=[],
+            on_result=handle,
+            title_right=self._file_context(),
+            instruction="↑↓/jk · Enter open task · r task/goals · Esc back",
+            actions={
+                "r": menu.MenuAction(
+                    "roadmap", "r", "Switch between this task and all open :goal: tasks"
+                ),
+            },
+            select_help="Open the highlighted roadmap step",
+            back_help="Return to the previous view",
+            status_text=self._buffer_status,
+            on_resume=refresh,
+        )
+        refresh()
+        return view
 
     def _priority_view(self, item: MenuItem) -> menu.MenuView:
         assert item.task is not None

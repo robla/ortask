@@ -103,6 +103,7 @@ The footer always displays the active visibility and sort state as compact
 | `a` | Prompt for a title and stage a new top-level `TODO` task at the end of `* Tasks` (`Enter` stages, `Esc` cancels). Allocates the next free ID across the file and archive, records `CREATED`, `CREATED_TZ`, and `REPORTER` properties, highlights the new task, and switches a `DONE+` filter to `TODO`. Refuses prose files without `* Tasks` (bootstraps only empty dedicated task files). |
 | `C-t` | Cycle the visibility filter: `all -> TODO -> DONE+` (`DONE+` matches `DONE`, `MOOT`, and `SUPERSEDED`). Non-matching ancestors of matching descendants stay visible in place to preserve tree structure. |
 | `s` | Cycle sibling-preserving sort: `File -> Priority -> Title`. Sorts only within each sibling group depth-first, with source order as tie-breaker, so children remain under their parents. |
+| `r` | Open the highlighted task's [roadmap](#goal-roadmap). |
 | `v` | Open the [View Options](#view-options) screen. |
 | `e` | Flush any buffered edits to disk, open `$VISUAL` or `$EDITOR` at the highlighted task's heading line, and reload the file on return. |
 
@@ -151,6 +152,7 @@ fields never mutates text accidentally:
     - `Enter` on `Deps`, `Properties` or a subtask opens its workspace
       and preserves the parent draft.
     - `Space` or `Enter` toggles [Comments](#comments) or a selected reply.
+    - `r` opens the [roadmap](#goal-roadmap) for this task or the selected subtask.
     - `e` opens `$VISUAL` or `$EDITOR` at the task heading, or at the
       `:PROPERTIES:` drawer / planning line when `[ Properties (N) ]` is
       focused. If workspace drafts are dirty, `orti` first offers `Save`,
@@ -271,7 +273,10 @@ row), preserving the originating workspace's drafts on return.
 
 #### Goal Roadmap
 
-Press `r` in `Dependencies` to open `Roadmap: <id>`, showing one valid work
+Press `r` in the Task List, in Task Workspace navigation, or in `Dependencies`
+to open `Roadmap: <id>` for the highlighted or open task (or the workspace's
+selected subtask). Press `r` again to switch between that task and every open
+`:goal:` task in the file. The roadmap shows one valid work
 order for the task's unfinished explicit prerequisites and subtasks from the
 current buffer (including unsaved blocker edits). `Enter` opens the highlighted
 step's Task Workspace; cycles or unresolved `:ID:` references render an

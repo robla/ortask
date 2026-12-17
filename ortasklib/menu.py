@@ -238,6 +238,7 @@ class WorkspaceView:
     #: Rows wanted beyond the session's height, up to the terminal's.
     extra_height: Callable[[], int] | None = None
     on_external: Callable[["InlineMenuSession"], None] | None = None
+    on_roadmap: Callable[["InlineMenuSession"], None] | None = None
     exit_owner: Any = None
     exit_label: str = ""
     prepare_exit: Callable[[], ExitActionResult] | None = None
@@ -678,6 +679,9 @@ class InlineMenuSession:
         workspace_external_active = workspace_navigation_active & Condition(
             lambda: self.current_view.on_external is not None
         )
+        workspace_roadmap_active = workspace_navigation_active & Condition(
+            lambda: self.current_view.on_roadmap is not None
+        )
         workspace_begin_edit_active = normal_interaction & Condition(
             lambda: not self.help_visible
             and isinstance(self.current_view, WorkspaceView)
@@ -954,6 +958,13 @@ class InlineMenuSession:
             assert isinstance(view, WorkspaceView)
             assert view.on_external is not None
             view.on_external(self)
+
+        @bindings.add("r", filter=workspace_roadmap_active, eager=True)
+        def roadmap_from_workspace(_event) -> None:
+            view = self.current_view
+            assert isinstance(view, WorkspaceView)
+            assert view.on_roadmap is not None
+            view.on_roadmap(self)
 
         @bindings.add("q", filter=workspace_navigation_active, eager=True)
         @bindings.add("b", filter=workspace_navigation_active, eager=True)

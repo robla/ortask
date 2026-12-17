@@ -153,6 +153,74 @@ def test_orti_roadmap_opens_a_step_and_returns_to_dependencies(tmp_path: Path, m
     assert path.read_text() == original
 
 
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_orti_r_opens_roadmaps_and_toggles_to_goals(tmp_path: Path, monkeypatch) -> None:
+    # List and workspace share r; in a title being edited it is still a letter.
+    from prompt_toolkit.application import create_app_session
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+
+    path = tmp_path / "tasks.org"
+    original = (
+        "* Tasks\n" + heading("t0001") + "*** TODO t0001.1 Child\n"
+        "** TODO t0002 Ship it :goal:\n"
+    )
+    path.write_text(original)
+
+    def drive(keys: str) -> tuple[list[str], menu.InlineMenuSession]:
+        buf = taskui.OrgBuffer(path)
+        controller = taskui.InteractiveTaskController(
+            manager.Project("demo", tmp_path, path), buf, include_done=True,
+        )
+        with create_pipe_input() as pin, create_app_session(input=pin, output=DummyOutput()):
+            session = menu.InlineMenuSession(
+                controller.initial_view(), action_keys=controller.action_keys(), exit_name="orti",
+            )
+            controller.session = session
+            push = session.push_view
+            seen = []
+
+            def record(view) -> None:
+                seen.append(view.title)
+                push(view)
+
+            monkeypatch.setattr(session, "push_view", record)
+            pin.send_text(keys + "\x18n")
+            session.run()
+        return seen, session
+
+    seen, session = drive("r")
+    assert seen == ["Roadmap: t0001"]
+    assert [row.text.split()[0] for row in session.current_view.rows] == ["t0001.1", "t0001"]
+
+    seen, session = drive("rr")
+    assert session.current_view.title == "Roadmap: demo goals"
+    assert [row.text.split()[0] for row in session.current_view.rows] == ["t0002"]
+    assert drive("rrr")[1].current_view.title == "Roadmap: t0001"
+    assert drive("r\x1b")[1].current_view.title == "demo tasks"
+
+    # Title -> Description -> the subtask.
+    assert drive("\rr")[0] == ["Edit t0001", "Roadmap: t0001"]
+    assert drive("\r\t\tr")[0] == ["Edit t0001", "Roadmap: t0001.1"]
+
+    seen, session = drive("\r\rr")
+    assert seen == ["Edit t0001"]
+    assert path.read_text() == original
+
+
+@pytest.mark.skipif(menu.Application is None, reason="prompt_toolkit not installed")
+def test_orti_goal_roadmap_explains_how_to_tag(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.org"
+    path.write_text("* Tasks\n" + heading("t0001"))
+    controller = taskui.InteractiveTaskController(
+        manager.Project("demo", tmp_path, path), taskui.OrgBuffer(path), include_done=True,
+    )
+    view = controller._roadmap_view(None)
+    assert view.rows == []
+    assert view.summary == "No open :goal: tasks"
+    assert "tag a task :goal:" in view.empty_text
+
+
 @pytest.fixture
 def circular_tasks(tmp_path: Path) -> Path:
     path = tmp_path / "tasks.org"

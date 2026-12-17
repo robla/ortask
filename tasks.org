@@ -1186,3 +1186,9 @@ visible when folded and omit the panel entirely for tasks without children.
 Recommendation (Codex): Preserve the selected child across folds. Keep
 Enter on a child opening its workspace. Support folding from the section
 heading without interfering with scrolling through the discussion.
+** DONE t0070 Open the roadmap with r from more places in orti
+:PROPERTIES:
+:CREATED: [2026-12-16 Wed 19:11]
+:CREATED_TZ: -0800
+:REPORTER: Rob Lanphier
+:END:
