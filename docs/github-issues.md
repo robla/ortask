@@ -158,6 +158,47 @@ and pull cursor described under FILES. Restoring an old task snapshot can
 also reintroduce stale values. The branch alone cannot distinguish those
 values from intentional edits. See t0071 for recovery and discovery work.
 
+### Counter-proposal: merge bases in the file
+
+Recommendation (Claude): Store each issue's merge base in the task itself,
+so that Git cannot separate a file from its bases. Then `tasks.org` can be
+committed on the source branch. The orphan branch becomes optional tidiness
+rather than a safety measure.
+
+The hazard above exists because the base lives in
+`$XDG_STATE_HOME/.../issues/<N>.json` while Git versions the file. `plan_pull`
+merges each of the four fields separately: it compares local, base, and
+remote values. Only equality matters, so a short hash for each field is
+enough:
+
+```org
+** TODO t0012 Fix the parser crash
+:PROPERTIES:
+:GH_ISSUE: electorama/awt#8
+:GH_BASE: title=3fa9c2 state=9b1e04 description=c07d11 labels=5a2f88
+:END:
+```
+
+- A local edit is a field whose hash differs from `GH_BASE`, and a remote
+  change is a GitHub value whose hash differs from it. Pull, push, and
+  conflict rules are otherwise unchanged.
+- If an old commit is checked out, its TODO comes with its old base. Ortask
+  sees no local edit, and `ort pull` brings the task up to date. A fresh
+  clone works without any state directory.
+- Workflow: one checkout. `ort pull`, edit, `ort push`, then commit and
+  `git push` as usual.
+
+Costs and open points:
+
+- One extra property line per synced task.
+- Conflict reports lose the base *value*, because only its hash is kept.
+  The state file could stay as a cache for that display.
+- The batch cursor (`since`) is still per machine. After an old checkout, it
+  would skip issues that GitHub has not changed since the last pull. Those
+  tasks stay stale but are never pushed wrongly. A full pull, or a cursor
+  that is ignored when the file's bases are older, would fix that.
+- Migration: on the first sync, write `GH_BASE` from the existing JSON base.
+
 ## FOLLOW-UP WORK
 
 - `t0071` — support Git history for synchronized task files in a separate worktree.
