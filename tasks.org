@@ -1210,3 +1210,13 @@ offer Codex's orphan branch and separate worktree as an optional layout for
 avoiding source-branch churn and checkout swaps. See [[file:docs/github-issues.md][GitHub Issues sync]]
 for implementation details (=--ours= rewriting =GH_BASE=, canonical hashing,
 optional diff cache, stale =since= cursors, and local-notes privacy).
+** TODO t0072 Consider external Org annotations for private task notes
+Ortask excludes =*** Local notes= from GitHub Issues sync, but pushing
+=tasks.org= to a public Git repository publishes those notes.
+
+Recommendation (Codex): Explore keeping private annotations in a separate
+Org file outside the shared repository. Match notes by project and stable
+task ID. Consider showing them in =ort show= and =orti= alongside existing
+embedded notes. Look at [[https://orgmode.org/manual/Search-Options.html][Org file links]], =org-capture= and [[https://github.com/nobiot/org-remark][Org-remark]].
+
+Related to t0071. Neither task depends on the other.
