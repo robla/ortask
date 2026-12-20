@@ -1192,3 +1192,14 @@ heading without interfering with scrolling through the discussion.
 :CREATED_TZ: -0800
 :REPORTER: Rob Lanphier
 :END:
+** TODO t0071 Keep Git history for GitHub-synced tasks independent of source checkouts
+RobLa wants to track the synchronized =tasks.org= in Git for =awt= and
+=abif=. Checking out an older release should leave current issue state intact.
+
+Recommendation (Codex): Evaluate the orphan branch and separate worktree
+proposal in [[file:docs/github-issues.md][GitHub Issues sync]]. Preserve existing edits and local notes when
+moving an untracked file. Support using ort from the source checkout.
+Test with temporary repositories that switching source branches leaves
+the live file unchanged and that a fresh clone or restored snapshot cannot
+silently publish stale issue values. Document how to recover sync state
+and review local-only content before publishing Git history.

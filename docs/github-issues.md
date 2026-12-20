@@ -125,7 +125,42 @@ written.
   local task.
 - Anonymous requests are limited to 60 an hour by GitHub.
 
+## Keeping issue history in Git (proposal, t0071)
+
+Recommendation (Codex): For projects such as `awt` and `abif`, keep the
+editable `tasks.org` on an orphan branch named `tasks` in the same repository.
+Check it out in a separate worktree. Use GitHub Issues for public collaboration
+and commit snapshots of the synchronized file to preserve its history.
+
+An [orphan branch](https://git-scm.com/docs/git-checkout) starts with a
+commit that has no parent. Its history can begin with the first issue
+snapshot, independently of the source history. A separate
+[worktree](https://git-scm.com/docs/git-worktree) keeps both branches
+checked out at once. This is what prevents a source checkout from replacing
+the live task file.
+
+For example, suppose issue #8 was open in an old release and has since
+closed. If the release tracked the live file, checking it out could restore
+`TODO`. Against a last sync of `DONE`, that looks like a request to reopen
+the issue. With source in `~/src/awt` and the `tasks` branch in
+`~/src/awt.tasks`, checking out the release leaves the task file alone.
+
+Once that layout exists, run `ort` in the task worktree or use
+`ort --file ~/src/awt.tasks/tasks.org status` from the source directory.
+Use `ort pull` and `ort push` for issue changes. Review the file before
+committing it. A Git push publishes the entire committed history, including
+any local notes, to everyone with repository access. It does not update
+GitHub Issues.
+
+Recommendation (Codex): Start with one checkout editing the task file.
+A second clone gets the committed snapshots but lacks the local merge bases
+and pull cursor described under FILES. Restoring an old task snapshot can
+also reintroduce stale values. The branch alone cannot distinguish those
+values from intentional edits. See t0071 for recovery and discovery work.
+
 ## FOLLOW-UP WORK
+
+- `t0071` — support Git history for synchronized task files in a separate worktree.
 
 - `t0064` — `ort push --new ID` publishes a local task as a new issue, without
   creating a duplicate when a create's outcome is unknown.
