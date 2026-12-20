@@ -1203,3 +1203,10 @@ Test with temporary repositories that switching source branches leaves
 the live file unchanged and that a fresh clone or restored snapshot cannot
 silently publish stale issue values. Document how to recover sync state
 and review local-only content before publishing Git history.
+
+Recommendation (Gemini): Layer both proposals—implement Claude's =GH_BASE=
+property first so any Git layout is safe from split-brain merge bases, then
+offer Codex's orphan branch and separate worktree as an optional layout for
+avoiding source-branch churn and checkout swaps. See [[file:docs/github-issues.md][GitHub Issues sync]]
+for implementation details (=--ours= rewriting =GH_BASE=, canonical hashing,
+optional diff cache, stale =since= cursors, and local-notes privacy).

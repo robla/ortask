@@ -199,6 +199,42 @@ Costs and open points:
   that is ignored when the file's bases are older, would fix that.
 - Migration: on the first sync, write `GH_BASE` from the existing JSON base.
 
+### Assessment and layered recommendation
+
+Recommendation (Gemini): Treat these two proposals as complementary rather
+than mutually exclusive. They solve different problems:
+
+- **Correctness (Claude's `GH_BASE`):** Keeping the merge base outside Git
+  creates a split-brain failure whenever the file moves independently of
+  `$XDG_STATE_HOME`. `plan_pull` and `push_payload` in `ortasklib/githubsync.py`
+  only test equality on the four fields, so per-field hashes in `GH_BASE`
+  eliminate stale-base reopens across checkouts, restores, and fresh clones.
+- **Branch ergonomics (Codex's orphan branch + worktree):** Even with `GH_BASE`
+  in the file, keeping `tasks.org` on the source branch swaps out the live file
+  on old-release checkouts and mixes issue churn into source history. Keeping
+  it on an orphan branch in a separate worktree remains a good optional layout
+  for repositories like `awt` and `abif`.
+
+Suggested order: implement `GH_BASE` first so any Git layout is safe, then
+document the orphan branch + worktree as an optional layout.
+
+Implementation details to carry into the `GH_BASE` spec:
+
+- `--ours` conflict resolution keeps local field values but sets the base to
+  GitHub's remote values (`plan_pull`) so the next `push` knows to send them.
+  With `GH_BASE`, `ort pull --ours` must rewrite `GH_BASE` in the task file
+  with the remote hashes.
+- Hash the canonical normalized field values that `task.fields` and
+  `remote_fields` already compare (such as sorted `labels`), not raw API
+  strings.
+- Keep the existing JSON base file only as an optional cache for showing base
+  values in conflict diffs.
+- Handle a stale per-machine `since` cursor (after checking out an older commit
+  or cloning fresh) by ignoring it when bases don't match or adding `--full`.
+- Privacy warning applies to both layouts: `git push` to a public remote
+  publishes `*** Local notes` whether it lives on the source branch or an
+  orphan branch.
+
 ## FOLLOW-UP WORK
 
 - `t0071` — support Git history for synchronized task files in a separate worktree.

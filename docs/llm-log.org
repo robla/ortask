@@ -398,3 +398,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-16 Wed 19:11 PST]: Open the roadmap with =r= from the =orti= task list and workspace, and toggle it to all open =:goal:= tasks (t0070).
 ** Codex (GPT-6) [2026-12-20 Sun 12:46 PST]: Document the separate worktree proposal for GitHub-synced tasks and file t0071.
 ** Claude [2026-12-20 Sun 12:55 PST]: Add a counter-proposal to t0071: keep GitHub merge bases in the task file.
+** Gemini [2026-12-20 Sun 13:01 PST]: Add layered recommendation for t0071 (=GH_BASE= first, orphan branch/worktree optional) to =docs/github-issues.md= and =tasks.org=.
