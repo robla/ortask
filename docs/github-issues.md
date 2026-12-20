@@ -127,118 +127,111 @@ written.
 
 ## Keeping issue history in Git (proposal, t0071)
 
-Recommendation (Codex): For projects such as `awt` and `abif`, keep the
-editable `tasks.org` on an orphan branch named `tasks` in the same repository.
-Check it out in a separate worktree. Use GitHub Issues for public collaboration
-and commit snapshots of the synchronized file to preserve its history.
+**Proposed workflow for `awt` and `abif`** — Each project keeps one
+repository. Track `tasks.org` alongside the source on the same branch.
+Git versions the document. GitHub Issues remains the shared place to
+discuss and update issues. Only ortask sync commands transfer changes
+between the two in this workflow.
 
-An [orphan branch](https://git-scm.com/docs/git-checkout) starts with a
-commit that has no parent. Its history can begin with the first issue
-snapshot, independently of the source history. A separate
-[worktree](https://git-scm.com/docs/git-worktree) keeps both branches
-checked out at once. This is what prevents a source checkout from replacing
-the live task file.
+This proposal depends on portable merge bases. Today ortask stores them
+outside the repository (see FILES). A checkout can replace the document
+while leaving those bases behind.
 
-For example, suppose issue #8 was open in an old release and has since
-closed. If the release tracked the live file, checking it out could restore
-`TODO`. Against a last sync of `DONE`, that looks like a request to reopen
-the issue. With source in `~/src/awt` and the `tasks` branch in
-`~/src/awt.tasks`, checking out the release leaves the task file alone.
+### A typical session after implementation
 
-Once that layout exists, run `ort` in the task worktree or use
-`ort --file ~/src/awt.tasks/tasks.org status` from the source directory.
-Use `ort pull` and `ort push` for issue changes. Review the file before
-committing it. A Git push publishes the entire committed history, including
-any local notes, to everyone with repository access. It does not update
-GitHub Issues.
+1. Update your working branch as usual. Resolve any Git conflicts in
+   `tasks.org`, checking each affected heading and its properties together.
+2. Run `ort pull` to bring in changes from GitHub Issues. Review any
+   conflicts before choosing which edits to keep.
+3. Edit `tasks.org` with ortask or an editor.
+4. Run `ort push --dry-run`. Check for unintended changes, especially
+   reopened issues after a checkout or restore. Use `ort push ID` to
+   publish one task or `ort push` to publish all reviewed changes.
+5. Review `git diff -- tasks.org` and commit the file along with its
+   updated sync metadata. Use `git push` to share the committed history.
 
-Recommendation (Codex): Start with one checkout editing the task file.
-A second clone gets the committed snapshots but lacks the local merge bases
-and pull cursor described under FILES. Restoring an old task snapshot can
-also reintroduce stale values. The branch alone cannot distinguish those
-values from intentional edits. See t0071 for recovery and discovery work.
+**Privacy** — Review the entire file before its first commit. Ortask keeps
+`*** Local notes` out of GitHub Issues, but anyone who can read the Git
+history can read committed notes. Keep private material outside the tracked
+file.
 
-### Counter-proposal: merge bases in the file
+### How an old checkout would work
 
-Recommendation (Claude): Store each issue's merge base in the task itself,
-so that Git cannot separate a file from its bases. Then `tasks.org` can be
-committed on the source branch. The orphan branch becomes optional tidiness
-rather than a safety measure.
+Suppose issue #8 was open in an old release and has since closed. Checking
+out that release restores `TODO`. If the machine remembers the newer
+`DONE` as the last synchronized state, the older heading looks like a
+request to reopen the issue.
 
-The hazard above exists because the base lives in
-`$XDG_STATE_HOME/.../issues/<N>.json` while Git versions the file. `plan_pull`
-merges each of the four fields separately: it compares local, base, and
-remote values. Only equality matters, so a short hash for each field is
-enough:
+Claude proposed a `GH_BASE` property on each linked task. It records a hash
+of each synchronized field's last agreed value. In the example, Git restores
+both `TODO` and the hash of `TODO`. Ortask can tell that the heading still
+matches its base and pull the closure from GitHub. A fresh clone has the
+same information.
 
-```org
-** TODO t0012 Fix the parser crash
-:PROPERTIES:
-:GH_ISSUE: electorama/awt#8
-:GH_BASE: title=3fa9c2 state=9b1e04 description=c07d11 labels=5a2f88
-:END:
-```
+There is a limit. If the old commit included an unpublished edit, that edit
+still differs from its base. Ortask cannot tell whether you still want it.
+A Git merge can also combine a heading from one branch with metadata from
+another. These are reasons to review the proposed issue changes in step 4.
 
-- A local edit is a field whose hash differs from `GH_BASE`, and a remote
-  change is a GitHub value whose hash differs from it. Pull, push, and
-  conflict rules are otherwise unchanged.
-- If an old commit is checked out, its TODO comes with its old base. Ortask
-  sees no local edit, and `ort pull` brings the task up to date. A fresh
-  clone works without any state directory.
-- Workflow: one checkout. `ort pull`, edit, `ort push`, then commit and
-  `git push` as usual.
+### Implementation and verification
 
-Costs and open points:
+Gemini proposed implementing portable bases first and keeping branch layout
+optional. The following checks cover that proposal and the checkout risks
+above.
 
-- One extra property line per synced task.
-- Conflict reports lose the base *value*, because only its hash is kept.
-  The state file could stay as a cache for that display.
-- The batch cursor (`since`) is still per machine. After an old checkout, it
-  would skip issues that GitHub has not changed since the last pull. Those
-  tasks stay stale but are never pushed wrongly. A full pull, or a cursor
-  that is ignored when the file's bases are older, would fix that.
-- Migration: on the first sync, write `GH_BASE` from the existing JSON base.
+- Hash the normalized title, state, description and labels that ortask
+  compares, including consistent label ordering. With `ort pull --ours`,
+  retain the local edit and record the remote value's hash so the next
+  push can detect the edit.
+- Migrate existing JSON bases only when they apply to the file being
+  migrated. If that is uncertain, surface the differences for review.
+  Hashes cannot display the original text in a conflict report. A matching
+  JSON cache could supply it when available.
+- After a restore or branch switch, ignore the machine's last batch pull
+  time (`since`) if it could skip changes the file has yet to receive.
+  Test that a fresh clone and an old checkout both pick up issue #8's
+  closure even if GitHub has seen no recent activity on that issue.
+- Test a restored unpublished edit and a Git merge that changes the heading
+  and base independently. Verify what the dry run proposes in each case.
 
-### Assessment and layered recommendation
+### Optional separate worktree
 
-Recommendation (Gemini): Treat these two proposals as complementary rather
-than mutually exclusive. They solve different problems:
+Codex originally proposed an orphan `tasks` branch in the same repository.
+Its first commit has no parent, so its history starts with the task file.
+A separate worktree, such as `~/src/awt.tasks`, keeps that branch checked
+out while `~/src/awt` switches releases. Run `ort` in the task worktree or
+use `ort --file ~/src/awt.tasks/tasks.org status` from the source directory.
+This layout keeps the live task file in place but still needs portable
+bases when cloning or restoring task history.
 
-- **Correctness (Claude's `GH_BASE`):** Keeping the merge base outside Git
-  creates a split-brain failure whenever the file moves independently of
-  `$XDG_STATE_HOME`. `plan_pull` and `push_payload` in `ortasklib/githubsync.py`
-  only test equality on the four fields, so per-field hashes in `GH_BASE`
-  eliminate stale-base reopens across checkouts, restores, and fresh clones.
-- **Branch ergonomics (Codex's orphan branch + worktree):** Even with `GH_BASE`
-  in the file, keeping `tasks.org` on the source branch swaps out the live file
-  on old-release checkouts and mixes issue churn into source history. Keeping
-  it on an orphan branch in a separate worktree remains a good optional layout
-  for repositories like `awt` and `abif`.
+### Revised recommendations
 
-Suggested order: implement `GH_BASE` first so any Git layout is safe, then
-document the orphan branch + worktree as an optional layout.
+Should the same-branch workflow be the default for `awt` and `abif`?
+Each model can replace its own placeholder or update its entry below.
 
-Implementation details to carry into the `GH_BASE` spec:
+**Recommendation (Claude)**
 
-- `--ours` conflict resolution keeps local field values but sets the base to
-  GitHub's remote values (`plan_pull`) so the next `push` knows to send them.
-  With `GH_BASE`, `ort pull --ours` must rewrite `GH_BASE` in the task file
-  with the remote hashes.
-- Hash the canonical normalized field values that `task.fields` and
-  `remote_fields` already compare (such as sorted `labels`), not raw API
-  strings.
-- Keep the existing JSON base file only as an optional cache for showing base
-  values in conflict diffs.
-- Handle a stale per-machine `since` cursor (after checking out an older commit
-  or cloning fresh) by ignoring it when bases don't match or adding `--full`.
-- Privacy warning applies to both layouts: `git push` to a public remote
-  publishes `*** Local notes` whether it lives on the source branch or an
-  orphan branch.
+*Awaiting Claude's revised recommendation.*
+
+**Recommendation (Codex)**
+
+Try the same branch in one project after portable bases and automatic
+recovery from stale batch timestamps pass the checks above. Use the
+separate worktree if switching releases disrupts task work or issue updates
+make source history harder to follow.
+
+**Recommendation (Gemini)**
+
+*Awaiting Gemini's revised recommendation.*
+
+**RobLa's decision**
+
+*Open.*
 
 ## FOLLOW-UP WORK
 
-- `t0071` — support Git history for synchronized task files in a separate worktree.
-
+- `t0071` — track synchronized tasks in Git with portable merge bases and
+  an optional separate worktree.
 - `t0064` — `ort push --new ID` publishes a local task as a new issue, without
   creating a duplicate when a create's outcome is unknown.
 - `t0065` — post local comments (those without `SOURCE_ID`) to the issue.
