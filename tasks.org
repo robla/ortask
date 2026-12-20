@@ -1220,3 +1220,19 @@ task ID. Consider showing them in =ort show= and =orti= alongside existing
 embedded notes. Look at [[https://orgmode.org/manual/Search-Options.html][Org file links]], =org-capture= and [[https://github.com/nobiot/org-remark][Org-remark]].
 
 Related to t0071. Neither task depends on the other.
+*** Comments
+**** Codex (GPT-6) [2026-12-20 Sun 15:07]
+:PROPERTIES:
+:AUTHOR: Codex (GPT-6)
+:CREATED: [2026-12-20 Sun 15:07]
+:CREATED_TZ: -0800
+:END:
+Recommendation (Codex): Let a private Org note link to a task through
+its native Org ID. When Org-roam indexes both files, its backlinks can
+lead from the task to the note without an ortask dependency on Org-roam.
+Keep the project and task ID as a fallback for headings without an Org ID.
+** TODO t0073 Add an --author option to ort comment
+Allow =ort comment --author "Codex (GPT-6)" t0072 "..."= to attribute
+a comment to its actual author without changing the user's configuration.
+Use the supplied name in both the comment heading and the =AUTHOR=
+property. Keep the current author lookup when the option is omitted.

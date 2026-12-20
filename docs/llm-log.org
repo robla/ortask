@@ -401,3 +401,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Gemini [2026-12-20 Sun 13:01 PST]: Add layered recommendation for t0071 (=GH_BASE= first, orphan branch/worktree optional) to =docs/github-issues.md= and =tasks.org=.
 ** Codex (GPT-6) [2026-12-20 Sun 14:26 PST]: Rewrite the t0071 proposal around a same-branch workflow with space for revised model recommendations.
 ** Codex (GPT-6) [2026-12-20 Sun 14:48 PST]: File t0072 to explore external Org annotations for private task notes.
+** Codex (GPT-6) [2026-12-20 Sun 15:07 PST]: Comment on native Org links for t0072 and file t0073 for explicit comment authorship.
