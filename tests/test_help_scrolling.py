@@ -110,3 +110,31 @@ def test_scrolling_uses_the_height_actually_drawn(monkeypatch):
     )
     monkeypatch.setattr(session.application, "renderer", renderer)
     assert session._help_scroll_limit() == requested - 4
+
+
+def test_long_descriptions_wrap_under_the_description_column():
+    session, _seen = screens(task_list(), ["c-g"])
+    lines = ["".join(part[1] for part in line) for line in session._help_lines()]
+    assert max(map(len, lines)) <= 80
+    text = " ".join(" ".join(lines).split())
+    assert "DONE+ (DONE, MOOT, SUPERSEDED)" in text
+    assert "Title (title↑/↓)" in text
+    index = next(n for n, line in enumerate(lines) if line.startswith("  C-t"))
+    column = lines[index].index("Cycle")
+    assert lines[index + 1][:column].isspace()
+    assert not lines[index + 1][column].isspace()
+
+
+def test_filter_and_sort_screen_shows_its_status_once():
+    from ortasklib import viewui
+
+    screen = viewui.view_options_screen(
+        taskui.task_view(include_done=False), lambda *_args: None,
+        title="Filter and sort: demo", save=lambda _session: None, save_help="Save",
+    )
+    session, _seen = screens(screen, [])
+    for shown in ("TODO", "DONE+"):
+        header = "".join(part[1] for part in session._render_header())
+        assert header.count("Showing:") == 1
+        assert f"Showing: {shown} · " in header
+        screen.on_choice_change(session, 0, 1)

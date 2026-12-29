@@ -3788,6 +3788,7 @@ def test_task_filter_names_every_state_the_done_position_matches(
     longest_hint = taskui._task_menu_instruction(longest_view)
     assert longest_hint.startswith("C-t:DONE+ · s:prio↑ · ")
     assert "v filter/sort" in longest_hint[:80]
+    assert "C-/ undo" in longest_hint[:80]
     assert taskui.TASK_TERMINAL_FILTER_DESCRIPTION == "DONE, MOOT, SUPERSEDED"
     assert taskui.task_view(include_done=False).filter == "todo"
 
@@ -3971,7 +3972,6 @@ def test_view_options_screen_applies_live_and_leaves_save_alone(
         "open only · Alphabetical sort (Z-A)",
     ]
     assert screen.summary == "Showing: open only · Alphabetical sort (Z-A)"
-    assert screen.status_text() == screen.summary
     assert not saved
 
     screen.on_save(session)

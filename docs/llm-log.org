@@ -406,3 +406,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-28 Mon 23:19 PST]: Implement t0074: keep tasks listed in =orti= after a state change until the filter changes.
 ** Claude [2026-12-28 Mon 23:24 PST]: Implement t0075: scroll interactive help and list save, undo, and redo first.
 ** Claude [2026-12-28 Mon 23:26 PST]: Implement t0076: relabel the =v= key and its screen as filter/sort in =orti= and =ptui=.
+** Claude [2026-12-29 Tue 03:17 PST]: Wrap interactive help, show undo in the 80-column =orti= footer, and drop the duplicate filter/sort status.

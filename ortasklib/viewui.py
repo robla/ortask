@@ -154,7 +154,6 @@ def choice_screen(
         edit_focus_indices=frozenset(),
         choice_focus_indices=every_field,
         on_choice_change=change_choice,
-        status_text=summary,
     )
     return workspace
 

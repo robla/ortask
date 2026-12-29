@@ -809,8 +809,8 @@ def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
         view = task_view(True, view)
     return (
         f"{_task_view_compact_badge(view)} · ↑↓/jk · ↵/→ open · "
-        "Tab fold · C-g help · v filter/sort · a add · r roadmap · ←/→ tree · S-Tab all · "
-        "C-s save · C-/ undo · C-r redo · Esc/b/q/← back"
+        "C-/ undo · C-g help · v filter/sort · Tab fold · a add · r roadmap · ←/→ tree · S-Tab all · "
+        "C-s save · C-r redo · Esc/b/q/← back"
     )
 
 

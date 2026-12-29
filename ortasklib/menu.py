@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import textwrap
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -475,6 +476,7 @@ def _selector_help(
     exit_help: str | None = None,
     notes: list[tuple[str, str]] | None = None,
     filtering: bool = False,
+    columns: int | None = None,
 ) -> FormattedText:
     entries = [
         ("↑/↓" if filtering else "↑/↓, j/k", "Move the highlight"),
@@ -501,13 +503,14 @@ def _selector_help(
     )
     if exit_help is not None:
         entries.append(("C-x", exit_help))
-    return _command_help(entries)
+    return _command_help(entries, columns)
 
 
 def _text_input_help(
     view: TextInputView | MultilineInputView,
     *,
     exit_help: str | None = None,
+    columns: int | None = None,
 ) -> FormattedText:
     edit_help = "Edit the field"
     accept_key = "Enter"
@@ -525,13 +528,14 @@ def _text_input_help(
     ]
     if exit_help is not None:
         entries.append(("C-x", exit_help))
-    return _command_help(entries)
+    return _command_help(entries, columns)
 
 
 def _workspace_help(
     view: WorkspaceView,
     *,
     exit_help: str | None = None,
+    columns: int | None = None,
 ) -> FormattedText:
     entries = (
         list(view.help_entries)
@@ -546,11 +550,15 @@ def _workspace_help(
     )
     if exit_help is not None:
         entries.append(("C-x", exit_help))
-    return _command_help(entries)
+    return _command_help(entries, columns)
 
 
-def _command_help(entries: list[tuple[str, str]]) -> FormattedText:
+def _command_help(
+    entries: list[tuple[str, str]], columns: int | None = None
+) -> FormattedText:
+    """Lay out key/description pairs, wrapping descriptions to ``columns``."""
     key_width = max(len(key) for key, _ in entries)
+    indent = key_width + 4
     fragments: list[tuple[str, str]] = [
         ("[SetCursorPosition]", ""),
         ("class:help.heading", "Interactive help\n"),
@@ -558,7 +566,12 @@ def _command_help(entries: list[tuple[str, str]]) -> FormattedText:
     ]
     for key, description in entries:
         fragments.append(("class:help.key", f"  {key:<{key_width}}"))
-        fragments.append(("", f"  {description}\n"))
+        lines = [description]
+        if columns is not None:
+            # Too narrow to wrap usefully: keep a floor and let the rest clip.
+            lines = textwrap.wrap(description, max(columns - indent, 20))
+        text = ("\n" + " " * indent).join(lines)
+        fragments.append(("", f"  {text}\n"))
     fragments.append(
         ("class:dim", "\n  While help is open, C-g/Esc/b/q/Enter closes it.\n")
     )
@@ -1426,10 +1439,11 @@ class InlineMenuSession:
             if self.exit_name is not None
             else None
         )
+        columns = self.application.output.get_size().columns
         if isinstance(view, (TextInputView, MultilineInputView)):
-            return _text_input_help(view, exit_help=exit_help)
+            return _text_input_help(view, exit_help=exit_help, columns=columns)
         if isinstance(view, WorkspaceView):
-            return _workspace_help(view, exit_help=exit_help)
+            return _workspace_help(view, exit_help=exit_help, columns=columns)
         return _selector_help(
             view.actions,
             select_help=view.select_help,
@@ -1437,6 +1451,7 @@ class InlineMenuSession:
             exit_help=exit_help,
             notes=view.help_notes,
             filtering=view.filter_rows is not None,
+            columns=columns,
         )
 
     def _help_lines(self) -> list[list[tuple[str, str]]]:
