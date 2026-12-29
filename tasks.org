@@ -1236,3 +1236,42 @@ Allow =ort comment --author "Codex (GPT-6)" t0072 "..."= to attribute
 a comment to its actual author without changing the user's configuration.
 Use the supplied name in both the comment heading and the =AUTHOR=
 property. Keep the current author lookup when the option is omitted.
+** TODO t0074 Keep a task visible in orti after its state changes
+:PROPERTIES:
+:CREATED: [2026-12-28 Mon 23:16]
+:CREATED_TZ: -0800
+:REPORTER: Rob Lanphier
+:END:
+With the TODO filter on, Shift+Left/Right marks a task =DONE= and it
+vanishes from the list. The highlight moves to the next task, so
+pressing the key again changes the wrong one.
+
+Recommendation (Claude): Keep the Shift+arrow bindings, which match Org.
+Keep the changed task visible and highlighted until the list is next
+refiltered (=C-t=, =v=, or reopening), as Org's agenda does. Show a
+message such as =t0002 → DONE (unsaved) · C-/ undo=.
+** TODO t0075 Make orti help scrollable and list undo near the top
+:PROPERTIES:
+:CREATED: [2026-12-28 Mon 23:16]
+:CREATED_TZ: -0800
+:REPORTER: Rob Lanphier
+:END:
+RobLa finds undo difficult to find in the help. In an 80x24 terminal the
+help is cut off just before =C-s=, =C-/=, and =C-r=, and Down does not
+scroll it. The footer is cut off before undo even at 120 columns.
+
+Recommendation (Claude): Make help scrollable and move save, undo, and
+redo near the top. Do not bind =C-z= to undo, because it suspends in
+terminal Emacs; =C-/= and =C-_= are already Emacs undo keys.
+** TODO t0076 Relabel "v view" as "v filter/sort" in orti and ptui
+:PROPERTIES:
+:CREATED: [2026-12-28 Mon 23:16]
+:CREATED_TZ: -0800
+:REPORTER: Rob Lanphier
+:END:
+RobLa finds "v view" misleading, because it does not view the task.
+
+Recommendation (Claude): Keep the =v= key, which also opens view choices
+in Org's agenda. Change the footer label to =v filter/sort= and rename
+the "View options" screen to "Filter and sort". Update =docs/orti.md=
+and =docs/ptui.md= to match.
