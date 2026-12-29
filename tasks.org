@@ -1250,7 +1250,7 @@ Recommendation (Claude): Keep the Shift+arrow bindings, which match Org.
 Keep the changed task visible and highlighted until the list is next
 refiltered (=C-t=, =v=, or reopening), as Org's agenda does. Show a
 message such as =t0002 → DONE (unsaved) · C-/ undo=.
-** TODO t0075 Make orti help scrollable and list undo near the top
+** DONE t0075 Make orti help scrollable and list undo near the top
 :PROPERTIES:
 :CREATED: [2026-12-28 Mon 23:16]
 :CREATED_TZ: -0800

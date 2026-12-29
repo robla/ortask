@@ -59,7 +59,7 @@ these keys work across highlight-bar views:
 | `C-s` (`Ctrl-S`) | Atomically save the buffered Org file to disk (applying and validating active Task Workspace fields first). |
 | `C-/` (`C-_`) | Undo one buffered file transaction. |
 | `C-r` | Redo one undone buffered file transaction. |
-| `C-g` | Open or close contextual command help for the current view (`Esc`, `b`, `q`, or `Enter` also closes help). |
+| `C-g` | Open or close contextual command help for the current view (`Esc`, `b`, `q`, or `Enter` also closes help). `Up` / `Down`, `j` / `k`, and `PgUp` / `PgDn` scroll help that does not fit. |
 
 During a `C-x` dirty-exit prompt, `Y` validates active drafts and preflights
 the file before saving, `N` discards buffered edits and removes the `#<file>#`

@@ -27,7 +27,7 @@ try:
     from prompt_toolkit.application import Application, run_in_terminal
     from prompt_toolkit.document import Document
     from prompt_toolkit.filters import Condition
-    from prompt_toolkit.formatted_text import FormattedText
+    from prompt_toolkit.formatted_text import FormattedText, split_lines
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import (
         DynamicContainer,
@@ -48,6 +48,7 @@ except ImportError:  # pragma: no cover - optional interactive dependency
     Document = None
     Condition = None
     FormattedText = None
+    split_lines = None
     KeyBindings = None
     DynamicContainer = None
     FormattedTextControl = None
@@ -482,7 +483,10 @@ def _selector_help(
     if filtering:
         entries.append(("Typing", "Filter the list"))
     seen_actions: set[tuple[str, str]] = set()
-    for action in actions.values():
+    # Save, undo, and redo lead, so they are visible before any scrolling.
+    for action in sorted(
+        actions.values(), key=lambda one: one.name not in {"save", "undo", "redo"}
+    ):
         entry = (action.key_label, action.description)
         if entry not in seen_actions:
             entries.append(entry)
@@ -608,6 +612,8 @@ class InlineMenuSession:
     """Run a stack of menu views in one bounded prompt_toolkit application."""
 
     DEFAULT_HEIGHT = 20
+    HEADER_ROWS = 3
+    FOOTER_ROWS = 2
     MINIMUM_HEIGHT = 6
     RESERVED_TERMINAL_ROWS = 1
     TRANSIENT_MESSAGE_SECONDS = 2.0
@@ -637,6 +643,7 @@ class InlineMenuSession:
         self.requested_height = max(height, self.MINIMUM_HEIGHT)
         self.effective_height = self.requested_height
         self.help_visible = False
+        self.help_offset = 0
         self.message: str | None = None
         self._message_generation = 0
         self._message_task: Any = None
@@ -982,9 +989,33 @@ class InlineMenuSession:
             self._focus_current_view()
             self.application.invalidate()
 
+        def scroll_help(delta: int) -> None:
+            self.help_offset = min(
+                max(self.help_offset + delta, 0), self._help_scroll_limit()
+            )
+
+        @bindings.add("up", filter=help_active, eager=True)
+        @bindings.add("k", filter=help_active, eager=True)
+        def help_up(_event) -> None:
+            scroll_help(-1)
+
+        @bindings.add("down", filter=help_active, eager=True)
+        @bindings.add("j", filter=help_active, eager=True)
+        def help_down(_event) -> None:
+            scroll_help(1)
+
+        @bindings.add("pageup", filter=help_active, eager=True)
+        def help_page_up(_event) -> None:
+            scroll_help(-max(self._body_rows() - 1, 1))
+
+        @bindings.add("pagedown", filter=help_active, eager=True)
+        def help_page_down(_event) -> None:
+            scroll_help(max(self._body_rows() - 1, 1))
+
         @bindings.add("c-g", filter=normal_interaction, eager=True)
         def help_view(_event) -> None:
             self.help_visible = not self.help_visible
+            self.help_offset = 0
             self._focus_current_view()
             self.application.invalidate()
 
@@ -1066,14 +1097,14 @@ class InlineMenuSession:
             [
                 Window(
                     FormattedTextControl(self._render_header),
-                    height=3,
+                    height=self.HEADER_ROWS,
                     always_hide_cursor=True,
                     wrap_lines=False,
                 ),
                 body,
                 Window(
                     FormattedTextControl(self._render_footer),
-                    height=2,
+                    height=self.FOOTER_ROWS,
                     always_hide_cursor=True,
                     wrap_lines=False,
                 ),
@@ -1388,26 +1419,51 @@ class InlineMenuSession:
         gap = columns - len(left) - len(right)
         return gap if gap >= 2 else None
 
+    def _help_content(self) -> FormattedText:
+        view = self.current_view
+        exit_help = (
+            "Exit the application (asks only for unsaved changes)"
+            if self.exit_name is not None
+            else None
+        )
+        if isinstance(view, (TextInputView, MultilineInputView)):
+            return _text_input_help(view, exit_help=exit_help)
+        if isinstance(view, WorkspaceView):
+            return _workspace_help(view, exit_help=exit_help)
+        return _selector_help(
+            view.actions,
+            select_help=view.select_help,
+            back_help=view.back_help,
+            exit_help=exit_help,
+            notes=view.help_notes,
+            filtering=view.filter_rows is not None,
+        )
+
+    def _help_lines(self) -> list[list[tuple[str, str]]]:
+        # The content ends in a newline, which leaves one empty last line.
+        return list(split_lines(self._help_content()))[:-1]
+
+    def _body_rows(self) -> int:
+        # prompt_toolkit may draw taller than requested when there is room below.
+        screen = self.application.renderer.last_rendered_screen
+        height = screen.height if screen is not None else self.effective_height
+        return max(height - self.HEADER_ROWS - self.FOOTER_ROWS, 1)
+
+    def _help_scroll_limit(self) -> int:
+        return max(len(self._help_lines()) - self._body_rows(), 0)
+
+    def _render_help(self) -> FormattedText:
+        # Clamped here too: a resize can shorten the scrollable range.
+        offset = min(self.help_offset, self._help_scroll_limit())
+        fragments = [("[SetCursorPosition]", "")]
+        for line in self._help_lines()[offset:]:
+            fragments.extend([*line, ("", "\n")])
+        return FormattedText(fragments[:-1])
+
     def _render_body(self) -> FormattedText:
         view = self.current_view
         if self.help_visible:
-            exit_help = (
-                "Exit the application (asks only for unsaved changes)"
-                if self.exit_name is not None
-                else None
-            )
-            if isinstance(view, (TextInputView, MultilineInputView)):
-                return _text_input_help(view, exit_help=exit_help)
-            if isinstance(view, WorkspaceView):
-                return _workspace_help(view, exit_help=exit_help)
-            return _selector_help(
-                view.actions,
-                select_help=view.select_help,
-                back_help=view.back_help,
-                exit_help=exit_help,
-                notes=view.help_notes,
-                filtering=view.filter_rows is not None,
-            )
+            return self._render_help()
         assert isinstance(view, MenuView)
         rows = _render_menu_rows(
             view.rows,
@@ -1432,6 +1488,8 @@ class InlineMenuSession:
             style = "class:exit.prompt"
         elif self.help_visible:
             instruction = "C-g/Esc/b/q/Enter close help"
+            if self._help_scroll_limit():
+                instruction = f"↑↓/jk PgUp/PgDn scroll · {instruction}"
             style = "class:hint"
         else:
             instruction = self.message or self.current_view.instruction
