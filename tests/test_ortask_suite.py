@@ -3787,7 +3787,7 @@ def test_task_filter_names_every_state_the_done_position_matches(
     )
     longest_hint = taskui._task_menu_instruction(longest_view)
     assert longest_hint.startswith("C-t:DONE+ · s:prio↑ · ")
-    assert "v view" in longest_hint[:80]
+    assert "v filter/sort" in longest_hint[:80]
     assert taskui.TASK_TERMINAL_FILTER_DESCRIPTION == "DONE, MOOT, SUPERSEDED"
     assert taskui.task_view(include_done=False).filter == "todo"
 
@@ -3942,7 +3942,7 @@ def test_view_options_screen_applies_live_and_leaves_save_alone(
     screen = viewui.view_options_screen(
         projmgr.PROJECT_VIEW_AXES.initial(),
         lambda session, revised: applied.append(revised),
-        title="View options: project navigator",
+        title="Filter and sort: project navigator",
         save=lambda session: saved.append("projects.org"),
         save_help="Save buffered project metadata to projects.org",
     )
@@ -3994,7 +3994,7 @@ def test_view_options_screen_applies_live_and_leaves_save_alone(
     task_screen = viewui.view_options_screen(
         taskui.TASK_VIEW_AXES.initial(),
         lambda session, revised: applied.append(revised),
-        title="View options: tasks",
+        title="Filter and sort: tasks",
         save=lambda session: saved.append("tasks.org"),
         save_help="Save the entire tasks.org file",
     )
@@ -4041,7 +4041,7 @@ def test_project_browser_view_screen_changes_the_list_behind_it(
     browser = projmgr._ProjectBrowser(registry, "~/registry", include_done=True)
     view = browser.view()
     assert view.actions["v"].name == "view"
-    assert "v view" in view.instruction
+    assert "v filter/sort" in view.instruction
 
     class FakeSession:
         def __init__(self, current_view) -> None:
@@ -4062,7 +4062,7 @@ def test_project_browser_view_screen_changes_the_list_behind_it(
     view.on_result(session, menu.MenuResult("view", 0))
     screen = session.pushed
     assert isinstance(screen, menu.WorkspaceView)
-    assert screen.title == "View options: project navigator"
+    assert screen.title == "Filter and sort: project navigator"
 
     screen.on_choice_change(session, 0, 1)
     assert browser.view_state.filter == "open"
@@ -10228,7 +10228,7 @@ def test_interactive_ctrl_x_exits_cleanly_from_view_options(tmp_path: Path) -> N
             controller.run()
 
     assert controller.session is not None
-    assert controller.session.current_view.title == "View options: demo tasks"
+    assert controller.session.current_view.title == "Filter and sort: demo tasks"
     assert len(controller.session.views) == 2
     assert controller.session.final_message == "No changes to tasks.org"
 

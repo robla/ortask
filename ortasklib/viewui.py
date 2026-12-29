@@ -1,4 +1,4 @@
-"""The ``v`` view options screen: one prompt_toolkit form over view state.
+"""The ``v`` filter and sort screen: one prompt_toolkit form over view state.
 
 Deliberately its own module. ``viewstate`` stays stdlib-only, ``menu`` stays the
 general selector, and the glue that turns axes into focusable fields lives here

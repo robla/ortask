@@ -405,3 +405,4 @@ repo evolution rather than trying to capture every prompt or revision.
 ** Claude [2026-12-28 Mon 23:16 PST]: File t0074, t0075, and t0076 for orti task visibility, help, and the =v= label.
 ** Claude [2026-12-28 Mon 23:19 PST]: Implement t0074: keep tasks listed in =orti= after a state change until the filter changes.
 ** Claude [2026-12-28 Mon 23:24 PST]: Implement t0075: scroll interactive help and list save, undo, and redo first.
+** Claude [2026-12-28 Mon 23:26 PST]: Implement t0076: relabel the =v= key and its screen as filter/sort in =orti= and =ptui=.

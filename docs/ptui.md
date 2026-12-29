@@ -86,7 +86,7 @@ tasks, reporting the active view in the same footer badge as the sort mode
 `projmgr.py list` shows, so the row, the filter, and that listing never
 disagree.
 
-`v` opens the view options screen, where the same filter, the sort mode, and
+`v` opens the filter and sort screen, where the same filter, the sort mode, and
 direction are each a field. Choices apply as they are made; `C-s` from that
 screen is still an ordinary save of `projects.org` and leaves the screen open.
 
@@ -190,7 +190,7 @@ than the visible view: the project navigator retains its session-wide
 `projects.org` buffer
 while an attached task controller may own a second task-file buffer and an
 unapplied workspace draft. `C-x` from that task workspace, Help, metadata mode,
-view options, or a conflict view inventories both controllers before
+the filter and sort screen, or a conflict view inventories both controllers before
 deciding whether exit is immediately safe or needs a footer question.
 
 Clean state exits immediately. Dirty state preserves the visible body and asks

@@ -141,8 +141,8 @@ like a project root?"
   `menu.py` (bounded inline application), `report.py` (`pmgr report` model
   and layouts), `projectview.py` (project rows shared by `ptui` and the
   report), `viewstate.py` (stdlib-only filter/
-  sort/direction model shared by `orti` and `ptui`), `viewui.py` (the `v` view
-  options screen), `taskui.py` (task list and issue workspace, shared by `orti`
+  sort/direction model shared by `orti` and `ptui`), `viewui.py` (the `v` filter
+  and sort screen), `taskui.py` (task list and issue workspace, shared by `orti`
   and `ptui`)
 - `ortask.py` — local task CLI (the core tool)
 - `projmgr.py` — the project layer: registry, index, project list, directory

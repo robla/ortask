@@ -808,8 +808,8 @@ def _task_menu_instruction(view: viewstate.ViewState | str) -> str:
     if isinstance(view, str):
         view = task_view(True, view)
     return (
-        f"{_task_view_compact_badge(view)} · ↑↓/jk move · ↵/→ open · "
-        "Tab fold · C-g help · v view · a add · r roadmap · ←/→ tree · S-Tab all · "
+        f"{_task_view_compact_badge(view)} · ↑↓/jk · ↵/→ open · "
+        "Tab fold · C-g help · v filter/sort · a add · r roadmap · ←/→ tree · S-Tab all · "
         "C-s save · C-/ undo · C-r redo · Esc/b/q/← back"
     )
 
@@ -868,7 +868,7 @@ TASK_MENU_ACTIONS = {
     "r": menu.MenuAction("roadmap", "r", "Show a work order for the highlighted task"),
     "c-t": menu.MenuAction("filter", "C-t", _FILTER_MENU_DESCRIPTION),
     "s": menu.MenuAction("sort", "s", _SORT_MENU_DESCRIPTION),
-    "v": menu.MenuAction("view", "v", "Open the view options screen"),
+    "v": menu.MenuAction("view", "v", "Open the filter and sort screen"),
     "s-left": _TOGGLE_MENU_ACTION,
     "s-right": _TOGGLE_MENU_ACTION,
     "s-up": _RAISE_PRIORITY_ACTION,
@@ -1835,7 +1835,7 @@ class InteractiveTaskController:
                 viewui.view_options_screen(
                     self.view_state,
                     apply_view,
-                    title=f"View options: {self.project.name} tasks",
+                    title=f"Filter and sort: {self.project.name} tasks",
                     save=self._save_buffer,
                     save_help=f"Save the entire {self.buf.path.name} file",
                     title_right=self._file_context(),

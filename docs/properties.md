@@ -37,7 +37,7 @@ property removes the `:PROPERTIES:`/`:END:` shell.
 Because accepted changes commit directly as labeled `OrgBuffer` transactions:
 
 - Pressing `Esc` in `Properties` returns to the workspace **without** discarding
-  edits, matching task-list edits and `v` View Options.
+  edits, matching task-list edits and `v` Filter and Sort.
 - `Ctrl-S` keeps its suite-wide meaning: save the `.org` file to disk.
 - Unrelated `Title`/`Body` drafts in the parent workspace stay intact across
   property edits.

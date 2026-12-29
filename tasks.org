@@ -1263,7 +1263,7 @@ scroll it. The footer is cut off before undo even at 120 columns.
 Recommendation (Claude): Make help scrollable and move save, undo, and
 redo near the top. Do not bind =C-z= to undo, because it suspends in
 terminal Emacs; =C-/= and =C-_= are already Emacs undo keys.
-** TODO t0076 Relabel "v view" as "v filter/sort" in orti and ptui
+** DONE t0076 Relabel "v view" as "v filter/sort" in orti and ptui
 :PROPERTIES:
 :CREATED: [2026-12-28 Mon 23:16]
 :CREATED_TZ: -0800

@@ -106,7 +106,7 @@ PROJECT_MENU_ACTIONS = {
     ),
     "s": PROJECT_SORT_ACTION,
     "c-t": PROJECT_FILTER_ACTION,
-    "v": menu.MenuAction("view", "v", "Open the view options screen"),
+    "v": menu.MenuAction("view", "v", "Open the filter and sort screen"),
     "s-up": menu.MenuAction(
         "priority_up", "Shift+↑", "Raise the highlighted project's priority"
     ),
@@ -133,7 +133,7 @@ def _project_menu_instruction(
     prefix = "FILE MODIFIED · " if dirty else ""
     return (
         f"{prefix}{view.badge()} · ↑↓/jk · S-↑/↓ priority · ↵/→ open · s sort · "
-        "C-t filter · v view · m metadata · C-s save · C-/ undo · C-r redo · "
+        "C-t filter · v filter/sort · m metadata · C-s save · C-/ undo · C-r redo · "
         "C-g help · Esc/b/q exit"
     )
 
@@ -1322,7 +1322,7 @@ class _ProjectBrowser:
                     viewui.view_options_screen(
                         self.view_state,
                         apply_view,
-                        title="View options: project navigator",
+                        title="Filter and sort: project navigator",
                         save=self._save_index_from_screen,
                         save_help="Save buffered project metadata to projects.org",
                         title_right=f"Registry: {self.display_path}",

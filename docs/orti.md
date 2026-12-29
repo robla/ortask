@@ -104,7 +104,7 @@ The footer always displays the active visibility and sort state as compact
 | `C-t` | Cycle the visibility filter: `all -> TODO -> DONE+` (`DONE+` matches `DONE`, `MOOT`, and `SUPERSEDED`). Non-matching ancestors of matching descendants stay visible in place to preserve tree structure. A task whose state changes stays listed until the filter changes or the list is reopened. |
 | `s` | Cycle sibling-preserving sort: `File -> Priority -> Title`. Sorts only within each sibling group depth-first, with source order as tie-breaker, so children remain under their parents. |
 | `r` | Open the highlighted task's [roadmap](#goal-roadmap). |
-| `v` | Open the [View Options](#view-options) screen. |
+| `v` | Open the [Filter and Sort](#filter-and-sort) screen. |
 | `e` | Flush any buffered edits to disk, open `$VISUAL` or `$EDITOR` at the highlighted task's heading line, and reload the file on return. |
 
 ### Task Workspace
@@ -319,13 +319,13 @@ staged edits intact). If the leading drawer is malformed, the control displays
 the control confirms before opening the external editor at the problem line.
 See [properties](properties.md).
 
-### View Options
+### Filter and Sort
 
 Pressing `v` in the Task List opens a live choice screen over session-only
 presentation axes:
 
 ```text
-View options: project tasks                         File: ~/project/tasks.org
+Filter and sort: project tasks                      File: ~/project/tasks.org
 Showing: TODO · Priority order (highest first)
  Show (C-t)  all  [TODO]  DONE+
  Order (s)   File  [Priority]  Title

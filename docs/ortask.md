@@ -669,7 +669,7 @@ line names the repository, the filter, and when the last batch pull ran.
     The menu starts on open tasks, the same selection `list` makes by default: a
     task file is mostly finished work, and the reason to open it is what is
     left. `C-t` cycles visibility through `all -> TODO -> DONE+` and `v` opens
-    the view options screen, so the other states are one keystroke away.
+    the filter and sort screen, so the other states are one keystroke away.
 
     `list`'s state flags also reach the menu when both are given —
     `ortask.py -i list --all` starts showing every state, and `--done` starts on
