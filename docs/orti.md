@@ -97,11 +97,11 @@ The footer always displays the active visibility and sort state as compact
 | `Right` | Expand a collapsed parent; when nothing remains to expand, open the Task Workspace. |
 | `Left` | Collapse an expanded parent, else move to its parent task, else leave the task list (returning to `ptui` or exiting `orti`). |
 | `Enter` | Open the highlighted task's Task Workspace. |
-| `Shift-Right` / `Shift-Left` | Cycle the highlighted task through `TODO` ↔ `DONE` (checking `BLOCKER` dependencies first; see [Completing a Blocked Task](#completing-a-blocked-task)). |
+| `Shift-Right` / `Shift-Left` | Cycle the highlighted task through `TODO` ↔ `DONE` (checking `BLOCKER` dependencies first; see [Completing a Blocked Task](#completing-a-blocked-task)). The task stays listed and highlighted even if it no longer matches the filter. |
 | `Shift-Up` / `Shift-Down` | Raise or lower priority (`none -> C -> B -> A`, stopping at both ends). Highlight stays anchored to the task if Priority sort reorders siblings. |
 | `p` | Open an explicit `A` / `B` / `C` / `none` priority picker. |
 | `a` | Prompt for a title and stage a new top-level `TODO` task at the end of `* Tasks` (`Enter` stages, `Esc` cancels). Allocates the next free ID across the file and archive, records `CREATED`, `CREATED_TZ`, and `REPORTER` properties, highlights the new task, and switches a `DONE+` filter to `TODO`. Refuses prose files without `* Tasks` (bootstraps only empty dedicated task files). |
-| `C-t` | Cycle the visibility filter: `all -> TODO -> DONE+` (`DONE+` matches `DONE`, `MOOT`, and `SUPERSEDED`). Non-matching ancestors of matching descendants stay visible in place to preserve tree structure. |
+| `C-t` | Cycle the visibility filter: `all -> TODO -> DONE+` (`DONE+` matches `DONE`, `MOOT`, and `SUPERSEDED`). Non-matching ancestors of matching descendants stay visible in place to preserve tree structure. A task whose state changes stays listed until the filter changes or the list is reopened. |
 | `s` | Cycle sibling-preserving sort: `File -> Priority -> Title`. Sorts only within each sibling group depth-first, with source order as tie-breaker, so children remain under their parents. |
 | `r` | Open the highlighted task's [roadmap](#goal-roadmap). |
 | `v` | Open the [View Options](#view-options) screen. |

@@ -1243,6 +1243,9 @@ class InteractiveTaskController:
         self.buf = buf
         self.view_state = task_view(include_done, filter_mode)
         self.expanded_task_ids: set[str] = set()
+        # Tasks the current filter has matched. They stay listed after an edit
+        # stops them matching, until the filter changes.
+        self._matched_refs: set[str] = set()
         # The text the current refs were taken from. Refs may be lLINE
         # selectors, so when the buffer changes they are carried forward
         # (core.remap_ref) instead of being reused against shifted lines.
@@ -1259,11 +1262,14 @@ class InteractiveTaskController:
         self._refs_text = text
         if previous is None or previous == text:
             return selected_id
-        self.expanded_task_ids = {
-            new
-            for old in self.expanded_task_ids
-            if (new := core.remap_ref(previous, text, old)) is not None
-        }
+        self.expanded_task_ids, self._matched_refs = (
+            {
+                new
+                for old in refs
+                if (new := core.remap_ref(previous, text, old)) is not None
+            }
+            for refs in (self.expanded_task_ids, self._matched_refs)
+        )
         return core.remap_ref(previous, text, selected_id)
 
     def _dependencies(self) -> dict[int, dependencies.TaskDependencies]:
@@ -1308,7 +1314,12 @@ class InteractiveTaskController:
 
     @filter_mode.setter
     def filter_mode(self, position: str) -> None:
-        self.view_state = self.view_state.with_filter(position)
+        self._set_view_state(self.view_state.with_filter(position))
+
+    def _set_view_state(self, revised: viewstate.ViewState) -> None:
+        if revised.filter != self.view_state.filter:
+            self._matched_refs.clear()
+        self.view_state = revised
 
     def _buffer_status(self) -> str:
         return buffer_status(self.buf)
@@ -1432,10 +1443,17 @@ class InteractiveTaskController:
         except ValueError:
             check = None
         if check is None or not check.needs_decision:
+            before = self.buf.read()
             _toggle_state(self.buf, item)
             refresh()
+            # The edit may have given the task its first identifier.
+            shown = core.remap_ref(before, self.buf.read(), ref) or ref
+            unsaved = " (unsaved)" if self.buf.dirty else ""
+            message = f"{shown} → {target}{unsaved} · C-/ undo"
             if check is not None and check.open_subtasks:
-                session.set_message(check.lines()[-1])
+                session.set_message(f"{message} · {check.lines()[-1]}")
+            else:
+                session.set_transient_message(message)
             return
         if check.problems:
             session.set_transient_message(" · ".join(check.lines()))
@@ -1532,7 +1550,15 @@ class InteractiveTaskController:
                 filter_mode="all",
                 sort_key=_stable_sort_key,
             )
-            matched_items = _filter_menu_items(all_items, self.filter_mode)
+            matching = _filter_menu_items(all_items, self.filter_mode)
+            self._matched_refs.update(
+                item.task.ref for item in matching if item.task is not None
+            )
+            matched_items = [
+                item
+                for item in all_items
+                if item.task is None or item.task.ref in self._matched_refs
+            ]
             parent_ids, child_ids, depths = _task_tree(
                 all_items,
                 self.buf.read(),
@@ -1789,7 +1815,7 @@ class InteractiveTaskController:
             )
             return
         if result.action == "filter":
-            self.view_state = self.view_state.next_filter()
+            self._set_view_state(self.view_state.next_filter())
             session.replace_view(self._task_view(selected_id, fallback))
             return
         if result.action == "sort":
@@ -1803,7 +1829,7 @@ class InteractiveTaskController:
             ) -> None:
                 # The list below rebuilds from this on resume; nothing to redraw
                 # while the screen covers it.
-                self.view_state = revised
+                self._set_view_state(revised)
 
             session.push_view(
                 viewui.view_options_screen(

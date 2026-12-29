@@ -1236,7 +1236,7 @@ Allow =ort comment --author "Codex (GPT-6)" t0072 "..."= to attribute
 a comment to its actual author without changing the user's configuration.
 Use the supplied name in both the comment heading and the =AUTHOR=
 property. Keep the current author lookup when the option is omitted.
-** TODO t0074 Keep a task visible in orti after its state changes
+** DONE t0074 Keep a task visible in orti after its state changes
 :PROPERTIES:
 :CREATED: [2026-12-28 Mon 23:16]
 :CREATED_TZ: -0800
